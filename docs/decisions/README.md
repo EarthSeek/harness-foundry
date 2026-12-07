@@ -1,0 +1,20 @@
+# 架构决策记录（Architecture Decision Records）
+
+本目录记录影响项目定位、分级体系、证据方法论与关键技术路线的长期决策，确保后续不同 Agent 或新会话理解“为什么这样设计”，避免反复推翻共识或重踩旧坑。
+
+## 决策索引
+
+| ADR 编号 | 标题 | 状态 | 日期 |
+|---|---|---|---|
+| [ADR-001](./ADR-001-project-positioning-thin-layer.md) | 项目定位为“Windows AI Agent 兼容与实践薄层”，不自建优化框架或 Benchmark 平台 | `Accepted` | 2026-12-07 |
+| [ADR-002](./ADR-002-dual-track-l1-l2-l3-taxonomy.md) | 采用“Windows 全局 + 六款 Harness”双主线与 L1/L2/L3 分级体系整合既有研究 | `Accepted` | 2026-12-07 |
+| [ADR-003](./ADR-003-powershell-7.6-vs-7.7-open-investigation.md) | 将 PowerShell 7.6 LTS 与 7.7 STS 版本及安装形态兼容性列为开放待研究事项，不预设结论 | `Accepted (Open Topic)` | 2026-12-07 |
+| [ADR-004](./ADR-004-evidence-grading-and-anti-patterns.md) | 统一 A/B/C/D 四级证据标准、真实计费账单口径与 P3 反模式排雷红线 | `Accepted` | 2026-12-07 |
+
+## 新增 ADR 极简模板
+
+新增决策时按 `ADR-NNN-short-slug.md` 命名，包含四节即可：
+1. **背景与问题（Context）**
+2. **决策内容（Decision）**
+3. **考虑过的替代方案（Alternatives Considered）**
+4. **影响与约束（Consequences）**

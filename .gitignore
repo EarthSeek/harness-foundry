@@ -1,0 +1,22 @@
+# 本机隐私快照、凭证与临时产物（避免误提交到未来 GitHub 仓库）
+.env
+.env.*
+*.local.md
+CLAUDE.local.md
+local-snapshots/
+*.secret*
+*.key
+
+# 临时日志与诊断原始抓包
+*.etl
+*.log
+*.tmp
+*.bak
+scratch/
+tmp/
+
+# OS / 编辑器杂项
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*.local.json

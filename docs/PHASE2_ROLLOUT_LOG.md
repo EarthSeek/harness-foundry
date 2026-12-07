@@ -1,0 +1,50 @@
+# Phase 1.5 补充核查与 Phase 2 L1 落地及回退记录
+
+- **执行日期**：2026-12-07
+- **执行边界声明**：
+  - 全程**未启动 Claude Code**（未执行 `claude` 进程，P2-10/P2-11 仅为纯静态前置并由纯 Git Bash 与 JSON 校验确认）；
+  - 全程**未执行 Windows 系统更新**（OS Build 保持 `26100.4652`，Codex 保持 `windows.sandbox = "elevated"`，未强切 MXC）；
+  - P2-12（安装 `PowerShell 7.6.10 LTS MSI` 并清理旧版 `7.7.0.0` MSIX）系经用户于 2026-12-07 明确批准后按零停机顺序执行；未创建或推送任何 GitHub 远程仓库；
+  - 全部被修改的既有配置文件均已在改动前逐字节备份至 `.gitignore` 忽略的 `local-snapshots/phase2-backups/2026-12-07/`（含 SHA-256 与 `pre-change-state.json`）。
+
+---
+
+## 一、Phase 1.5 补充核查结果（仅 DSH CLI）
+
+| 核查项 | 方式与范围 | 实测结果 | 影响与提醒 |
+|---|---|---|---|
+| **DSH CLI 运行时版本** | 隔离临时目录运行 `dsh --version`（未启动 `dsh web`） | **`0.2.2-rc.1`**（纠正了 Phase 1 仅读外层 npm wrapper `@deepseek-ai/dsh` `0.1.1-rc.2` 的表象，实际指向 `D:\dsh\DSH Desktop` `0.14.0` 内置 `@deepseek-ai/dsh-*` `0.2.2-rc.1`） | `0.2.2-rc.1` 正是 `#12845` 对应版本，长会话应避免混用 Auto 审核 + PTC |
+| **DSH Web Profile 配置树** | 隔离临时目录运行 `dsh --profile web --dump-config`（输出源头脱敏） | `Standard`/`PTC`/`Creator` 预设内均已启用 `compaction-basic`、`command-compact`、`tool-result-pruner`（`8192/4096/1024`）及一次性 `tool-pwsh`（**未命中 `#2367` 禁用缺陷**） | 捕获两项风险：① 顶层 `sandbox-policy` 默认表达式在未设 `DSH_PERMISSION_MODE` 时回落 `danger-full-access`，启动时须显式指定 `workspace-write`；② `workspace-changes` 默认启用，大仓需 `.gitignore` 排大目录 |
+| **Claude Code `#81519` 症状核查** | 按用户禁令**未执行** | **`not_tested`** | 待用户未来亲自运行 Claude Code 观测是否卡顿后再决定是否应用 `.bashrc` 守卫或关闭 PS 工具 |
+
+---
+
+## 二、Phase 2 L1 必做项落地明细与验证结果
+
+> **生效提示**：环境变量与新增 `winget` PATH 条目在**重开对应终端或重启各桌面 Agent 客户端**后对所有新进程全面生效。
+
+| 编号 | 落地项目 | 修改前原值与作用域 | 修改后状态与实测验证 | 精确回退方式 |
+|---|---|---|---|---|
+| **P2-01** | 安装 **`ripgrep (rg)`**（`BurntSushi.ripgrep.MSVC`） | `not_installed` | **已安装并通过验证**：`ripgrep 16.0.0 (rev 669cb4c755)`，已入 User PATH | `winget uninstall --id BurntSushi.ripgrep.MSVC` |
+| **P2-02** | 安装 **`fd`**（`sharkdp.fd`） | `not_installed` | **已安装并通过验证**：`fd 10.5.2`，已入 User PATH | `winget uninstall --id sharkdp.fd` |
+| **P2-03** | 配置 `%USERPROFILE%\.ripgreprc` + `RIPGREP_CONFIG_PATH` | 文件不存在；User 变量 `unset` | **已生效并通过功能验证**：写入 `--max-columns=150` / `--max-columns-preview` / `--smart-case`；实测 413 字符超长行返回截断预览（`truncated: True`，`output_len=181`） | 删除 `%USERPROFILE%\.ripgreprc`，并将 User 级 `RIPGREP_CONFIG_PATH` 置空（因原值为 `unset`） |
+| **P2-04** | 持久化 User 级 **`PYTHONUTF8=1`** 与 **`PYTHONIOENCODING=utf-8`** | User/Machine 均 `unset`（仅原 Process 有 `PYTHONUTF8=1`） | **已生效并通过验证**：新载入 User 变量后 `python -c "import sys; print(sys.flags.utf8_mode, sys.stdout.encoding)"` 输出 `1 utf-8` | 将 User 级 `PYTHONUTF8` 与 `PYTHONIOENCODING` 置空并重启终端 |
+| **P2-05** | 开启 Git **`core.fsmonitor=true`** 与 **`core.untrackedCache=true`** | 两键均 `unset`（`core.fscache=true` 已在 `D:/Git/etc/gitconfig` 保持不动） | **已生效并通过验证**：`git config --show-origin --get-all` 确认两键位于 `%USERPROFILE%\.gitconfig` 且值为 `true` | `git config --global --unset core.fsmonitor` 与 `git config --global --unset core.untrackedCache` |
+| **P2-06** | 关闭 CC Switch **`sessionAutoSyncEnabled`** | `true`（命中 `#9719` 高 CPU 风险） | **已生效并通过验证**：仅定向修改该字段为 `false`，JSON 解析通过，其余配置原样保留（`claudeConfigDir_is_wsl = false`） | 用 `local-snapshots/phase2-backups/2026-12-07/cc-switch-settings.json.bak` 覆盖恢复 `%USERPROFILE%\.cc-switch\settings.json` |
+| **P2-07** | Codex `config.toml` 追加子代理并发上限 | 无 `[agents]` 段；`windows.sandbox = "elevated"` | **已生效并通过验证**：末尾追加 `[agents] enabled = true` 与 `max_concurrent_threads_per_session = 2`；核验 `windows.sandbox = "elevated"` 保持完好（未动 MXC） | 用 `local-snapshots/phase2-backups/2026-12-07/codex-config.toml.bak` 覆盖恢复 `%USERPROFILE%\.codex\config.toml` |
+| **P2-08** | 落盘 5 端用户级极简《Windows 高效执行守则》 | 5 处文件均不存在（`false`） | **已落盘并通过验证**（每份 7 行、UTF-8 无 BOM，严守不降模型/思考强度红线）：`%USERPROFILE%\.codex\AGENTS.md`、`%USERPROFILE%\.gemini\AGENTS.md`（核验 `GEMINI.md` 不存在）、`%USERPROFILE%\.claude\CLAUDE.md`（纯文件写入，未启动 Claude）、`%USERPROFILE%\.zcode\AGENTS.md`、`%USERPROFILE%\.codebuddy\CODEBUDDY.md` | 直接删除上述 5 份新建文件即可完全还原 |
+| **P2-09** | 核验用户自行安装的 **`uv`**（`astral-sh.uv`） | `not_installed` | **已安装并通过验证**：`uv 0.13.13 (2026-12-04 x86_64-pc-windows-msvc)`（WinGet 路径就绪） | `winget uninstall --id astral-sh.uv` |
+| **P2-10** | Claude Code 纯静态 Git Bash 补丁（`%USERPROFILE%\.bashrc` + `CLAUDE_CODE_GIT_BASH_PATH` + `CLAUDE_CODE_USE_POWERSHELL_TOOL=0`） | `.bashrc` 不存在；两 User 变量均 `unset`（实测 `D:\Git\bin\bash.exe -lc` 加载 83 个 `__git*` 函数） | **已落盘并由纯 Git Bash 验证（未启动 `claude`）**：非交互登录态 `__git*` 由 **83 → 0**（总函数 145→2），交互态保留全部 83 个；User 级持久化 `CLAUDE_CODE_GIT_BASH_PATH=D:\Git\bin\bash.exe` 与 `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` | 删除 `%USERPROFILE%\.bashrc`，清空上述两个 User 级环境变量 |
+| **P2-11** | Claude Code `%USERPROFILE%\.claude\settings.json` 补 `idleCompaction: false` | `idleCompaction = unset`（已逐字节备份 `claude-settings.json.bak`） | **已落盘并通过 JSON 校验（未启动 `claude`）**：其余配置与 `env` 块原样保留 | 用 `local-snapshots/phase2-backups/2026-12-07/claude-settings.json.bak` 覆盖恢复 `%USERPROFILE%\.claude\settings.json` |
+| **P2-12** | 安装官方 **`PowerShell 7.6.10 LTS (MSI)`** 并清理旧版 `7.7.0.0` MSIX | 仅存在 `Microsoft.PowerShell 7.7.0.0` MSIX（`WindowsApps\pwsh.exe` 别名）；`C:\Program Files\PowerShell\7\` 不存在 | **已按零停机顺序切换并通过全套复测**：① 官方 MSI（112.07 MB，SHA-256 `7D8DAEA48B450D4D62FCD1AC4D6FAA7AC2DB5E11ABA5061EE81B7496ADCA8C07` 精确匹配微软 `winget` 清单）以 `msiexec /passive /norestart ADD_PATH=1 REGISTER_MANIFEST=1 USE_MU=0 ENABLE_MU=0`（不触碰 Windows Update）安装至 `C:\Program Files\PowerShell\7\pwsh.exe`（ExitCode `0`）；② 验证 `7.6.10` 后卸载 `Microsoft.PowerShell_7.7.0.0` MSIX；③ `Get-Command pwsh -All` 唯一指向 `C:\Program Files\PowerShell\7\pwsh.exe`，ACL 含 `BUILTIN\Users` & `ALL APPLICATION PACKAGES: ReadAndExecute`；④ **Codex `elevated` 沙箱五组复测 5/5 ExitCode `0`**（详见 [`PHASE3A_EMPIRICAL_REPORT.md`](./PHASE3A_EMPIRICAL_REPORT.md) §四） | 在“设置 → 应用”或 `msiexec /x` 卸载 PowerShell `7.6.10`，再通过 `winget install --id Microsoft.PowerShell --source winget` 装回 `7.7.0` MSIX；原 MSI 安装包暂留于 `.gitignore` 忽略的 `local-snapshots/installers/` 供离线复用或手动清理 |
+
+---
+
+## 三、刻意暂缓项（如实记录）
+
+1. **Claude Code 进程运行态核验 —— `严格禁启（not_tested）`**：
+   - 遵照用户明确禁令（含启动密码保护），全过程未启动 `claude` 进程；上述 P2-10/P2-11 均为纯静态文件/环境变量前置准备，已通过纯 `D:\Git\bin\bash.exe` 与 JSON 校验确认无语法错误。
+2. **Codex MXC 与 Antigravity AppContainer 沙箱升级 —— `刻意暂缓`**：
+   - 遵照“暂不考虑系统更新”，当前 OS Build `26100.4652` 不满足两项原生沙箱最低补丁门槛，待未来升级 OS 后再评估。
+3. **PowerShell `7.6.10` vs `7.7.0` 双 ZIP 纯运行时隔离对照 —— `按需待定`**：
+   - 本机已通过 P2-12 切至团队兼容性基线 `7.6.10 LTS (MSI)` 并实证修复 Codex `elevated` 沙箱 Error 5；纯运行时性能差异按 `ADR-003` 保持开放状态，未来如需对比再以双 self-contained ZIP 隔离实测。

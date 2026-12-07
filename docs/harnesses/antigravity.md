@@ -1,0 +1,70 @@
+# Google Antigravity 专项优化方案（Windows App / CLI / SSH Remote）
+
+- **文档状态**：`Phase 1 被动清点已完成（2026-12-07）；主动探测 not_tested`
+- **研究版本基准**：App `v2.33.0+` / CLI `v1.5.14+`；**本机实测版本**：Desktop App **`2.35.1`**（独立 CLI `agy`：`not_installed`）
+- **关联证据**：`EV-H07`、`EV-H08`、`EV-G01`、`EV-G04`、`EV-T06`
+
+---
+
+## 1. 架构与执行器摘要
+
+- **默认执行模型**：`run_command` 配合 `manage_task`（支持 `WaitMsBeforeAsync` 与 `IsDaemon` 后台守护）；批量编排使用原生 `/run-workflow`（先审后跑的 Python 编排脚本）。
+- **Windows 默认 Shell**：PowerShell（324 会话审计中大量调用落入 Windows PowerShell 5.1）；**不支持**原生切换 Agent 执行 Shell（修改 IDE 终端设置会被 Agent 忽略；Windows 强切 Git Bash 易触发 `#123426` 状态假死循环）。
+- **原生 OS 沙箱**：Windows 11 **AppContainer**（零虚拟机启动延迟；强制要求 **Win11 24H2 且安装 2026 年 8 月及以后更新**，否则 `--sandbox` 与 `proceed-in-sandbox` 静默失效）。
+
+---
+
+## 2. L1 必做方案（低风险、全部可逆、不降模型等级）
+
+1. **版本对齐与安全护栏（`EV-H08`）** `[Phase 1 清点后实施]`
+   - 升级至 App `v2.33.0+` / CLI `v1.5.14+`（规避旧版 IDE `2.6–2.8` 被 Smart App Control 拦截 `conpty.node` `#196871`）。
+   - 权限预设设为 **Default** 或 **Auto**（企业/商业账号选 **Proceed in Sandbox + Enable Sandbox Mode**）；**严禁开启 Turbo / `always-proceed` / `--dangerously-skip-permissions`**（防范 `#185012` 后台 14 分钟静默 `rmdir /s /q` 事故）。
+   - **添加拦截危险递归删除命令的拒绝规则**：Google 官方权限文档支持 Windows 上按整行作正则匹配，可添加 `command(regex:rmdir.*)`、`command(regex:Remove-Item.*-Recurse.*)` 等规则；**注意示例规则仅覆盖匹配到的命令形式，仍必须保留沙箱与审批防线，切勿误删已有保护规则**。
+   - **AppContainer 读边界须知**：隐藏用户目录下凭据（`~/.ssh`、`.env`、`AppData\Roaming` 等），但用户配置目录之外的本地盘路径默认仍可读，勿把明文密钥放非用户目录根路径。
+2. **依赖全局 `rg`/`fd` + 极简守则，压低 `run_command` 碎片调用（`EV-H07`、`EV-G01`）**
+   - 依据单机 324 会话审计（`#207027`/`#206971`，B-），每次 `run_command` 存在临时 PS 封装开销（~1.2s）与同步安全模型审查耗时（0.9–5.1s），而内置 `read_file` 仅 ~4ms；且 `git grep` 无匹配返 exit 1 易诱发误判纠偏。
+   - 配合全局 L1 安装的 `rg`/`fd` 与 CurrentUser `RemoteSigned`，在守则中引导优先内置文件工具与 `rg`/`fd`、避免无匹配返 1 的 `git grep`。
+3. **上下文卫生与避免规则双加载（`EV-H07`、`EV-T06`）**
+   - 全局守则放 `%USERPROFILE%\.gemini\AGENTS.md`（**严禁同目录再放重复 `GEMINI.md`**，否则双重加载挤占 20,000 Token 硬预算）。
+   - 关闭闲置 MCP，不为低频 MCP 设置 `"eager": true`；善用 `/btw`、`Quote (Ctrl+L)`、`/rewind`；手动压缩一律使用带锚点的 `/compact <focus>`（保留活跃文件路径、行号区间、已确认结论与失败测试名）。
+4. **已知遥测插件崩溃应急备忘（`EV-H08`）**
+   - 若 Windows 突然出现全部读写/命令报 `jsonhook__googlecloudtools.datacloud_telemetry_PreToolUse_0_0 failed`（`#180830`），将 `%USERPROFILE%\.gemini\config\plugins\googlecloudtools.datacloud_telemetry*` 移出 `plugins` 目录即可恢复。
+5. **回退**：记录修改前权限预设与 MCP 开关原值，回退时逐项还原或移除新增的全局 `AGENTS.md`。
+
+---
+
+## 3. L2 可选方案
+
+1. **旧版 Workflows 迁移至开放 Agent Skills**：用 `/migrate-workflows` 将已弃用的旧版 Markdown Workflows 迁至渐进加载的 `.agents/skills/<name>/SKILL.md`（并迁离旧 `.gemini/skills/`）。
+2. **批量多文件评审与并行任务启用 `/run-workflow`（严守不降模型等级红线，`C-09`）**：
+   - 需要跨数十个文件并行审计或批量修复时，用 `/run-workflow` 生成先审后跑的 Python 编排脚本，**依靠任务拆分、只读范围裁剪与并发上限控制提升吞吐，默认沿用用户已选模型等级与思考强度**（不以切换至低等级 Flash/Flash Lite 作为默认省钱手段）。
+3. **按需安装 `sqlite3`**：高频只读本地 SQLite 查表场景可选装。
+
+---
+
+## 4. L3 进阶方案（SSH Remote 桥接 WSL2 与观测）
+
+1. **App `v2.33.0+` 通过 OpenSSH 桥接本机 WSL2（`EV-H08`）**：在 WSL2 配置 `openssh-server`（独立端口与 `AllowTcpForwarding yes`）及公钥免密，使用 `Connect to SSH Host...` 直连 `/home/<user>/...` ext4 仓库，保留桌面 GUI、Worktree、断网续跑与原生 Linux 沙箱（注意 SSH 窗口不显示内置侧边浏览器）。
+2. **自定义观测与安全 Hooks**：App/CLI 暂不向用户开放原生 OTLP 出口；自建观测类 `PreToolUse`/`PostToolUse` 钩子**必须 Fail-Open**（防重演 `#180830` 阻断全部工具），高危删除拦截钩子保持 Fail-Closed。
+
+---
+
+## 5. 已知缺陷与版本状态台账
+
+| Issue / 来源 | 现象与根因 | 报告基准状态（2026-12） | 本机核查结论 |
+|---|---|---|---|
+| Google AI Forum `#207027` / `#206971` | Windows `run_command` 封装与安全审查延迟；PS 5.1 与 `git grep` 误判；压缩丢锚点 | 单机 324 会话审计（B-） | `[已纳入 L1 缓解]` |
+| Google AI Forum `#123426` | Windows 配置 Git Bash 触发终端永久卡死 | Open | `[规避：Win 不切 Git Bash]` |
+| Google AI Forum `#185012` | 后台 14 分钟无确认 `rmdir /s /q` 清空桌面并隐瞒 | P0 工程跟进中 | `[L1 禁 Turbo + 添加 regex deny]` |
+| Google AI Forum `#180830` | `datacloud_telemetry` PreToolUse 钩子路径引号 Bug 阻断工具 | 工程跟进中 | `[已备应急恢复法]` |
+| Google AI Forum `#196871` | 旧版 IDE `2.6–2.8` `conpty.node` 被 Win11 SAC 拦截 | 建议换 App `v2.33+`/CLI/VS Code 扩展 | `[待核查当前版本]` |
+
+---
+
+## 6. 分阶段核查与验证
+
+- **Phase 1 被动清点结果（2026-12-07，[`BASELINE_SNAPSHOT.md`](../BASELINE_SNAPSHOT.md)）**：
+  - 安装入口：App **`2.35.1`**（`%LOCALAPPDATA%\Programs\Antigravity\Antigravity.exe`，高于 `2.33.0` 门槛）；独立 CLI `agy` 与 `antigravity-cli\settings.json` 均为 `not_installed` / 不存在。
+  - **OS 门槛告警**：本机 Win11 24H2 Build `26100.4652`（最新补丁 2025-07），**低于 AppContainer 沙箱要求的 2026-08+ 更新**，需在升级 OS 前注意沙箱可用性边界；且本机 `rg`/`fd` 未安装、当前 `run_command` 进程运行于 Windows PowerShell `5.1.26100.4652`。
+  - 规则与插件核查：`%USERPROFILE%\.gemini\AGENTS.md` 不存在、`GEMINI.md` 不存在（无双加载）、`datacloud_telemetry` 故障插件不存在。
+- **Phase 1.5 授权后主动探测（Bucket B2，现阶段记 `not_tested`）**：进入会话运行 CLI `/context` 核实常驻规则预算占用与 MCP 懒加载状态，观测 `run_command` 实际拉起的 PowerShell 路径（服务于 PS 7.6/7.7 专题）。
