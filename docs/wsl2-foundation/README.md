@@ -31,9 +31,7 @@
 | **W-03** | 启用 Git **`core.untrackedCache=true`** 与 **`core.quotepath=false`**（原值均为 `unset`） | `Ubuntu-24.04` (`earthseek`) & `Ubuntu` (`root`) | 两端均验证返回 `true` / `false`（消除中文路径八进制转义） | `git config --global --unset core.untrackedCache` 与 `--unset core.quotepath` |
 | **W-04** | 新增 `/etc/sysctl.d/99-agent-inotify.conf` 提升 `fs.inotify.max_user_instances = 512`（保持 `watches = 524288`） | `Ubuntu-24.04` & `Ubuntu` (26.04) | `sysctl -p` 生效，实测 `instances=512`、`watches=524288` | 删除 `/etc/sysctl.d/99-agent-inotify.conf` 并恢复默认 `128` |
 | **W-05** | 在 `/etc/wsl.conf` 追加 `[interop]` + `appendWindowsPath=false` 并重载发行版（保留默认 `automount`） | `Ubuntu` (26.04) | `wsl2-preflight.sh` 验证：`PATH_MNT_WIN_ENTRIES` 由 **`35 → 0`**（总条目 `44 → 9`），`npm`/`claude`/`dsh` 跨 OS 串扰归零；缺失命令 20 轮中位耗时由 **`247.84 ms → 6.67 ms`（快 `37.2×`）** | 用 `/etc/wsl.conf.pre-agent-opt.bak` 覆盖还原 `/etc/wsl.conf` 并执行 `wsl --terminate Ubuntu` |
-
-> **可选 L2 补充**：
-> - **在 `Ubuntu-24.04`（`earthseek`）安装 Linux 版 `uv`**：实测当前仅有裸 `Python 3.12.3`（无 `pip`、无 `ensurepip`/`venv`、无 `conda`），安装单个静态二进制 `uv` 至 `~/.local/bin` 即可一站式解决虚拟环境、依赖隔离与 `ext4` 硬链接缓存（`~/.local/bin` 已由 `earthseek-agent-env.sh` 纳入 PATH）。
+| **W-06** | 安装官方 Linux 版 **`uv 0.13.13`**（单包 SHA-256 `F5721CCF97321AF0B405CA7D615A830A332848E3DFB293BCD93E95C829AB37A9` 校验，免重复下载）并挂载 `~/.agents/skills/wsl2-agent-preflight` | `Ubuntu-24.04` (`earthseek`) & `Ubuntu` (26.04) | 两盘登录态与非登录 `bash -c` 均验证 `uv 0.13.13` 可用，且在无 `pip`/`ensurepip` 的 `Ubuntu-24.04` 上成功创建隔离虚拟环境（`Python 3.12.3 prefix_ok: True`；`Ubuntu 26.04` `Python 3.14.4 prefix_ok: True`）；`~/.agents/skills` 就绪 | 删除 `~/.local/bin/{uv,uvx}`、`/usr/local/bin/{uv,uvx}` 与 `~/.agents/skills/wsl2-agent-preflight` |
 
 ---
 

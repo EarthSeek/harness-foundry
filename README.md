@@ -6,8 +6,8 @@
 
 - **项目定位**：实证驱动、持续迭代的团队工程实践、兼容性证据库与**可复用跨 Harness Agent Skills 沉淀库**（[`ADR-001`](docs/decisions/ADR-001-project-positioning-thin-layer.md)、[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)）。
 - **明确非目标**：不是一次性研究报告；不是自研通用 Agent 优化框架、Skill 包管理器或 Benchmark 平台（优先复用成熟开源项目与官方原生能力，见 [`research/UPSTREAM_REUSE.md`](research/UPSTREAM_REUSE.md)）。
-- **长期演进主线**：`Windows 全局优化（已完成）` → `WSL2 公共基础环境完善` → `六款 Harness 针对性优化` → `Windows 与 Linux 执行环境优势互补探索`；各阶段经过实证的高效执行经验将**渐进沉淀为 `.agents/skills/` 下的可复用 Agent Skills**（遵循 `agentskills.io` 开放标准，单一事实源、跨端复用、拒绝预造复杂体系）。
-- **当前阶段**：`Stage A（Windows 全局优化闭环）与 Stage B（WSL2 公共基础环境优化 + Windows/WSL2/9P 同语料实证）已完成；已确立跨端 Agent Skills 规范并沉淀 2 项零写入实证 Skill；准备进入 Stage C（六款 Harness 针对性深度优化）`（实时状态见 [`STATUS.md`](STATUS.md)）。
+- **长期演进主线**：`Windows 全局优化（已完成）` → `WSL2 公共基础环境完善（已完成）` → `六款 Harness 针对性优化（已完成）` → `Windows 与 Linux 执行环境优势互补探索（持续演进）`；各阶段经过实证的高效执行经验将**渐进沉淀为 `.agents/skills/` 下的可复用 Agent Skills**（遵循 `agentskills.io` 开放标准，单一事实源、跨端复用、拒绝预造复杂体系）。
+- **当前阶段**：`Stage A（Windows 全局优化）、Stage B（WSL2 公共底座 + Linux uv 0.13.13 + 同语料跨系统实证）与 Stage C（六款 Harness 深度审计、DSH 安全加固及 6 端零复制 Skills 联接）均已完成；进入 Stage D 长期实战演进与团队多机互补探索`（实时状态见 [`STATUS.md`](STATUS.md)）。
 
 ## 团队成员与 AI Agent 快速入口
 
@@ -29,12 +29,12 @@
 
 | Harness | 专项文档 | 当前状态 | 核心关注焦点 |
 |---|---|---|---|
-| **OpenAI Codex** | [`docs/harnesses/codex.md`](docs/harnesses/codex.md) | Phase 1 已清点（Desktop `26.1201.5006.0`） | OS `26100.4652` 低于 MXC 门槛（保 `elevated`）、子代理限流、禁混挂 `\\wsl.localhost` |
-| **Google Antigravity** | [`docs/harnesses/antigravity.md`](docs/harnesses/antigravity.md) | Phase 1 已清点（App `2.35.1`） | 补装 `rg`/`fd` 替代 PS 5.1 慢搜、`/compact <focus>`、添加防误删 `regex:` deny |
-| **Anthropic Claude Code** | [`docs/harnesses/claude-code.md`](docs/harnesses/claude-code.md) | Phase 1 已清点（CLI `2.1.327`） | 核实 `#81519` 症状后按需补 `.bashrc` / 禁 PS 工具、Prompt Cache 保活 |
-| **DeepSeek Harness (DSH)** | [`docs/harnesses/deepseek-harness.md`](docs/harnesses/deepseek-harness.md) | Phase 1 已清点（CLI `0.1.1-rc.2` / Desktop `0.14.0`） | 先核实版本跨度与 `--dump-config` 剪枝状态、禁 `minimal`、条件排查 `0xC0000142` |
-| **智谱 ZCode** | [`docs/harnesses/zcode.md`](docs/harnesses/zcode.md) | Phase 1 已清点（Desktop `4.1.2`） | 英文路径无 `#466` 线索、近 3 日 Hook 日志 0 报错、补全局守则与 WSL 内存回收 |
-| **腾讯 WorkBuddy** | [`docs/harnesses/workbuddy.md`](docs/harnesses/workbuddy.md) | Phase 1 已清点（Desktop `5.12.3`，CLI 未装） | 暂无双端配置冲突、确认桌面端“智能体团队”开关（保留期移 L2 自选） |
+| **OpenAI Codex** | [`docs/harnesses/codex.md`](docs/harnesses/codex.md) | Stage C 已完成（Desktop `26.1201.5006.0`） | `PS 7.6.10 MSI` 实证修复 `elevated` 沙箱 5/5 通过、子代理限流=2、零 `\\wsl.localhost` 混挂、`~/.agents/skills` 联接就绪 |
+| **Google Antigravity** | [`docs/harnesses/antigravity.md`](docs/harnesses/antigravity.md) | Stage C 已完成（App `2.35.1`） | `rg`/`fd` 与全局 `AGENTS.md` 生效、仅 1 项懒加载 MCP、明确 `PreToolUse` 钩子透传边界、`~/.gemini/config/skills` 联接就绪 |
+| **Anthropic Claude Code** | [`docs/harnesses/claude-code.md`](docs/harnesses/claude-code.md) | Stage C 纯静态完成（CLI `2.1.327`，严禁代启） | `.bashrc` 4 行守卫实测 `__git*` 83→0、`CLAUDE_CODE_GIT_BASH_PATH`、`idleCompaction: false`、`~/.claude/skills` 联接与 WSL2 底座就绪 |
+| **DeepSeek Harness (DSH)** | [`docs/harnesses/deepseek-harness.md`](docs/harnesses/deepseek-harness.md) | Stage C 已完成（运行时 `0.2.2-rc.1` / Desktop `0.14.0`） | 已设 `DSH_PERMISSION_MODE=workspace-write` 堵住默认全权限缺口、`resolvePwshPath()` 命中 `7.6.10` MSI、`~/.agents/skills` 实测穿透 |
+| **智谱 ZCode** | [`docs/harnesses/zcode.md`](docs/harnesses/zcode.md) | Stage C 已完成（Desktop `4.1.2`） | 核实 `~/.zcode/v2/setting.json` 已开 `nativeSearchEnhancementsEnabled`、英文路径 0 Hook 报错、`~/.zcode/skills` 联接就绪 |
+| **腾讯 WorkBuddy** | [`docs/harnesses/workbuddy.md`](docs/harnesses/workbuddy.md) | Stage C 已完成（Desktop `5.12.3`，CLI 未装） | 实机修正运行目录为 `~/.workbuddy/`、148 条文件沙箱规则与 `enableModelOptimization=false` 健康、`~/.workbuddy/skills` 联接就绪 |
 
 ### 三级分层与排雷口径
 

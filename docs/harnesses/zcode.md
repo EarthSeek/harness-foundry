@@ -1,6 +1,6 @@
 # 智谱 ZCode 专项优化方案（Windows ADE 桌面端 + WSL/SSH 远程开发）
 
-- **文档状态**：`Phase 1 被动清点已完成（2026-12-07）；主动探测 not_tested`
+- **文档状态**：`Stage C ZCode 4.1.2 实机配置审计与 Skills 复用已完成（2026-12-07）`
 - **研究版本基准**：Desktop `v3.18.2`；**本机实测版本**：Desktop **`4.1.2`**（`D:\ZCode\ZCode.exe`，PE `4.1.2.11125`，高于研究基准一个大版本；独立 CLI：`not_installed`）
 - **关联证据**：`EV-H11`、`EV-H12`、`EV-G06`、`EV-T06`、`C-09`
 
@@ -68,4 +68,7 @@
 - **Phase 1 被动清点结果（2026-12-07，[`BASELINE_SNAPSHOT.md`](../BASELINE_SNAPSHOT.md)）**：
   - 安装入口：Desktop **`4.1.2`**（`D:\ZCode\ZCode.exe`，已大幅领先 `v3.18.2` 基准）；独立 CLI `not_installed`；WSL 静态注册元数据中已存在 `Ubuntu-ZCode`（v2）。
   - 环境与日志白名单：`$env:USERPROFILE` `ascii_only = true`（无 `#466` 中文用户名排障线索）、`vcruntime140.dll` 存在、`%USERPROFILE%\.zcode\AGENTS.md` 缺失；近 3 份日志（`2026-12-03`~`12-05`）Hook 报错匹配数为 **`0`**；`where.exe bash` 首项为 `C:\Windows\System32\bash.exe`（若使用 `.sh` 钩子需留意 `#335` 线索）。GUI 内部设置当前记 `not_tested`。
-- **Phase 1.5 授权后主动探测（Bucket B2，现阶段记 `not_tested`）**：核查当前 GUI 设置项（`集成终端Shell`、增强 Find/Grep、上下文窗口），并在确认有需要时验证是否复现 Exit 127。
+- **Stage C `4.1.2` 实机配置深度审计与 Skills 复用（2026-12-07）**：
+  - **配置体系升级核实**：ZCode `4.1.2` 配置文件位于 **`%USERPROFILE%\.zcode\v2\setting.json`**（并含 `.zcode\cli\config.json` 与托管 WSL2 盘 `Ubuntu-ZCode`）；
+  - **关键开关实机状态（零修改用户个人偏好）**：`nativeSearchEnhancementsEnabled = True`（“增强 Find 和 Grep”**已开启**，满足 L1 项 2）、`terminalInheritSystemProfile = True`（本机 0 份 PS Profile 故无冷启负担；若团队成员有重型 PS Profile 可按需关闭）、`memoryEnabled = True`、`closeToTrayOnWindows = True`、`agentAlwaysBackgroundEnabled = True`、`toolSearchMode = off`；`%USERPROFILE%\.zcode\AGENTS.md` 已于 P2-08 落盘；
+  - **Skills 零复制复用**：已通过免管理员 NTFS Junction 将 `windows-agent-preflight` 与 `wsl2-agent-preflight` 挂载至 `%USERPROFILE%\.zcode\skills\`；托管盘 `Ubuntu-ZCode` 保持原样未擅动。

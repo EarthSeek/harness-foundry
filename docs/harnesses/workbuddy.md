@@ -1,6 +1,6 @@
 # 腾讯 WorkBuddy 专项优化方案（桌面客户端 + WorkBuddy Code CLI）
 
-- **文档状态**：`Phase 1 被动清点已完成（2026-12-07）；主动探测 not_tested`
+- **文档状态**：`Stage C WorkBuddy 5.12.3 实机配置审计与 Skills 复用已完成（2026-12-07）`
 - **研究版本基准**：桌面端 `v5.11.4` / CodeBuddy Code CLI `v2.186.0`；**本机实测版本**：桌面端 **`5.12.3`**（WorkBuddy Code CLI：`not_installed`）
 - **关联证据**：`EV-H13`、`EV-H14`、`EV-G01`、`EV-T06`、`EV-T07`
 
@@ -71,5 +71,11 @@
 - **Phase 1 被动清点结果（2026-12-07，[`BASELINE_SNAPSHOT.md`](../BASELINE_SNAPSHOT.md)）**：
   - 安装入口：桌面端 **`5.12.3`**（高于 `v5.11.4` 基准，含 Appx `WorkBuddyShareTarget 5.12.3.0`）；WorkBuddy Code CLI（`codebuddy`）为 **`not_installed`**（故本机暂无双端配置互踩风险，亦暂无需触发 EXP-03）。
   - 配置白名单：`%USERPROFILE%\.codebuddy` 目录存在，`CODEBUDDY.md` 与 `settings.json` 均不存在；全部白名单环境变量（`CODEBUDDY_USE_POWERSHELL_TOOL`、`CODEBUDDY_DISABLE_PARENT_MEMORY`、`CODEBUDDY_BASH_ASSISTANT_BUDGET_MS`、`CODEBUDDY_CONFIG_DIR`）均 `unset`。桌面端 UI 内部设置当前记 `not_tested`。
-- **Phase 1.5 授权后主动探测（Bucket B2，现阶段记 `not_tested`）**：进入会话运行 `/sandbox` 与 `/context all` 核查沙箱与上下文占比，检查桌面端 UI 当前“智能体团队管理”与任务保留期设置。
-- **Phase 3 最小验证（按需）**：EXP-03（严格单变量只切 `CODEBUDDY_USE_POWERSHELL_TOOL`）、EXP-04（`cli` vs `ptc`/`REPL` 批处理）。
+- **Stage C `5.12.3` 实机目录与安全配置审计（2026-12-07，修正旧文档路径认知）**：
+  - **重大实机路径发现**：WorkBuddy Desktop **`5.12.3`** 实际运行时配置与技能目录位于 **`%USERPROFILE%\.workbuddy\`**（而非仅面向 CodeBuddy Code CLI 的 `%USERPROFILE%\.codebuddy\`），内含 `settings.json`、`mcp.json`、`skills/`、`plugins/` 及个性化文件（`USER.md`/`MEMORY.md`/`SOUL.md` 等，未动用户私人内容）；
+  - **安全与质量红线核查（全部健康）**：
+    - `settings.json` 中 **`sandbox.orderedRules.file` 已内置并启用 148 条文件保护规则**（`presetVersion: 8`）；
+    - **`enableModelOptimization = {"enabled": false}`**（未暗中降级模型能力，符合项目红线）；
+    - `mcp.json` 为空 `{}`（无 30+ 工具重型常驻 MCP 负担）；内置办公插件（docx/pptx/sheetagent/xmind 等）按需开启，`find-skills` / `finance-data` / `wecom-unified` 处于关闭态；
+  - **Skills 零复制复用**：已通过免管理员 NTFS Junction 将 `windows-agent-preflight` 与 `wsl2-agent-preflight` 挂载至实际生效目录 **`%USERPROFILE%\.workbuddy\skills\`**。
+- **后续按需验证**：本机未安装 CodeBuddy Code CLI，暂无需触发 EXP-03；如未来安装 CLI，切记设独立 `CODEBUDDY_CONFIG_DIR` 并保留 Git Bash。

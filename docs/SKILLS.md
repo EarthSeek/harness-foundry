@@ -15,16 +15,16 @@
 | **DeepSeek Harness (DSH)** | **`.agents/skills/`**、`.dsh/skills/`（原生） | `~/.agents/skills/`、`~/.dsh/skills/` | 本地源码 `dsh-skill-filesystem/lib/index.js`（A） | 仓库内与 `~/.agents/skills/` 均开箱即用 |
 | **Anthropic Claude Code** | `.claude/skills/`（生态兼容 `.agents/skills`） | `~/.claude/skills/` | 官方 Claude Code Skills 文档（A） | 优先 `npx skills add`，或 Windows NTFS Junction 指向单一源目录 |
 | **智谱 ZCode** | `.zcode/skills/` | `~/.zcode/skills/` | ZCode 官方文档（A） | Windows NTFS Junction 指向单一源目录 |
-| **腾讯 WorkBuddy / CodeBuddy** | `.codebuddy/skills/`（或 `.workbuddy/skills/`） | `~/.codebuddy/skills/`（或 `~/.workbuddy/skills/`） | 官方 Skills 文档（A） | Windows NTFS Junction 指向单一源目录 |
+| **腾讯 WorkBuddy / CodeBuddy** | `.workbuddy/skills/`（Desktop `5.12+` 实测） / `.codebuddy/skills/`（CLI） | `~/.workbuddy/skills/`（Desktop 实测） / `~/.codebuddy/skills/`（CLI） | 本机 `5.12.3` 实机目录核查 + 官方文档（A） | Windows NTFS Junction 指向单一源目录（本机已实测挂载） |
 
-### Windows 免管理员零复制复用方案（本机实测验证）
+### Windows 免管理员零复制复用方案（已在本机 6 端 + 双 WSL2 发行版实测验证）
 
-在默认未开启“开发者模式”的 Windows 11 上，非管理员执行 `New-Item -ItemType SymbolicLink` 会报权限拒绝，但 **NTFS 目录联接（Junction）无需管理员权限且对全部六款 Harness 透明**：
+在默认未开启“开发者模式”的 Windows 11 上，非管理员执行 `New-Item -ItemType SymbolicLink` 会报权限拒绝，但 **NTFS 目录联接（Junction）无需管理员权限且对全部六款 Harness 透明**（本机已实测通过免管理员 Junction 将 2 项实证 Skill 零复制挂载至 `%USERPROFILE%\.agents\skills` [Codex+DSH]、`~/.gemini/config/skills` [Antigravity]、`~/.workbuddy/skills` [WorkBuddy 5.12.3]、`~/.zcode/skills` [ZCode 4.1.2]、`~/.claude/skills` [Claude Code 静态] 五大用户根目录，并经 Node `fs` 验证 DSH `dsh-skill-filesystem` 可无错穿透联接解析 `SKILL.md`；WSL2 侧同步已就绪 `~/.agents/skills/wsl2-agent-preflight`）：
 
 ```powershell
 # 示例：将仓库中经验证的 Skill 零复制映射到任意 Harness 的全局技能目录（无需管理员权限）
 $src = 'D:\windows-agent-optimization\.agents\skills\windows-agent-preflight'
-$dst = Join-Path $env:USERPROFILE '.agents\skills\windows-agent-preflight'   # 按需替换为 .claude\skills / .gemini\config\skills / .zcode\skills / .codebuddy\skills
+$dst = Join-Path $env:USERPROFILE '.agents\skills\windows-agent-preflight'   # 按需替换为 .claude\skills / .gemini\config\skills / .zcode\skills / .workbuddy\skills
 New-Item -ItemType Directory -Path (Split-Path $dst) -Force | Out-Null
 New-Item -ItemType Junction -Path $dst -Target $src
 ```

@@ -1,12 +1,12 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-07
-- **当前阶段**：`Stage A（Windows 全局优化闭环）与 Stage B（WSL2 公共基础环境优化 + Windows/WSL2/9P 实证对照）均已完成；已确立跨端 Agent Skills 规范并验证沉淀 2 项种子 Skill` → **下一阶段：Stage C（六款 Harness 针对性深度优化与专项适配）**
+- **当前阶段**：`Stage A（Windows 全局）、Stage B（WSL2 公共底座含双盘 Linux uv 0.13.13）与 Stage C（六款 Harness 深度审计、DSH 安全加固及 6 端零复制 Skills 挂载）均已完成` → **进入 Stage D（实战观测、Windows/Linux 优势互补长期探索与团队多机推广）**
 - **当前负责人**：Antigravity（Project Lead）
-- **下一接力角色**：Antigravity 接续进入 **Stage C（六款 Harness 针对性专项优化）**（优先 Codex / Antigravity / DSH / ZCode / WorkBuddy；Claude Code 继续严格禁启，待用户本人观测），并随实证进展渐进沉淀可复用 Skills
+- **下一接力角色**：用户日常实战验证与团队分享——① 重启各桌面客户端让所有新变量/联接生效，并由你本人输入密码观测 Claude Code 运行体感；② 按需启动付费 API 实验（EXP-02/04）或批准创建 EarthSeek 远端 GitHub 仓库；③ 随真实任务反馈渐进迭代 `.agents/skills/`
 - **宿主机与 Git 状态**：
-  - Windows 全局底座（P2-01～P2-14）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、同卷 `UV_CACHE_DIR=D:\.uv-cache`），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
-  - WSL2 公共底座（W-01～W-05）：已在 `Ubuntu-24.04`（`earthseek`）与 `Ubuntu`（26.04）补齐 `rg`/`fd`/`jq`/`sqlite3`/`socat`/`.ripgreprc`/Git/`inotify=512`，并已关闭 `Ubuntu` 26.04 的 `appendWindowsPath`（`/mnt/` 条目 `35→0`，缺失命令查找 `247.84ms→6.67ms` 快 `37.2×`；不动 `Ubuntu-ZCode` 与 `.wslconfig` 稳态配额），详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)
+  - Windows 全局与 Harness 配置（P2-01～P2-16）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`UV_CACHE_DIR=D:\.uv-cache`、`DSH_PERMISSION_MODE=workspace-write` 与 5 处用户级全局 Skills NTFS Junction 联接），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
+  - WSL2 公共底座（W-01～W-06）：已在 `Ubuntu-24.04`（`earthseek`）与 `Ubuntu`（26.04）补齐 `rg`/`fd`/`jq`/`sqlite3`/`socat`/`uv 0.13.13`/`.ripgreprc`/Git/`inotify=512` 与 `~/.agents/skills`，并已关闭 `Ubuntu` 26.04 的 `appendWindowsPath`（`/mnt/` 条目 `35→0`，缺失命令查找 `247.84ms→6.67ms` 快 `37.2×`；不动 `Ubuntu-ZCode` 与 `.wslconfig` 稳态配额），详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)
   - Claude Code 启动禁令：`严格遵守`（全程未启动 Windows/Linux `claude` 进程）
   - Windows 系统更新：`未执行`（OS 保持 `26100.4652`）
   - 本地 Git 状态：**本地 `main` 分支持续演进（严格仅本地，未创建远程仓库、未推送 GitHub；`.gitignore` 排除 `local-snapshots/`，`.gitattributes` 保护原档与 `.sh` 换行符）**
@@ -23,9 +23,9 @@
 | **Phase 1.5** | 授权后轻量核查（仅 DSH CLI，禁启 Claude） | `Done` | 确认 DSH 运行时 `0.2.2-rc.1`、预设剪枝/压缩启用及 `DSH_PERMISSION_MODE` 默认回落风险 |
 | **Phase 2** | Stage A：Windows 全局优化全部 L1/L2（P2-01～P2-14） | `Done` | 14 项全部验证通过并附精确回退手册（[`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)）：含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`.gitattributes`、同卷 `UV_CACHE_DIR=D:\.uv-cache`（快 `1.52×` 消告警） |
 | **Phase 3A/3B** | 本机零 API 成本实证基准与 `7.6.10 MSI` 兼容性闭环验证 | `Done` | [`docs/PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)：Codex `elevated` 沙箱 `7.7.0` MSIX `Error 5` → 切 `7.6.10 LTS MSI` 后 **5/5 ExitCode `0`**（含裸 `pwsh.exe` 与沙箱 UTF-8 无损，记录 `ConstrainedLanguage`） |
-| **Phase 4** | Stage B：WSL2 公共基础环境优化、跨 OS 实证与 Skills 体系落地 | `Done` | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)、[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)、[`docs/SKILLS.md`](docs/SKILLS.md)：① 完成 `Ubuntu-24.04` 与 `Ubuntu` 26.04 公共底座（W-01～W-04）；② 4,050 文件同语料实测 `ext4` 比 Win NTFS 快 **7.2×/10.3×**、比 `/mnt/d` 9P 快 **42.0×/106.0×**，`bwrap` 仅 `16.93ms`，35 条 `/mnt/` PATH 拖慢 **31.6×**；③ 沉淀并双端实测验证 2 项跨 Harness Skill（`windows-agent-preflight`、`wsl2-agent-preflight`） |
-| **Phase 5** | Stage C：六款 Harness 针对性深度优化与专项适配 | `Next` | 依次深化 Codex / Antigravity / DSH / ZCode / WorkBuddy（Claude Code 保持禁启由用户观测），按实证按需沉淀轻量适配或新 Skill |
-| **Phase 6** | Stage D：Windows/Linux 优势互补、团队多机矩阵与远端 GitHub 发布 | `Planned` | 本地 Git 基线已持续提交，远端建仓推送待用户明确批准 |
+| **Phase 4** | Stage B：WSL2 公共基础环境优化、双盘 Linux `uv` 与跨 OS 实证 | `Done` | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)、[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)、[`docs/SKILLS.md`](docs/SKILLS.md)：① `Ubuntu-24.04` 与 `Ubuntu` 26.04 公共底座全部落地（W-01～W-06，含 SHA-256 校验 `uv 0.13.13` 与关闭 `Ubuntu` `appendWindowsPath` 实测快 `37.2×`）；② 4,050 文件同语料实测 `ext4` 比 Win NTFS 快 **7.2×/10.3×**、比 `/mnt/d` 9P 快 **42.0×/106.0×**，`bwrap` 仅 `16.93ms`；③ 沉淀并双端实测验证 2 项跨 Harness Skill |
+| **Phase 5** | Stage C：六款 Harness 针对性深度优化与跨端 Skills 复用 | `Done` | [`docs/harnesses/README.md`](docs/harnesses/README.md) 及六端档案：DSH 设 `DSH_PERMISSION_MODE=workspace-write` 闭环默认全权限缺口并实证 `resolvePwshPath()` 命中 `7.6.10` MSI；核验 Antigravity `2.35.1`（`hooks.md` 边界）/ Codex `26.1201` / ZCode `4.1.2`（`v2/setting.json`）/ WorkBuddy `5.12.3`（实机目录 `~/.workbuddy/`、148 沙箱规则、`enableModelOptimization=false`）/ Claude 静态前置；免管理员 NTFS Junction 零复制挂载 Skills 覆盖全 6 端 + 双 WSL2 发行版 |
+| **Phase 6** | Stage D：Windows/Linux 优势互补、团队多机矩阵与远端 GitHub 发布 | `Active / Ongoing` | 本地 Git 持续演进，远端建仓推送与付费 API 实验（EXP-02/04）待用户按需批准 |
 
 ---
 
@@ -63,3 +63,11 @@
 - **Stage A Windows 全局优化收尾**：落地 P2-13（`git core.longpaths=true`、`core.quotepath=false`、`.gitattributes` 保护 `research/raw/**` 与 `*.sh` LF）与 P2-14（同卷 `UV_CACHE_DIR=D:\.uv-cache`，50 文件实测 `1,732.6ms → 1,136.7ms` 且消除 `Failed to hardlink` 告警）。
 - **跨 Harness Agent Skills 战略纳入**：经核查 `agentskills.io` 开放规范、Antigravity 内置 `agy-customizations`、DSH 本地源码 `dsh-skill-filesystem/lib/index.js`（原生发现 `.agents/skills/` 与 `~/.agents/skills/`）及本机 Windows 非管理员 NTFS Junction 实测，确立 [`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md) 与 [`docs/SKILLS.md`](docs/SKILLS.md)，并实测沉淀 2 项零写入种子 Skill（`windows-agent-preflight` 与 `wsl2-agent-preflight`）。
 - **Stage B WSL2 公共基础环境与跨 OS 同语料实证**：体检 3 套发行版（保留 `Ubuntu-ZCode` 与 `.wslconfig` `memory=8GB/swap=32GB` 不动），为 `Ubuntu-24.04`（`earthseek`）与 `Ubuntu`（26.04）补齐 `rg`/`fd`/`jq`/`sqlite3`/`socat`/`.ripgreprc`/Git/`inotify=512`（W-01～W-04）；在 4,050 份同语料上完成 Windows NTFS vs WSL2 `ext4` vs `/mnt/d` 9P 及 `bwrap` / 35 条 `/mnt/` PATH 污染实证（[`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)），为 Stage C 与 Stage D 双轨互补建立量化底座。
+
+### 2026-12-07 — Session 11（Project Lead: Antigravity — Stage B 收口与 Stage C 六款 Harness 深度专项优化）
+- **Stage B 完整收口（W-05～W-06）**：关闭默认 `Ubuntu`（26.04）的 `appendWindowsPath`（`/mnt/` 条目 `35→0`，缺失命令查找 `247.84ms→6.67ms` 快 `37.2×`，跨 OS 串扰归零）；下载并 SHA-256 精确校验官方 Linux 版 `uv 0.13.13`（单包复用免重复下载），同时安装并验通于 `Ubuntu-24.04`（`earthseek`，解决无 `pip`/`ensurepip` 痛点）与 `Ubuntu`（26.04），并同步部署 `~/.agents/skills/wsl2-agent-preflight`。
+- **Stage C 六款 Harness 针对性深度审计与加固（严守零 Claude 启动）**：
+  - **DSH**：设置 User 级 `DSH_PERMISSION_MODE=workspace-write`（P2-15）堵住未设时回落 `danger-full-access` + `'never'` 审批缺口；实测调用本地 `dsh-pwsh-local` `resolvePwshPath()` 返回 `C:\Program Files\PowerShell\7\pwsh.exe`；实测 Node `fs` 无错穿透 NTFS Junction 解析 `SKILL.md`。
+  - **Codex & Antigravity**：核实 Codex 旗舰模型/高思考/`elevated`+`PS 7.6.10`/并发=2/零 `\\wsl.localhost` 混挂健康；核实 Antigravity `2.35.1` 仅挂 1 项懒加载 MCP、无 `GEMINI.md` 双载，并基于内置 `hooks.md` 明确不硬塞破坏原生审批/交互体验的低质量 `PreToolUse` 钩子。
+  - **ZCode `4.1.2` & WorkBuddy `5.12.3`**：实机核验 `~/.zcode/v2/setting.json` 已开启 `nativeSearchEnhancementsEnabled`；实机纠正 WorkBuddy `5.12.3` 桌面端运行目录为 `~/.workbuddy/`（148 条文件沙箱规则、`enableModelOptimization=false`、空 `mcp.json`）。
+  - **跨 6 端零复制 Skills 挂载（P2-16）**：免管理员 NTFS Junction 覆盖 `.agents\skills`（Codex+DSH）、`.gemini\config\skills`（Antigravity）、`.workbuddy\skills`（WorkBuddy）、`.zcode\skills`（ZCode）、`.claude\skills`（Claude 静态），全部 10 条联接验通。

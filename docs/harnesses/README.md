@@ -2,7 +2,7 @@
 
 本目录按 Harness 独立建档，统一遵循 **L1 必做 / L2 可选 / L3 进阶** 结构。证据等级与版本窗口统一维护在 [`research/EVIDENCE_LEDGER.md`](../../research/EVIDENCE_LEDGER.md)；各专项文档负责动作、前提条件、回退方法及 Phase 1 被动清点 / Phase 1.5 主动探测清单。
 
-> **状态声明**：Phase 1（Bucket B1 纯被动清点，2026-12-07）已完成全部六款 Harness 的静态版本与配置白名单核查，汇总见 [`docs/BASELINE_SNAPSHOT.md`](../BASELINE_SNAPSHOT.md)。各端运行态探测与性能基准仍为 `not_tested`（待 Phase 1.5/3 授权验证）。全线严守“不降低模型等级与思考强度”红线（`C-09`）。
+> **状态声明**：截至 2026-12-07，已完成全部六款 Harness 的 **Phase 1 被动清点**、**Stage A/B 公共底座落地** 与 **Stage C 深度配置审计及针对性优化**（包括 Codex `elevated` + `PS 7.6.10 MSI` 5/5 闭环、DSH `DSH_PERMISSION_MODE=workspace-write` 安全止血与 `resolvePwshPath()` 实证、Antigravity `2.35.1` / ZCode `4.1.2` / WorkBuddy `5.12.3` 实机 Schema 核查、以及跨 6 端零复制 NTFS Junction Skills 挂载；Claude Code 严守禁启约束仅做纯静态配置）。全线严守“不降低模型等级与思考强度”红线（`C-09`）。
 
 ---
 

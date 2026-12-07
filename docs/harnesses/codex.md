@@ -1,6 +1,6 @@
 # OpenAI Codex 专项优化方案（Windows Desktop / CLI / IDE Extension）
 
-- **文档状态**：`Phase 2 L1 与 Phase 3B PowerShell 7.6.10 MSI 闭环验证已完成（2026-12-07）；MXC 暂不适用当前 OS（not_tested）`
+- **文档状态**：`Stage C 专项优化与 PowerShell 7.6.10 MSI 闭环验证已完成（2026-12-07）；MXC 暂不适用当前 OS（not_tested）`
 - **研究版本基准**：CLI `rust-v0.174.0` / Desktop `26.1120`；**本机实测版本**：Desktop MSIX **`26.1201.5006.0`**（独立 PATH CLI：`not_installed`）
 - **关联证据**：`EV-H04`、`EV-H05`、`EV-H06`、`EV-PS03`、`EV-T04`、`EV-T09`
 
@@ -85,4 +85,7 @@
 - **Phase 3A / 3B `elevated` 沙箱闭环实测结果（2026-12-07，[`PHASE3A_EMPIRICAL_REPORT.md`](../PHASE3A_EMPIRICAL_REPORT.md) §三–§四）**：
   - **切换前（`7.7.0` MSIX）**：使用内置 `codex.exe`（`0.174.0-alpha.17`）在隔离目录运行 `codex sandbox --`：`cmd.exe`（`0`）与内置 PS 5.1（`0`）通过，而 **`%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe` 别名**与 **`C:\Program Files\WindowsApps\Microsoft.PowerShell_7.7.0.0_...\pwsh.exe` 包内路径**均报 **`CreateProcessAsUserW failed: 5 (拒绝访问。)`**。
   - **切换后（`7.6.10` LTS MSI，`C:\Program Files\PowerShell\7\pwsh.exe`）**：全路径调用、裸 `pwsh.exe`（经系统 PATH）、沙箱内默认 `Get-Content -Raw` 读取中文 UTF-8（`True / 17`）以及 PS 5.1 / `cmd.exe` 对照组 **5/5 全部返回 ExitCode `0`**；同时实测观察到 Codex `elevated` 沙箱内 PowerShell 自动处于 **`ConstrainedLanguage`** 安全模式（拦截任意 `.NET` 静态方法调用，放行标准 cmdlet）。
-- **Phase 3C 可选验证（按需审批）**：EXP-02（`tool_output_token_limit`，需真实 API 额度）、未来升级 OS 至 `26100.9278+` 后复核 MXC。
+- **Stage C 专项深度核查与 Skills 复用落地（2026-12-07）**：
+  - 完整结构审查 `%USERPROFILE%\.codex\config.toml`（零密钥输出）：旗舰模型与高思考强度配置完好未降级；唯一外部 `mcp_servers` 为 Desktop 内置捆绑的 `node_repl`（`startup_timeout_sec = 120`，保留不动）；项目白名单中**零 `\\wsl.localhost` 混挂**；`AGENTS.override.md` 不存在（无覆盖遮蔽）；
+  - 已通过免管理员 NTFS Junction 将仓库 2 项实证 Skill（`windows-agent-preflight`、`wsl2-agent-preflight`）零复制挂载至 `%USERPROFILE%\.agents\skills\`（与 DSH 共享标准用户目录）。
+- **后续按需验证（待审批）**：EXP-02（`tool_output_token_limit`，需真实 API 额度）、未来升级 OS 至 `26100.9278+` 后复核 MXC。

@@ -1,6 +1,6 @@
 # Google Antigravity 专项优化方案（Windows App / CLI / SSH Remote）
 
-- **文档状态**：`Phase 1 被动清点已完成（2026-12-07）；主动探测 not_tested`
+- **文档状态**：`Stage C 专项深度核查与 Skills 复用已完成（2026-12-07）；AppContainer 受 OS 26100.4652 门槛限制暂缓`
 - **研究版本基准**：App `v2.33.0+` / CLI `v1.5.14+`；**本机实测版本**：Desktop App **`2.35.1`**（独立 CLI `agy`：`not_installed`）
 - **关联证据**：`EV-H07`、`EV-H08`、`EV-G01`、`EV-G04`、`EV-T06`
 
@@ -67,4 +67,8 @@
   - 安装入口：App **`2.35.1`**（`%LOCALAPPDATA%\Programs\Antigravity\Antigravity.exe`，高于 `2.33.0` 门槛）；独立 CLI `agy` 与 `antigravity-cli\settings.json` 均为 `not_installed` / 不存在。
   - **OS 门槛告警**：本机 Win11 24H2 Build `26100.4652`（最新补丁 2025-07），**低于 AppContainer 沙箱要求的 2026-08+ 更新**，需在升级 OS 前注意沙箱可用性边界；且本机 `rg`/`fd` 未安装、当前 `run_command` 进程运行于 Windows PowerShell `5.1.26100.4652`。
   - 规则与插件核查：`%USERPROFILE%\.gemini\AGENTS.md` 不存在、`GEMINI.md` 不存在（无双加载）、`datacloud_telemetry` 故障插件不存在。
-- **Phase 1.5 授权后主动探测（Bucket B2，现阶段记 `not_tested`）**：进入会话运行 CLI `/context` 核实常驻规则预算占用与 MCP 懒加载状态，观测 `run_command` 实际拉起的 PowerShell 路径（服务于 PS 7.6/7.7 专题）。
+- **Stage C 专项深度核查与 Skills 复用落地（2026-12-07）**：
+  - **规则与预算核实**：`%USERPROFILE%\.gemini\AGENTS.md`（P2-08 落盘，已验证实机注入会话）与 `~/.gemini/config/rules/swarm-policy.md` 均正常生效且无 `GEMINI.md` 双重加载，远低于内置 `rules.md` 规定的 `24 KB`/单文件与 `20,000` Token 总预算；
+  - **MCP 与插件精简核实**：`~/.gemini/config/mcp_config.json` 仅挂接 1 项懒加载 `github-mcp-server`（无 30+ 工具重型常驻 MCP）；`config.json` 中闲置插件 `canva`、`cloudflare`、`figma` 已处于 `enabled: false`，`datacloud_telemetry` 故障插件不存在；
+  - **关于 `PreToolUse` `hooks.json` 安全钩子的审慎决策（源自内置 `agy-customizations/docs/hooks.md`）**：源码文档证实 `PreToolUse` 钩子在 Windows 每次 `run_command` 均同步通过 `cmd /c` 阻塞执行，且返回 JSON 要求显式 `decision`（`"allow"` / `"deny"` / `"ask"` / `"force_ask"`）。对非拦截命令返回 `"allow"` 会弱化原生审批策略，返回 `"ask"` 则会在安全只读命令上反复打断体验；因此**刻意不硬塞低质量自定义 `hooks.json`**，坚持使用 Antigravity 原生 **Default/Auto 权限策略 + UI `regex:` deny 规则** 防范递归误删；
+  - **Skills 全局零复制复用**：已通过免管理员 NTFS Junction 将 `windows-agent-preflight` 与 `wsl2-agent-preflight` 挂载至 `%USERPROFILE%\.gemini\config\skills\`，并在本仓库 `.agents/skills/` 原生可见。

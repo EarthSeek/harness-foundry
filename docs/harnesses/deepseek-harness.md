@@ -1,6 +1,6 @@
 # DeepSeek Harness（DSH）专项优化方案
 
-- **文档状态**：`Phase 1.5 隔离配置核查已完成（2026-12-07）；dsh web 沙箱运行态 not_tested`
+- **文档状态**：`Stage C 专项安全止血、pwsh/Skills 源码级验证已完成（2026-12-07）；dsh web 交互沙箱按需待测`
 - **研究版本基准**：`v0.2.2-rc.5` / `v0.2.3-alpha.4`；**本机实测版本**：CLI 运行时 **`0.2.2-rc.1`**（npm 启动器 `@deepseek-ai/dsh` `0.1.1-rc.2` 指向 `D:\dsh\DSH Desktop` `0.14.0` 内置 `@deepseek-ai/dsh-*` `0.2.2-rc.1`）
 - **关联证据**：`EV-H09`、`EV-H10`、`EV-PS02`、`EV-T07`
 
@@ -73,4 +73,8 @@
   - `dsh --profile web --dump-config` 核实：`Standard` / `PTC` / `Creator` 会话预设内部均已启用 `compaction-basic`、`command-compact`、`tool-result-pruner`（`thresholdChars: 8192`、`headChars: 4096`、`tailChars: 1024`）及一次性 `tool-pwsh`（未命中早期 `#2367` 禁用缺陷）；
   - **两项重要风险提示**：① 顶层 `sandbox-policy` 默认 `mode` 表达式为 `process.env.DSH_PERMISSION_MODE ?? 'danger-full-access'`（命令行/Web 启动时务必显式设 `DSH_PERMISSION_MODE=workspace-write` 或在界面切换，防默认全权限）；② `@deepseek-ai/dsh-workspace-changes` 默认启用且未降超时（大仓仍须用 `.gitignore` 排大目录），且 `0.2.2-rc.1` 正是 `#12845`（长会话 Auto+PTC 误拒 `:ptc:1`）对应版本；
   - `dsh web` 隔离目录单命令测试暂留 `not_tested`（待需要验证 `0xC0000142` 时再单独执行）。
-- **Phase 3 最小验证（按需）**：EXP-04（固定旗舰模型 `Standard` vs `PTC` 完整预设配对对照）。
+- **Stage C 专项加固与源码级验证（2026-12-07）**：
+  - **安全缺口闭环（P2-15）**：原 User 级 `DSH_PERMISSION_MODE` 为 `<unset>`，经 `dsh --profile web --dump-config` 证实会导致 `sandbox-policy` 回落 `'danger-full-access'` 且审批策略退化为 `'never'`。已设置 User 级 **`DSH_PERMISSION_MODE=workspace-write`**（可逆：清空该 User 变量即可恢复），将默认沙箱与审批策略拉回安全 `workspace-write` + `'ask'`；用户原有 `~/.dsh/hooks/` 定制钩子与空的 `cordis.patch.yml` 原样保留未动；
+  - **`dsh-pwsh-local` 一手实证**：直接调用本地 `@deepseek-ai/dsh-pwsh-local` 模块 `resolvePwshPath()` 实测返回 **`C:\Program Files\PowerShell\7\pwsh.exe`**（精准命中第一优先路径，不再回落 WindowsApps 别名或 PS 5.1）；
+  - **跨端 Skills 原生发现验证**：已通过免管理员 NTFS Junction 挂载 `windows-agent-preflight` 与 `wsl2-agent-preflight` 至 `%USERPROFILE%\.agents\skills\`，并验证 Node `fs.readdir/lstat/stat`（同 `dsh-skill-filesystem/lib/index.js` 逻辑）无错穿透联接并正确解析 `SKILL.md`。
+- **后续按需验证**：EXP-04（固定旗舰模型 `Standard` vs `PTC` 完整预设配对对照，需真实 API 额度）。

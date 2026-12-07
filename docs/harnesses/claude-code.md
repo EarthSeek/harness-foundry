@@ -1,6 +1,6 @@
 # Anthropic Claude Code 专项优化方案（Windows CLI / Desktop / WSL2）
 
-- **文档状态**：`Phase 2 纯静态前置已落地（2026-12-07）；严禁代启 claude 进程（运行态 not_tested）`
+- **文档状态**：`Stage C 纯静态配置与 Skills 联接已就绪（2026-12-07）；严禁代启 claude 进程（运行态 not_tested）`
 - **研究版本基准**：CLI `v2.1.337` / Desktop `v7.37095+`；**本机实测版本**：CLI **`2.1.327`**（`%APPDATA%\npm\claude.cmd`；Desktop：`not_installed`）
 - **关联证据**：`EV-H01`、`EV-H02`、`EV-H03`、`EV-T01`、`EV-T03`、`EV-T06`
 
@@ -73,6 +73,5 @@
   - 安装入口：npm CLI **`@anthropic-ai/claude-code` `2.1.327`**（`%APPDATA%\npm\claude.cmd`）；原生二进制 `.local\bin\claude.exe` 与 Claude Desktop 均为 `not_installed`。
   - 配置白名单：`CLAUDE_CODE_USE_POWERSHELL_TOOL` 在环境变量与 `settings.json` 均 `unset`；`%USERPROFILE%\.bashrc` 不存在（无 4 行补丁）；`%USERPROFILE%\.claude\CLAUDE.md` 与 `statusline-command.sh` 均不存在；`settings.json` 存在（`idleCompaction`、`sandbox.enabled`、`promptCacheTtl`、`bashOutputMaxChars` 均 `unset`，`has_env_block = true`）；Git Bash 二进制存在于 `D:\Git\bin\bash.exe`（未入系统 PATH）。
   - Phase 2 纯静态前置更新（2026-12-07，[`PHASE2_ROLLOUT_LOG.md`](../PHASE2_ROLLOUT_LOG.md)，全程未启动 `claude`）：经纯 `D:\Git\bin\bash.exe -lc` 实测确认默认加载 **83 个 `__git*` 函数**（总函数 145）；已创建 `%USERPROFILE%\.bashrc` 4 行守卫并实测非交互降至 **0 个 `__git*`**（交互态保留 83 个），已设 User 级 `CLAUDE_CODE_GIT_BASH_PATH=D:\Git\bin\bash.exe`、`CLAUDE_CODE_USE_POWERSHELL_TOOL=0`，已备份原 `settings.json` 并添加 `idleCompaction: false`，且已落盘 `%USERPROFILE%\.claude\CLAUDE.md`。
-  - Claude Code 自身运行态与 `/usage` 遵令保持 `not_tested`。
-- **Phase 1.5 授权后主动探测（Bucket B2，现阶段记 `not_tested`）**：核实本机当前版本是否复现 `#81519` 快照延迟，会话内查看 `/usage` 缓存命中率与 `/sandbox` 状态。
-- **Phase 3 最小验证（按需）**：EXP-04（实验性 Code Mode 批处理）、EXP-05（原生 LSP 子项）。
+  - Stage C 纯静态补充（2026-12-07，严守零启动禁令）：已通过免管理员 NTFS Junction 将 2 项实证 Skill 挂载至 `%USERPROFILE%\.claude\skills\`；同时在 WSL2 `Ubuntu-24.04`（`earthseek`）补齐 `rg`/`fd`/`jq`/`sqlite3`/`uv 0.13.13`/`bwrap`/`socat`/`inotify=512` 与 `~/.agents/skills/wsl2-agent-preflight`，为未来 Linux 强沙箱轨备齐底座（全程未启动 Windows 或 Linux `claude` 进程）。
+  - Claude Code 自身运行态与 `/usage` 遵令保持 `not_tested`，待用户本人输入启动密码后实测观察。
