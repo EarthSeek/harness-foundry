@@ -7,15 +7,15 @@
 - **项目定位**：实证驱动、持续迭代的团队工程实践、兼容性证据库与**可复用跨 Harness Agent Skills 沉淀库**（[`ADR-001`](docs/decisions/ADR-001-project-positioning-thin-layer.md)、[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)）。
 - **明确非目标**：不是一次性研究报告；不是自研通用 Agent 优化框架、Skill 包管理器或 Benchmark 平台（优先复用成熟开源项目与官方原生能力，见 [`research/UPSTREAM_REUSE.md`](research/UPSTREAM_REUSE.md)）。
 - **长期演进主线**：`Windows 全局优化（已完成）` → `WSL2 公共基础环境完善（已完成）` → `六款 Harness 针对性优化（已完成）` → `Windows 与 Linux 执行环境优势互补探索（持续演进）`；各阶段经过实证的高效执行经验将**渐进沉淀为 `.agents/skills/` 下的可复用 Agent Skills**（遵循 `agentskills.io` 开放标准，单一事实源、跨端复用、拒绝预造复杂体系）。
-- **当前阶段**：`Stage A（Windows 全局优化）、Stage B（WSL2 公共底座 + Linux uv 0.13.13 + 同语料跨系统实证）与 Stage C（六款 Harness 深度审计、DSH 安全加固及 6 端零复制 Skills 联接）均已完成；进入 Stage D 长期实战演进与团队多机互补探索`（实时状态见 [`STATUS.md`](STATUS.md)）。
+- **当前阶段**：`Stage A（Windows 全局优化）、Stage B（WSL2 公共底座 + Linux uv 0.13.13）、Stage C（六款 Harness 深度审计与加固）及 Stage D 首批正式双轨方案（A2：Antigravity 回环 SSH → 强隔离 Ubuntu 26.04 + CC Switch 双轨统计闭环；B：Ubuntu-ZCode 只增不改 CLI 底座；C：Codex 稳守 Windows 原生轨）均已端到端实测验证，并已沉淀 3 项跨 Harness 可复用 Skills`（实时状态见 [`STATUS.md`](STATUS.md)）。
 
 ## 团队成员与 AI Agent 快速入口
 
 - **Windows 成员升级改造一站式手册（先自检 → L1 必做 / L2 可选 / L3 进阶 / P3 排雷）**：[`docs/TEAM_UPGRADE_GUIDE.md`](docs/TEAM_UPGRADE_GUIDE.md)
 - **WSL2 公共基础环境优化与 Windows / Linux 实证对照**：[`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)
-- **Windows 原生 GUI + WSL2 后端可行性研究与架构选型**：[`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
+- **Windows 原生 GUI + WSL2 后端研究、A2+B+C 实机验收与 CC Switch 双轨统计**：[`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
 - **高效率、高质量、省 Token 的多 Agent 协作体系规范**：[`docs/AGENT_COLLABORATION_SYSTEM.md`](docs/AGENT_COLLABORATION_SYSTEM.md)
-- **跨 Harness 可复用 Agent Skills 指南与零复制复用矩阵**：[`docs/SKILLS.md`](docs/SKILLS.md) · [`windows-agent-preflight`](.agents/skills/windows-agent-preflight/SKILL.md) · [`wsl2-agent-preflight`](.agents/skills/wsl2-agent-preflight/SKILL.md)
+- **跨 Harness 可复用 Agent Skills 指南与零复制复用矩阵**：[`docs/SKILLS.md`](docs/SKILLS.md) · [`windows-agent-preflight`](.agents/skills/windows-agent-preflight/SKILL.md) · [`wsl2-agent-preflight`](.agents/skills/wsl2-agent-preflight/SKILL.md) · [`windows-wsl-dual-track-routing`](.agents/skills/windows-wsl-dual-track-routing/SKILL.md)
 - **本机实测基线、落地回退记录与 Phase 3A/3B 实证报告**：[`docs/BASELINE_SNAPSHOT.md`](docs/BASELINE_SNAPSHOT.md) · [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md) · [`docs/PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)
 
 ---
@@ -31,10 +31,10 @@
 | Harness | 专项文档 | 当前状态 | 核心关注焦点 |
 |---|---|---|---|
 | **OpenAI Codex** | [`docs/harnesses/codex.md`](docs/harnesses/codex.md) | Stage C 已完成（Desktop `26.1201.5006.0`） | `PS 7.6.10 MSI` 实证修复 `elevated` 沙箱 5/5 通过、子代理限流=2、零 `\\wsl.localhost` 混挂、`~/.agents/skills` 联接就绪 |
-| **Google Antigravity** | [`docs/harnesses/antigravity.md`](docs/harnesses/antigravity.md) | Stage C 已完成（App `2.35.1`） | `rg`/`fd` 与全局 `AGENTS.md` 生效、仅 1 项懒加载 MCP、明确 `PreToolUse` 钩子透传边界、`~/.gemini/config/skills` 联接就绪 |
-| **Anthropic Claude Code** | [`docs/harnesses/claude-code.md`](docs/harnesses/claude-code.md) | Stage C 纯静态完成（CLI `2.1.327`，严禁代启） | `.bashrc` 4 行守卫实测 `__git*` 83→0、`CLAUDE_CODE_GIT_BASH_PATH`、`idleCompaction: false`、`~/.claude/skills` 联接与 WSL2 底座就绪 |
-| **DeepSeek Harness (DSH)** | [`docs/harnesses/deepseek-harness.md`](docs/harnesses/deepseek-harness.md) | Stage C 已完成（运行时 `0.2.2-rc.1` / Desktop `0.14.0`） | 已设 `DSH_PERMISSION_MODE=workspace-write` 堵住默认全权限缺口、`resolvePwshPath()` 命中 `7.6.10` MSI、`~/.agents/skills` 实测穿透 |
-| **智谱 ZCode** | [`docs/harnesses/zcode.md`](docs/harnesses/zcode.md) | Stage C 已完成（Desktop `4.1.2`） | 核实 `~/.zcode/v2/setting.json` 已开 `nativeSearchEnhancementsEnabled`、英文路径 0 Hook 报错、`~/.zcode/skills` 联接就绪 |
+| **Google Antigravity** | [`docs/harnesses/antigravity.md`](docs/harnesses/antigravity.md) | Stage C/D 已闭环（App `2.35.1`） | Windows Native 与强隔离 `Ubuntu` 26.04 回环 SSH（`wsl-ubuntu26`）双轨并行、免升级 Win11 解锁 Linux 沙箱、CC Switch 双轨统计兼容、3 项 Skill 全挂载 |
+| **Anthropic Claude Code** | [`docs/harnesses/claude-code.md`](docs/harnesses/claude-code.md) | Stage C 纯静态完成（CLI `2.1.327`，严禁代启） | `.bashrc` 4 行守卫实测 `__git*` 83→0、`CLAUDE_CODE_GIT_BASH_PATH`、`idleCompaction: false`、3 项 Skill 联接与既有 `Ubuntu-24.04` 100% 保护 |
+| **DeepSeek Harness (DSH)** | [`docs/harnesses/deepseek-harness.md`](docs/harnesses/deepseek-harness.md) | Stage C 已完成（运行时 `0.2.2-rc.1` / Desktop `0.14.0`） | 已设 `DSH_PERMISSION_MODE=workspace-write` 堵住默认全权限缺口、`resolvePwshPath()` 命中 `7.6.10` MSI、`~/.agents/skills` 3 项 Skill 实测穿透 |
+| **智谱 ZCode** | [`docs/harnesses/zcode.md`](docs/harnesses/zcode.md) | Stage C/D 已闭环（Desktop `4.1.2`） | `v2/setting.json` 核验健康、`Ubuntu-ZCode` 只增不改补齐 `rg`/`fd`/`jq`/`sqlite3`（保留既有 `.zcode` 与 CC Switch `ZCode-WSL`）、3 项 Skill 联接就绪 |
 | **腾讯 WorkBuddy** | [`docs/harnesses/workbuddy.md`](docs/harnesses/workbuddy.md) | Stage C 已完成（Desktop `5.12.3`，CLI 未装） | 实机修正运行目录为 `~/.workbuddy/`、148 条文件沙箱规则与 `enableModelOptimization=false` 健康、`~/.workbuddy/skills` 联接就绪 |
 
 ### 三级分层与排雷口径
@@ -61,9 +61,10 @@
 ├── CLAUDE.md                    # 极简 @AGENTS.md 桥接文件（适配 Claude Code）
 ├── .gitattributes               # 保护 research/raw/** 免受 CRLF 转换破坏 SHA-256
 ├── .agents/
-│   └── skills/                  # 跨 Harness 可复用 Agent Skills 单一事实源（agentskills.io）
-│       ├── windows-agent-preflight/  # 实证 Skill #1：Windows 零写入自检
-│       └── wsl2-agent-preflight/     # 实证 Skill #2：WSL2 零写入自检
+│   └── skills/                           # 跨 Harness 可复用 Agent Skills 单一事实源（agentskills.io）
+│       ├── windows-agent-preflight/      # 实证 Skill #1：Windows 零写入自检
+│       ├── wsl2-agent-preflight/         # 实证 Skill #2：WSL2 零写入自检
+│       └── windows-wsl-dual-track-routing/ # 实证 Skill #3：Windows/WSL2 双轨路由与 CC Switch 镜像
 ├── ROADMAP.md                   # 长期演进路线图与分阶段实施计划
 ├── STATUS.md                    # 实时任务进度、阻塞项与会话交接日志
 ├── research/

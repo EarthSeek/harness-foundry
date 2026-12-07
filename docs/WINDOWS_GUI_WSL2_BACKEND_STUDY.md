@@ -1,7 +1,7 @@
 # Windows 原生桌面 GUI + WSL2 原生 Linux 后端：可行性研究与本机验证报告
 
-- **研究日期**：2026-12-07
-- **研究边界声明**：本报告基于**四份既有研究资产（R1–R4）+ 2026-12 官方一手文档（含 `antigravity.google/docs/ssh.md` 与 `sandbox.md` 原文、OpenAI Codex / ZCode / CC Switch 官方说明）+ 本机零写入只读实查**形成；**全程未迁移任何现有 Harness、未修改既有隔离发行版 `/etc/wsl.conf`、未启动 Claude Code、未修改宿主机持久配置**。
+- **研究与落地日期**：2026-12-07
+- **研究与实施边界声明**：第一至五节基于**四份既有研究资产（R1–R4）+ 2026-12 官方一手文档（含 `antigravity.google/docs/ssh.md` 与 `sandbox.md` 原文、OpenAI Codex / ZCode / `farion1231/cc-switch` 上游源码）+ 本机零写入只读实查**形成；第六节记录经用户正式批准 **`A2（基于现有 Ubuntu 26.04，参考 A1 强隔离方案）+ B + C`** 后的实机落地、端到端验证与 CC Switch 双轨统计闭环。**全程 100% 保护 `Ubuntu-24.04`（Claude Code）、`Ubuntu-ZCode` `/etc/wsl.conf` 与 `/home/glm/.zcode/`、Windows Codex 原生轨与 `%USERPROFILE%\.gemini\antigravity\` 本机数据，严禁代启 Claude Code、未执行 Windows 更新**。
 - **关联文档**：[`docs/wsl2-foundation/README.md`](wsl2-foundation/README.md) · [`docs/PHASE3A_EMPIRICAL_REPORT.md`](PHASE3A_EMPIRICAL_REPORT.md) · [`docs/SKILLS.md`](SKILLS.md) · [`research/EVIDENCE_LEDGER.md`](../research/EVIDENCE_LEDGER.md)
 
 ---
@@ -118,7 +118,45 @@
 
 ---
 
-## 五、可复用 Agent Skill 沉淀规划（先实证、后沉淀）
+## 五、可复用 Agent Skill 沉淀（已完成端到端实证闭环）
 
-严格遵循 [`ADR-005`](decisions/ADR-005-cross-harness-agent-skills-standard.md)“未经端到端验证不提前造壳”的原则：
-- **待方案 A（Antigravity SSH → WSL2）或方案 B 经你批准并完成实机端到端验证后**，再将经过闭环检验的环境路由判断、Windows GUI + WSL2 后端选型边界、回环 SSH 最小加固模板与 CC Switch 无唤醒镜像规范，沉淀为第 3 项跨 Harness 可复用 Skill（候选名：**`windows-wsl-dual-track-routing`**），放入仓库单一事实源 `.agents/skills/` 并零复制同步至全六端。
+严格遵循 [`ADR-005`](decisions/ADR-005-cross-harness-agent-skills-standard.md)“先端到端实证、后沉淀”的原则，在完成下方第六节全部实机验收后，已将跨端执行环境选型、Windows GUI + WSL2 后端加固避坑与 CC Switch 零唤醒 WAL 镜像规范沉淀为第 3 项跨 Harness 可复用 Skill：
+- **单一事实源**：[`.agents/skills/windows-wsl-dual-track-routing/SKILL.md`](../.agents/skills/windows-wsl-dual-track-routing/SKILL.md)
+- **零复制挂载**：已通过免管理员 NTFS Junction 挂载至全部 5 处 Windows 用户全局技能目录（覆盖全 6 款 Harness），并同步至 `Ubuntu` 26.04 `/home/dev/.agents/skills/` 与 `~/.gemini/config/skills/`。
+
+---
+
+## 六、批准方案（A2 + B + C）与 CC Switch 双轨统计实机落地及验收记录（2026-12-07）
+
+### 1. 方案 A2（现有 `Ubuntu` 26.04 + A1 强隔离方案）：Antigravity `2.35.1` 双轨并行
+
+不新建发行版，在已具备 Stage B 底座的 `Ubuntu` 26.04 上按 A1 强隔离标准完成加固并保留本机 Windows Native 窗口并行：
+
+| 验收项 | 落地配置与关键避坑 | 实测验收结果 |
+|---|---|---|
+| **非 root 强隔离用户与 `/etc/wsl.conf`** | 新建普通用户 `dev`（UID `1000`，无 `sudo`、锁定密码），配置 `/etc/wsl.conf`（备份 `/etc/wsl.conf.pre-a2.bak`）：`systemd=true`、`default=dev`、`automount.enabled=false`、`mountFsTab=false`、`interop.enabled=false`、`appendWindowsPath=false`，复配 `dev` 的 `.ripgreprc`/Git/`.bashrc`（守卫 `ANTIGRAVITY_RESOLVING_ENVIRONMENT=1`） | `USER=dev UID=1000`、`SUDO=NO`、`MNT_C_CNT=0`/`MNT_D_CNT=0`（零 drvfs/9P 挂载）、`INTEROP_SOCK=NONE`、`WIN_PATH_ENTRIES=0`；`rg`/`fd`/`jq`/`sqlite3`/`uv`/`bwrap`/`socat` 全就绪 |
+| **修复 Ubuntu 26.04 `ssh.socket` 陷阱** | Ubuntu 24/26 默认 `ssh.socket` 绑定 `0.0.0.0:22` 且忽略 `sshd_config` 的 `Port`/`ListenAddress`。写入 `/etc/ssh/sshd_config.d/99-antigravity-wsl.conf`（`Port 2224`、`ListenAddress 127.0.0.1`、`PermitRootLogin no`、`PasswordAuthentication no`、`PubkeyAuthentication yes`、`AllowUsers dev`、`AllowTcpForwarding yes`），执行 `systemctl disable --now ssh.socket && systemctl mask ssh.socket && systemctl enable --now ssh.service` | `ss -tln` 确认**仅监听 `127.0.0.1:2224`**（`0.0.0.0:22` 彻底关闭） |
+| **修复 WSL2 闲置停机冷启陷阱（`ProxyCommand`）** | WSL2 空闲约 8 秒自动停机（裸连 `127.0.0.1:2224` 报 `Connection refused`）。在 `Ubuntu` 内部署 `/usr/local/bin/wsl-ssh-proxy`（等待 `127.0.0.1:2224` 就绪后 `exec socat`），并在 Windows `%USERPROFILE%\.ssh\config`（ACL 锁定、独立密钥 `id_ed25519_wsl_ubuntu26`）配置 `Host wsl-ubuntu26` + `ProxyCommand C:\Windows\System32\wsl.exe -d Ubuntu -u dev -- /usr/local/bin/wsl-ssh-proxy` | `Ubuntu Stopped` 态冷启 SSH（带 `ANTIGRAVITY_RESOLVING_ENVIRONMENT=1 bash -l -i`）：**ExitCode `0`，耗时 `4,977.2 ms`**；热连接 **`462.6 ms`**；空闲后仍可自动回收至 0 MB 内存 |
+| **Antigravity 真实端口转发与 SOCKS5 验通** | 查证本地 `Antigravity\resources\app.asar` 确认为 `ssh -T -D 127.0.0.1:<socks> -- <host> sh -s` | 实测 `ssh -L` 返回 `ANTIGRAVITY_SSH_TCP_FWD_OK`（`RC=0`）；实测 `ssh -T -D 127.0.0.1:18926 -- wsl-ubuntu26 sh -s` SOCKS5 握手 `0500` + `CONNECT_REP_STATUS=0` + **`SOCKS5_OK`** |
+| **非 root Linux 命名空间沙箱** | 免升级 Windows `26100.4652`，验证 `dev`（UID `1000`）内核命名空间权限 | `BWRAP_OK=1`（`bwrap 0.11.1`）与 `UNSHARE_OK=1`（`unshare --user --map-root-user --mount --pid --fork`）双通过 |
+
+- **用户端启用方式**：在 Antigravity 桌面端按 `Ctrl+Shift+P` → **`Connect to SSH Host…`** → 选择 **`wsl-ubuntu26`** 即可打开独立 `(SSH: wsl-ubuntu26)` 窗口（左下角随时在 `This Computer` 与 `SSH: wsl-ubuntu26` 间并行切换）。
+- **精确回退**：删除 `%USERPROFILE%\.ssh\config` 中 `Host wsl-ubuntu26` 块与 `id_ed25519_wsl_ubuntu26*`；在 `Ubuntu` 中 `systemctl disable --now ssh.service`、用 `/etc/wsl.conf.pre-a2.bak` 还原 `/etc/wsl.conf` 并 `wsl --terminate Ubuntu`。
+
+### 2. 方案 B（`Ubuntu-ZCode` 只增不改 CLI 底座）与方案 C（Codex Windows 原生轨）
+
+- **方案 B（已验收）**：在 `Ubuntu-ZCode` 仅增装 `ripgrep 14.1.0`、`fd-find 9.0.0`（+ `/usr/local/bin/fd -> /usr/bin/fdfind`）、`jq 1.7`、`sqlite3 3.45.1`，为 `glm` 配置 `.ripgreprc`、`/etc/profile.d/earthseek-agent-env.sh` 与 Git `core.untrackedCache=true` / `core.quotepath=false`（备份 `.bashrc.pre-agent-opt.bak`）。核验 `/etc/wsl.conf` 逐字节未改、`/home/glm/.zcode/cli/db/db.sqlite` 只读查询 `model_usage = 2,483` 行完好。
+- **方案 C（稳健保留）**：OpenAI Codex Desktop `26.1201.5006.0` 完整保留于已 5/5 验通的 Windows 原生轨（`PowerShell 7.6.10 LTS MSI` + `elevated` 沙箱 + `computer-use` + CC Switch 原生统计）。
+
+### 3. CC Switch `4.0.48` Antigravity 双轨统计兼容闭环（零触碰本机 live 目录）
+
+- **一手源码实证（`farion1231/cc-switch` `session_manager/providers/agy.rs` & `session_usage_agy/native_models.rs` + 本机 `cc-switch.exe` 核验）**：
+  - CC Switch `4.0.48` 无 `agyConfigDir` 覆盖键，但**原生扫描 4 处 Antigravity 根目录**：`~/.gemini/antigravity`（Desktop App）、`~/.gemini/antigravity-cli`、`~/.gemini/antigravity-ide`、`~/.gemini/antigravity-acp`，且同时读取 `brain/<uuid>/.system_generated/logs/transcript_full.jsonl` 与 `conversations/<uuid>.db`（解析 `steps`/`gen_metadata` 精确还原模型与 Token）；
+  - 核验本机 `Antigravity\resources\app.asar` 证实 Windows Desktop App 引用 `antigravity-ide`（7 处，向导检测），而对 **`antigravity-acp` 与 `antigravity-cli` 引用均为 `0`**，且 `%USERPROFILE%\.gemini\antigravity-acp` 原不存在。
+- **零碰撞架构落地（已备份原稿 `local-snapshots/phase2-backups/2026-12-07/sync_usage.py.bak`）**：
+  1. 在既有 `%USERPROFILE%\AI-Usage\` 下新建独立镜像目录 **`%USERPROFILE%\AI-Usage\Agy-WSL\{brain,conversations}`**，并通过免管理员 NTFS Junction 将 **`%USERPROFILE%\.gemini\antigravity-acp` → `%USERPROFILE%\AI-Usage\Agy-WSL`** 挂载（核验 `canonicalize().starts_with(root)` 与 `native_models.rs` 100% 匹配，**零触碰本机 `.gemini\antigravity`、`.gemini\antigravity-ide` 与 `.gemini\antigravity-cli`**）；
+  2. 扩展 `%USERPROFILE%\AI-Usage\sync_usage.py`（延续 `\CCSwitch-UsageSync` 既有 30 分钟/登录定时任务）：仅在 `full or "Ubuntu" in running` 时运行（停机零唤醒），在 WSL 内对 `conversations/<uuid>.db` 执行只读 `sqlite3.backup()` + `PRAGMA journal_mode=DELETE` 折叠 WAL 生成单文件快照，回传 Windows 后经 `PRAGMA quick_check == "ok"` 校验再原子替换，并对 `transcript_full.jsonl` 施加尾部断行剥离与防截断保护，忽略 0 字节 `-wal` mtime 波动保持幂等。
+- **隔离 WAL 自测 + 实跑双验收**：
+  - 隔离 WAL 自测（含 `16,512 B` 未 checkpoint `-wal` 数据与故意截断的 JSONL 尾行）：WAL 独有行 100% 保留、`JOURNAL_MODE=delete`、`QUICK_CHECK=ok`、`WIN_WAL_EXISTS=False`、断行剥离正确；
+  - 生产实跑（`Ubuntu` 运行态与停机态）：均返回 `ExitCode 0` / `success=True`，停机态实证 `Ubuntu stopped; skipped` 且 `UBUNTU_STILL_STOPPED=True`（零唤醒），既有 Claude 与 ZCode 统计链路 100% 完好。
+- **精确回退**：执行 `[System.IO.Directory]::Delete("$env:USERPROFILE\.gemini\antigravity-acp")` 拆除联接，并用 `sync_usage.py.bak` 还原 `%USERPROFILE%\AI-Usage\sync_usage.py`。

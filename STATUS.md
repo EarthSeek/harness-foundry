@@ -1,12 +1,12 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-07
-- **当前阶段**：`Stage A/B/C 与 Stage D 首项专题《Windows GUI + WSL2 原生后端可行性研究与验证》已完成` → **待用户审批正式配置方案（方案 A：Antigravity SSH→WSL2 / 方案 B：`Ubuntu-ZCode` 补齐 CLI / 方案 C：Codex 稳守 Windows 原生轨）**
+- **当前阶段**：`Stage A/B/C 及 Stage D 批准方案（A2：Ubuntu 26.04 强隔离回环 SSH + CC Switch 双轨统计；B：Ubuntu-ZCode 只增不改 CLI 底座；C：Codex 稳守 Windows 原生轨）均已完成端到端实机验证并沉淀第 3 项跨 Harness Skill`
 - **当前负责人**：Antigravity（Project Lead）
-- **下一接力角色**：用户审阅 [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md) 并决定是否批准实施候选方案 A / B（批准后再执行实机端到端验证并沉淀第 3 项可复用 Skill）
+- **下一接力角色**：用户在 Antigravity 桌面端按 `Ctrl+Shift+P → Connect to SSH Host… → wsl-ubuntu26` 体验双轨并行（并在完成首次远端会话后可按需核验 CC Switch `agy` 统计汇总）；后续持续推进团队多机验证与按需 GitHub 建仓
 - **宿主机与 Git 状态**：
-  - Windows 全局与 Harness 配置（P2-01～P2-16）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`UV_CACHE_DIR=D:\.uv-cache`、`DSH_PERMISSION_MODE=workspace-write` 与 5 处用户级全局 Skills NTFS Junction 联接），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
-  - WSL2 公共底座（W-01～W-06）：已在 `Ubuntu-24.04`（`earthseek`）与 `Ubuntu`（26.04）补齐 `rg`/`fd`/`jq`/`sqlite3`/`socat`/`uv 0.13.13`/`.ripgreprc`/Git/`inotify=512` 与 `~/.agents/skills`，并已关闭 `Ubuntu` 26.04 的 `appendWindowsPath`（`/mnt/` 条目 `35→0`，缺失命令查找 `247.84ms→6.67ms` 快 `37.2×`；不动 `Ubuntu-ZCode` 与 `.wslconfig` 稳态配额），详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)
+  - Windows 全局与 Harness 配置（P2-01～P2-19）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`UV_CACHE_DIR=D:\.uv-cache`、`DSH_PERMISSION_MODE=workspace-write`、`Host wsl-ubuntu26` 回环 SSH `ProxyCommand`、`AI-Usage\Agy-WSL` + `.gemini\antigravity-acp` 双轨统计兼容，以及 3 项实证 Skill 跨 5 处用户全局目录免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
+  - WSL2 公共底座与后端（W-01～W-08）：① `Ubuntu-24.04`（`earthseek`）100% 保护原隔离态并具备全套 CLI/`uv 0.13.13`；② `Ubuntu`（26.04）完成 A2 强隔离（`dev` 无 `sudo`、`automount=false, interop=false, appendWindowsPath=false`、屏蔽 `ssh.socket` 仅绑 `127.0.0.1:2224` + `wsl-ssh-proxy`，冷启 `4,977.2 ms`/热连 `462.6 ms`/`SOCKS5_OK`/`bwrap` & `unshare` 双通过）；③ `Ubuntu-ZCode`（`glm`）在零改动 `/etc/wsl.conf` 与 `.zcode/` 前提下补齐 `rg`/`fd`/`jq`/`sqlite3`/`.ripgreprc`/Git，详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) & [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
   - Claude Code 启动禁令：`严格遵守`（全程未启动 Windows/Linux `claude` 进程）
   - Windows 系统更新：`未执行`（OS 保持 `26100.4652`）
   - 本地 Git 状态：**本地 `main` 分支持续演进（严格仅本地，未创建远程仓库、未推送 GitHub；`.gitignore` 排除 `local-snapshots/`，`.gitattributes` 保护原档与 `.sh` 换行符）**
@@ -25,7 +25,7 @@
 | **Phase 3A/3B** | 本机零 API 成本实证基准与 `7.6.10 MSI` 兼容性闭环验证 | `Done` | [`docs/PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)：Codex `elevated` 沙箱 `7.7.0` MSIX `Error 5` → 切 `7.6.10 LTS MSI` 后 **5/5 ExitCode `0`**（含裸 `pwsh.exe` 与沙箱 UTF-8 无损，记录 `ConstrainedLanguage`） |
 | **Phase 4** | Stage B：WSL2 公共基础环境优化、双盘 Linux `uv` 与跨 OS 实证 | `Done` | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)、[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)、[`docs/SKILLS.md`](docs/SKILLS.md)：① `Ubuntu-24.04` 与 `Ubuntu` 26.04 公共底座全部落地（W-01～W-06，含 SHA-256 校验 `uv 0.13.13` 与关闭 `Ubuntu` `appendWindowsPath` 实测快 `37.2×`）；② 4,050 文件同语料实测 `ext4` 比 Win NTFS 快 **7.2×/10.3×**、比 `/mnt/d` 9P 快 **42.0×/106.0×**，`bwrap` 仅 `16.93ms`；③ 沉淀并双端实测验证 2 项跨 Harness Skill |
 | **Phase 5** | Stage C：六款 Harness 针对性深度优化与跨端 Skills 复用 | `Done` | [`docs/harnesses/README.md`](docs/harnesses/README.md) 及六端档案：DSH 设 `DSH_PERMISSION_MODE=workspace-write` 闭环默认全权限缺口并实证 `resolvePwshPath()` 命中 `7.6.10` MSI；核验 Antigravity `2.35.1`（`hooks.md` 边界）/ Codex `26.1201` / ZCode `4.1.2`（`v2/setting.json`）/ WorkBuddy `5.12.3`（实机目录 `~/.workbuddy/`、148 沙箱规则、`enableModelOptimization=false`）/ Claude 静态前置；免管理员 NTFS Junction 零复制挂载 Skills 覆盖全 6 端 + 双 WSL2 发行版 |
-| **Phase 6** | Stage D：Windows/Linux 优势互补、团队多机矩阵与远端 GitHub 发布 | `Active / Ongoing` | 本地 Git 持续演进，远端建仓推送与付费 API 实验（EXP-02/04）待用户按需批准 |
+| **Phase 6** | Stage D：Windows/Linux 优势互补、双轨正式方案、团队多机矩阵与远端发布 | `Active / Milestone 1 Done` | 方案 A2+B+C、CC Switch Antigravity 双轨统计闭环与 Skill #3（`windows-wsl-dual-track-routing`）已实机验收并本地提交；远端建仓推送与付费 API 实验（EXP-02/04）待用户按需批准 |
 
 ---
 
@@ -75,3 +75,9 @@
 ### 2026-12-07 — Session 12（Project Lead: Antigravity — Stage D：Windows GUI + WSL2 原生后端可行性研究与只读验证）
 - 完成 [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)：基于 `antigravity.google/docs/ssh.md` 与 `sandbox.md` 官方原文、OpenAI Codex / ZCode / CC Switch 官方文档及本机零写入实查（含 `Ubuntu-ZCode` 运行痕迹、`%USERPROFILE%\AI-Usage\sync_usage.py` 与 `\CCSwitch-UsageSync`、三套 WSL2 `sshd` 状态与 Windows `OpenSSH 9.5p1`），完成重点三款（Antigravity / ZCode / Codex）与其余三款的 8 维度核查。
 - **核心研判（保护既有隔离环境、零擅自迁移）**：① Antigravity `2.35.1` `Connect over SSH` 仅走 `127.0.0.1` 回环，100% 兼容 `automount=false, interop=false`，且无需升级 Win11 即可解锁 Linux Namespace 沙箱与 `Auto` 模式（方案 A，待批）；② ZCode `4.1.2` 已在 `Ubuntu-ZCode`（无 SSH、无 `automount`）原生跑通并经 `sync_usage.py` 闭环接入 CC Switch，仅建议补装 `rg`/`fd`/`jq`/`sqlite3`（方案 B，待批）；③ Codex Desktop WSL 模式因全局重启切换 + 依赖 `/mnt/c` `automount=true` + `#26149`/`#26766` 91–177s 9P 慢病，建议稳守已 5/5 验通的 Windows 原生轨（方案 C）。
+
+### 2026-12-07 — Session 13（Project Lead: Antigravity — 方案 A2 + B + C 实机落地、CC Switch 双轨统计闭环与 Skill #3 沉淀）
+- **方案 A2 端到端落地与验收（现有 `Ubuntu` 26.04 + A1 强隔离，不新建发行版）**：新建无 `sudo` 非 root 用户 `dev`（UID `1000`），落盘强隔离 `/etc/wsl.conf`（备份 `.pre-a2.bak`：`automount=false, interop=false, appendWindowsPath=false`），修复 Ubuntu 26.04 `ssh.socket` 覆盖端口陷阱（`disable + mask ssh.socket`，`ss -tln` 确认仅监听 `127.0.0.1:2224` + `AllowTcpForwarding yes`），部署 `/usr/local/bin/wsl-ssh-proxy` + Windows `%USERPROFILE%\.ssh\config`（`Host wsl-ubuntu26` + 独立 ed25519 密钥 + ACL 锁定）解决 WSL2 空闲停机冷启问题；实测 `Stopped` 态冷启 SSH `4,977.2 ms`（带 `ANTIGRAVITY_RESOLVING_ENVIRONMENT=1`）、热连 `462.6 ms`、`ssh -L` 与 Antigravity 真实命令 `ssh -T -D` SOCKS5 均通过（`SOCKS5_OK`），且非 root `bwrap 0.11.1` 与 `unshare --user` 双通过。
+- **方案 B & C 验收**：`Ubuntu-ZCode` 仅增装 `rg`/`fd`/`jq`/`sqlite3`/`.ripgreprc`/Git（W-08），`/etc/wsl.conf` 与 `.zcode/` 零改动，`model_usage = 2,483` 行完好；Codex Desktop 完整保留于 Windows 原生轨；`Ubuntu-24.04` 100% 未触碰。
+- **CC Switch `4.0.48` Antigravity 双轨统计兼容闭环（P2-18）**：一手查证 `farion1231/cc-switch` 上游 `agy.rs` / `native_models.rs` 与本机 `cc-switch.exe` / `Antigravity\resources\app.asar`，通过独立镜像 `%USERPROFILE%\AI-Usage\Agy-WSL` + 免管理员 Junction `%USERPROFILE%\.gemini\antigravity-acp`（零触碰本机 `.gemini\antigravity`、`.gemini\antigravity-ide`、`.gemini\antigravity-cli`）+ 扩展 `sync_usage.py`（已备份 `sync_usage.py.bak`，WSL 内 `sqlite3.backup()` + `PRAGMA journal_mode=DELETE` WAL 折叠快照 + 停机零唤醒守卫），隔离 WAL 自测与生产运行态/停机态双通过。
+- **Skill #3 沉淀与全量同步**：沉淀 [`.agents/skills/windows-wsl-dual-track-routing/SKILL.md`](.agents/skills/windows-wsl-dual-track-routing/SKILL.md) 并零复制挂载至全部 5 处 Windows 全局目录与 `Ubuntu` 26.04；同步更新 `WINDOWS_GUI_WSL2_BACKEND_STUDY.md`、`wsl2-foundation/README.md`、`PHASE2_ROLLOUT_LOG.md`、`SKILLS.md`、`EVIDENCE_LEDGER.md`、`harnesses/{antigravity,zcode,codex}.md`、`README.md` 与 `STATUS.md`。

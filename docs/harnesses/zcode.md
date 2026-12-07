@@ -1,6 +1,6 @@
 # 智谱 ZCode 专项优化方案（Windows ADE 桌面端 + WSL/SSH 远程开发）
 
-- **文档状态**：`Stage C ZCode 4.1.2 实机配置审计与 Skills 复用已完成（2026-12-07）`
+- **文档状态**：`Stage C + Stage D 方案 B（Ubuntu-ZCode 只增不改 CLI 底座与 Skills 复用）均已完成验收（2026-12-07）`
 - **研究版本基准**：Desktop `v3.18.2`；**本机实测版本**：Desktop **`4.1.2`**（`D:\ZCode\ZCode.exe`，PE `4.1.2.11125`，高于研究基准一个大版本；独立 CLI：`not_installed`）
 - **关联证据**：`EV-H11`、`EV-H12`、`EV-G06`、`EV-T06`、`C-09`
 
@@ -71,4 +71,6 @@
 - **Stage C `4.1.2` 实机配置深度审计与 Skills 复用（2026-12-07）**：
   - **配置体系升级核实**：ZCode `4.1.2` 配置文件位于 **`%USERPROFILE%\.zcode\v2\setting.json`**（并含 `.zcode\cli\config.json` 与托管 WSL2 盘 `Ubuntu-ZCode`）；
   - **关键开关实机状态（零修改用户个人偏好）**：`nativeSearchEnhancementsEnabled = True`（“增强 Find 和 Grep”**已开启**，满足 L1 项 2）、`terminalInheritSystemProfile = True`（本机 0 份 PS Profile 故无冷启负担；若团队成员有重型 PS Profile 可按需关闭）、`memoryEnabled = True`、`closeToTrayOnWindows = True`、`agentAlwaysBackgroundEnabled = True`、`toolSearchMode = off`；`%USERPROFILE%\.zcode\AGENTS.md` 已于 P2-08 落盘；
-  - **Skills 零复制复用**：已通过免管理员 NTFS Junction 将 `windows-agent-preflight` 与 `wsl2-agent-preflight` 挂载至 `%USERPROFILE%\.zcode\skills\`；托管盘 `Ubuntu-ZCode` 保持原样未擅动。
+  - **Skills 零复制复用**：已通过免管理员 NTFS Junction 将 `windows-agent-preflight`、`wsl2-agent-preflight` 与 `windows-wsl-dual-track-routing` 挂载至 `%USERPROFILE%\.zcode\skills\`。
+- **Stage D 方案 B 落地验收（2026-12-07，[`WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](../WINDOWS_GUI_WSL2_BACKEND_STUDY.md) §六）**：
+  - 在零改动 `Ubuntu-ZCode` `/etc/wsl.conf` 与 `/home/glm/.zcode/`、完整保护既有 `AI-Usage\ZCode-WSL` CC Switch 统计的前提下，补齐 `rg 14.1.0`、`fd 9.0.0`（+ `/usr/local/bin/fd`）、`jq 1.7`、`sqlite3 3.45.1`、`.ripgreprc` 与 Git `untrackedCache`/`quotepath`（W-08），并只读复核 `model_usage = 2,483` 行完好。

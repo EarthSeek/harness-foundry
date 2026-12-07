@@ -11,8 +11,8 @@
 | 发行版 | OS 版本 | 默认用户 | `/etc/wsl.conf` 隔离特征 | 本机角色定位与处理策略 |
 |---|---|---|---|---|
 | **`Ubuntu-24.04`** | Ubuntu 24.04 LTS | `earthseek` | `systemd=true`、`automount=false`、`interop=false`、`appendWindowsPath=false`（**0 条 Windows PATH 污染**） | **主隔离研发轨**（含 `/home/earthseek/projects/`、原生 `bwrap 0.9.0` + `socat 1.8`）：保留现有隔离配置不动，补齐现代 CLI 与 Git/inotify 公共底座 |
-| **`* Ubuntu`**（默认） | Ubuntu 26.04 | `root` | 改造前仅 `systemd=true`（含 35 条 `/mnt/` PATH 污染）；**已于 W-05 追加 `[interop] appendWindowsPath=false`（`0` 条 `/mnt/` 污染）** | **通用桥接轨**：保留 `automount=true` 以便按需显式访问 `/mnt/d`，补齐现代 CLI + `socat` + Git/inotify 并关闭 Windows PATH 注入，消除跨 OS 命令串扰 |
-| **`Ubuntu-ZCode`** | Ubuntu 24.04 LTS | `glm` | `systemd=true`、`automount=false`、`interop=false`、`appendWindowsPath=false` | **ZCode 专用托管发行版**：**严禁擅自改动**，留待 Stage C ZCode 专项阶段按需评估 |
+| **`* Ubuntu`**（默认） | Ubuntu 26.04 | `dev`（UID `1000`） | `systemd=true`、`default=dev`、`automount=false`、`mountFsTab=false`、`interop=false`、`appendWindowsPath=false`（W-05/W-07 强隔离加固，`0` 条 `/mnt/` 污染） | **Antigravity SSH 强隔离执行轨（方案 A2）**：补齐全部现代 CLI、`uv 0.13.13`、`bwrap 0.11.1` 与仅回环 `127.0.0.1:2224` `sshd` + 按需冷启 `ProxyCommand`，免升级 Win11 解锁 Linux Namespace 沙箱 |
+| **`Ubuntu-ZCode`** | Ubuntu 24.04 LTS | `glm` | `systemd=true`、`automount=false`、`interop=false`、`appendWindowsPath=false`（**保持原样未改**） | **ZCode 专用托管发行版（方案 B）**：零改动 `/etc/wsl.conf` 与 `/home/glm/.zcode/`，仅增补 `rg`/`fd`/`jq`/`sqlite3`/`.ripgreprc`/Git 底座（W-08），保留既有 `AI-Usage\ZCode-WSL` CC Switch 闭环 |
 
 ### `.wslconfig` 客观评估（遵守 `EV-G11` 不盲改）
 - 宿主总物理内存为 **`15.8 GB`**，现有 `memory=8GB`（50% 配额）与 `swap=32GB` 合理且稳健，**维持不变**；
@@ -32,6 +32,8 @@
 | **W-04** | 新增 `/etc/sysctl.d/99-agent-inotify.conf` 提升 `fs.inotify.max_user_instances = 512`（保持 `watches = 524288`） | `Ubuntu-24.04` & `Ubuntu` (26.04) | `sysctl -p` 生效，实测 `instances=512`、`watches=524288` | 删除 `/etc/sysctl.d/99-agent-inotify.conf` 并恢复默认 `128` |
 | **W-05** | 在 `/etc/wsl.conf` 追加 `[interop]` + `appendWindowsPath=false` 并重载发行版（保留默认 `automount`） | `Ubuntu` (26.04) | `wsl2-preflight.sh` 验证：`PATH_MNT_WIN_ENTRIES` 由 **`35 → 0`**（总条目 `44 → 9`），`npm`/`claude`/`dsh` 跨 OS 串扰归零；缺失命令 20 轮中位耗时由 **`247.84 ms → 6.67 ms`（快 `37.2×`）** | 用 `/etc/wsl.conf.pre-agent-opt.bak` 覆盖还原 `/etc/wsl.conf` 并执行 `wsl --terminate Ubuntu` |
 | **W-06** | 安装官方 Linux 版 **`uv 0.13.13`**（单包 SHA-256 `F5721CCF97321AF0B405CA7D615A830A332848E3DFB293BCD93E95C829AB37A9` 校验，免重复下载）并挂载 `~/.agents/skills/wsl2-agent-preflight` | `Ubuntu-24.04` (`earthseek`) & `Ubuntu` (26.04) | 两盘登录态与非登录 `bash -c` 均验证 `uv 0.13.13` 可用，且在无 `pip`/`ensurepip` 的 `Ubuntu-24.04` 上成功创建隔离虚拟环境（`Python 3.12.3 prefix_ok: True`；`Ubuntu 26.04` `Python 3.14.4 prefix_ok: True`）；`~/.agents/skills` 就绪 | 删除 `~/.local/bin/{uv,uvx}`、`/usr/local/bin/{uv,uvx}` 与 `~/.agents/skills/wsl2-agent-preflight` |
+| **W-07** | **方案 A2 强隔离与 Antigravity 回环 SSHD**：建无 `sudo` 普通用户 `dev`（UID `1000`）、配置 A1 级 `/etc/wsl.conf`（`automount=false, interop=false, appendWindowsPath=false`）、装 `openssh-server 1:10.2p1` 仅绑 `127.0.0.1:2224` + `AllowTcpForwarding yes`、禁用并 `mask` `ssh.socket`、部署 `/usr/local/bin/wsl-ssh-proxy` 并配 `dev` 的 CLI/Skills（含 `~/.gemini/config/skills` 软链） | `Ubuntu` (26.04) | `ss -tln` 仅监听 `127.0.0.1:2224`；冷启 SSH **`4,977.2 ms`**、热连 **`462.6 ms`**；`ssh -L` 与 Antigravity 实机命令 `ssh -T -D` SOCKS5 均通过（`SOCKS5_OK`）；`dev` 非 root `bwrap` 与 `unshare --user` 双通过 | 停止并卸载 `openssh-server`、删 `/usr/local/bin/wsl-ssh-proxy`、用 `/etc/wsl.conf.pre-a2.bak` 还原 `/etc/wsl.conf` 并 `wsl --terminate Ubuntu` |
+| **W-08** | **方案 B 只增不改 CLI 底座**：安装 `ripgrep 14.1.0`、`fd-find 9.0.0`（+ `/usr/local/bin/fd`）、`jq 1.7`、`sqlite3 3.45.1`，为 `glm` 补齐 `.ripgreprc`、`/etc/profile.d/earthseek-agent-env.sh` 与 Git `untrackedCache`/`quotepath`（零改动 `/etc/wsl.conf` 与 `.zcode/`） | `Ubuntu-ZCode` (`glm`) | 4 工具全通过验证；`/etc/wsl.conf` 逐字节未改；`/home/glm/.zcode/cli/db/db.sqlite` 只读核验 `model_usage = 2,483` 行完好（既有 CC Switch 统计零影响） | 删 `/usr/local/bin/fd`、`.ripgreprc` 与 `/etc/profile.d/earthseek-agent-env.sh`，用 `.bashrc.pre-agent-opt.bak` 还原并按需卸载新增 `apt` 包 |
 
 ---
 
@@ -59,4 +61,4 @@
 | **大仓库高频检索、多轮单测/编译循环、Python/ML 科研计算、重度 POSIX 脚本、多 Agent `git worktree` 并发与高频沙箱调用** | **WSL2 原生 `ext4` 轨**（如 `Ubuntu-24.04` `earthseek`，`bwrap` + 零 `/mnt/` PATH 污染） | `fd` 快 `7.2×`、`rg` 快 `10.3×`、Shell 派生快 `37×–247×`、`bwrap` 仅 `16.9 ms`，且彻底规避 Windows 编码与文件锁冲突 | 代码与依赖**常驻 `ext4`**（`/home/<user>/projects`），桌面 UI 仅走官方远程桥接（SSH Remote / ZCode WSL Remote / `dsh web`） |
 | **确需在 Windows 与 WSL2 间同步大批量小文件** | **单流传输（`git push/bundle` 或 `tar` 管道）** | 本机实测 4,050 小文件 `cp -a` 跨 9P 逾 3 分钟未完，而 `tar` 管道仅 `21.7 s` | 优先通过 Git 仓库 / `git bundle` 同步代码，批量文件用 `tar.exe -cf - ... \| wsl -- tar -xf -` |
 
-> **配套可复用 Skill**：本阶段经过验证的零写入 WSL2 体检方法已沉淀为 [`.agents/skills/wsl2-agent-preflight/SKILL.md`](../../.agents/skills/wsl2-agent-preflight/SKILL.md)。
+> **配套可复用 Skills**：本阶段与 Stage D 经过端到端验证的实践已沉淀为 [`.agents/skills/wsl2-agent-preflight/SKILL.md`](../../.agents/skills/wsl2-agent-preflight/SKILL.md) 与 [`.agents/skills/windows-wsl-dual-track-routing/SKILL.md`](../../.agents/skills/windows-wsl-dual-track-routing/SKILL.md)。

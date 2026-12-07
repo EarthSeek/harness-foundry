@@ -1,6 +1,6 @@
 # Google Antigravity 专项优化方案（Windows App / CLI / SSH Remote）
 
-- **文档状态**：`Stage C 专项深度核查与 Skills 复用已完成（2026-12-07）；AppContainer 受 OS 26100.4652 门槛限制暂缓`
+- **文档状态**：`Stage C + Stage D 方案 A2（Windows Native + Ubuntu 26.04 回环 SSH 双轨并行与 CC Switch 双轨统计）均已实机闭环验证（2026-12-07）`
 - **研究版本基准**：App `v2.33.0+` / CLI `v1.5.14+`；**本机实测版本**：Desktop App **`2.35.1`**（独立 CLI `agy`：`not_installed`）
 - **关联证据**：`EV-H07`、`EV-H08`、`EV-G01`、`EV-G04`、`EV-T06`
 
@@ -71,4 +71,7 @@
   - **规则与预算核实**：`%USERPROFILE%\.gemini\AGENTS.md`（P2-08 落盘，已验证实机注入会话）与 `~/.gemini/config/rules/swarm-policy.md` 均正常生效且无 `GEMINI.md` 双重加载，远低于内置 `rules.md` 规定的 `24 KB`/单文件与 `20,000` Token 总预算；
   - **MCP 与插件精简核实**：`~/.gemini/config/mcp_config.json` 仅挂接 1 项懒加载 `github-mcp-server`（无 30+ 工具重型常驻 MCP）；`config.json` 中闲置插件 `canva`、`cloudflare`、`figma` 已处于 `enabled: false`，`datacloud_telemetry` 故障插件不存在；
   - **关于 `PreToolUse` `hooks.json` 安全钩子的审慎决策（源自内置 `agy-customizations/docs/hooks.md`）**：源码文档证实 `PreToolUse` 钩子在 Windows 每次 `run_command` 均同步通过 `cmd /c` 阻塞执行，且返回 JSON 要求显式 `decision`（`"allow"` / `"deny"` / `"ask"` / `"force_ask"`）。对非拦截命令返回 `"allow"` 会弱化原生审批策略，返回 `"ask"` 则会在安全只读命令上反复打断体验；因此**刻意不硬塞低质量自定义 `hooks.json`**，坚持使用 Antigravity 原生 **Default/Auto 权限策略 + UI `regex:` deny 规则** 防范递归误删；
-  - **Skills 全局零复制复用**：已通过免管理员 NTFS Junction 将 `windows-agent-preflight` 与 `wsl2-agent-preflight` 挂载至 `%USERPROFILE%\.gemini\config\skills\`，并在本仓库 `.agents/skills/` 原生可见。
+  - **Skills 全局零复制复用**：已通过免管理员 NTFS Junction 将 `windows-agent-preflight`、`wsl2-agent-preflight` 与 `windows-wsl-dual-track-routing` 挂载至 `%USERPROFILE%\.gemini\config\skills\`，并在本仓库 `.agents/skills/` 原生可见。
+- **Stage D 方案 A2 双轨并行与 CC Switch 统计闭环（2026-12-07，[`WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](../WINDOWS_GUI_WSL2_BACKEND_STUDY.md) §六）**：
+  - **强隔离 `Ubuntu` 26.04 后端就绪（`Host wsl-ubuntu26`）**：无 `sudo` 非 root 用户 `dev`（`automount=false, interop=false, appendWindowsPath=false`）、屏蔽 `ssh.socket` 仅监听 `127.0.0.1:2224` + `AllowTcpForwarding yes`、配合 `/usr/local/bin/wsl-ssh-proxy` `ProxyCommand` 实测冷启 SSH `4,977.2 ms` / 热连 `462.6 ms`、`ssh -T -D` SOCKS5 验通（`SOCKS5_OK`）、`bwrap 0.11.1` & `unshare --user` 双通过（免升级 Win11 即可解锁 Linux Namespace 沙箱与 `Auto` 模式），并已在远端 `~/.gemini/config/skills/` 挂齐 WSL2 双 Skill；
+  - **CC Switch `4.0.48` 双轨统计兼容**：本机 `%USERPROFILE%\.gemini\antigravity\` 零触碰，远程会话由 `sync_usage.py` 在 WSL 内做 WAL 一致性 `sqlite3.backup()` 快照后镜像至 `%USERPROFILE%\AI-Usage\Agy-WSL`（经免管理员 Junction `%USERPROFILE%\.gemini\antigravity-acp` 被 CC Switch 原生发现，停机零唤醒）。

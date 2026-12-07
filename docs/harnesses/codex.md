@@ -87,5 +87,6 @@
   - **切换后（`7.6.10` LTS MSI，`C:\Program Files\PowerShell\7\pwsh.exe`）**：全路径调用、裸 `pwsh.exe`（经系统 PATH）、沙箱内默认 `Get-Content -Raw` 读取中文 UTF-8（`True / 17`）以及 PS 5.1 / `cmd.exe` 对照组 **5/5 全部返回 ExitCode `0`**；同时实测观察到 Codex `elevated` 沙箱内 PowerShell 自动处于 **`ConstrainedLanguage`** 安全模式（拦截任意 `.NET` 静态方法调用，放行标准 cmdlet）。
 - **Stage C 专项深度核查与 Skills 复用落地（2026-12-07）**：
   - 完整结构审查 `%USERPROFILE%\.codex\config.toml`（零密钥输出）：旗舰模型与高思考强度配置完好未降级；唯一外部 `mcp_servers` 为 Desktop 内置捆绑的 `node_repl`（`startup_timeout_sec = 120`，保留不动）；项目白名单中**零 `\\wsl.localhost` 混挂**；`AGENTS.override.md` 不存在（无覆盖遮蔽）；
-  - 已通过免管理员 NTFS Junction 将仓库 2 项实证 Skill（`windows-agent-preflight`、`wsl2-agent-preflight`）零复制挂载至 `%USERPROFILE%\.agents\skills\`（与 DSH 共享标准用户目录）。
+  - 已通过免管理员 NTFS Junction 将仓库 3 项实证 Skill（`windows-agent-preflight`、`wsl2-agent-preflight`、`windows-wsl-dual-track-routing`）零复制挂载至 `%USERPROFILE%\.agents\skills\`（与 DSH 共享标准用户目录）。
+- **Stage D 方案 C 定位确认（2026-12-07，[`WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](../WINDOWS_GUI_WSL2_BACKEND_STUDY.md) §二/§六）**：Codex Desktop `26.1201.5006.0` 完整保留于已 5/5 验通的 Windows 原生轨（`PS 7.6.10 LTS MSI` + `elevated` 沙箱 + `computer-use` + CC Switch 原生统计），暂不开启依赖 `/mnt/c` `automount=true` 且受 `#26149`/`#26766` 影响的全局 Desktop WSL 开关。
 - **后续按需验证（待审批）**：EXP-02（`tool_output_token_limit`，需真实 API 额度）、未来升级 OS 至 `26100.9278+` 后复核 MXC。

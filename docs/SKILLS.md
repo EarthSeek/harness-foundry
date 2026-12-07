@@ -19,7 +19,7 @@
 
 ### Windows 免管理员零复制复用方案（已在本机 6 端 + 双 WSL2 发行版实测验证）
 
-在默认未开启“开发者模式”的 Windows 11 上，非管理员执行 `New-Item -ItemType SymbolicLink` 会报权限拒绝，但 **NTFS 目录联接（Junction）无需管理员权限且对全部六款 Harness 透明**（本机已实测通过免管理员 Junction 将 2 项实证 Skill 零复制挂载至 `%USERPROFILE%\.agents\skills` [Codex+DSH]、`~/.gemini/config/skills` [Antigravity]、`~/.workbuddy/skills` [WorkBuddy 5.12.3]、`~/.zcode/skills` [ZCode 4.1.2]、`~/.claude/skills` [Claude Code 静态] 五大用户根目录，并经 Node `fs` 验证 DSH `dsh-skill-filesystem` 可无错穿透联接解析 `SKILL.md`；WSL2 侧同步已就绪 `~/.agents/skills/wsl2-agent-preflight`）：
+在默认未开启“开发者模式”的 Windows 11 上，非管理员执行 `New-Item -ItemType SymbolicLink` 会报权限拒绝，但 **NTFS 目录联接（Junction）无需管理员权限且对全部六款 Harness 透明**（本机已实测通过免管理员 Junction 将 3 项实证 Skill 零复制挂载至 `%USERPROFILE%\.agents\skills` [Codex+DSH]、`~/.gemini/config/skills` [Antigravity]、`~/.workbuddy/skills` [WorkBuddy 5.12.3]、`~/.zcode/skills` [ZCode 4.1.2]、`~/.claude/skills` [Claude Code 静态] 五大用户根目录，并经 Node `fs` 验证 DSH `dsh-skill-filesystem` 可无错穿透联接解析 `SKILL.md`；WSL2 侧 `Ubuntu` 26.04 `dev` 用户亦同步就绪 `~/.agents/skills/` 与 `~/.gemini/config/skills/`）：
 
 ```powershell
 # 示例：将仓库中经验证的 Skill 零复制映射到任意 Harness 的全局技能目录（无需管理员权限）
@@ -39,14 +39,13 @@ New-Item -ItemType Junction -Path $dst -Target $src
 |---|---|---|---|
 | **`windows-agent-preflight`** | [`.agents/skills/windows-agent-preflight/SKILL.md`](../.agents/skills/windows-agent-preflight/SKILL.md) | Stage A — Windows 全局优化（Phase 1–3B 实证闭环） | 零写入、零凭证泄露、零服务启动完成 Windows 工作站只读体检，对照 L1/L2/P3 输出最小高确定性改造建议 |
 | **`wsl2-agent-preflight`** | [`.agents/skills/wsl2-agent-preflight/SKILL.md`](../.agents/skills/wsl2-agent-preflight/SKILL.md) | Stage B — WSL2 公共基础环境与双轨实证（[`wsl2-foundation/README.md`](wsl2-foundation/README.md)） | 零写入诊断 WSL2 发行版 `/mnt/` Windows PATH 污染（实测拖慢 31.6×）、9P 错置风险、`bwrap`/`socat` 沙箱、`inotify` 上限与 POSIX 工具链缺口 |
+| **`windows-wsl-dual-track-routing`** | [`.agents/skills/windows-wsl-dual-track-routing/SKILL.md`](../.agents/skills/windows-wsl-dual-track-routing/SKILL.md) | Stage D — Windows GUI + WSL2 后端研究与方案 A2+B+C 端到端实证（[`WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](WINDOWS_GUI_WSL2_BACKEND_STUDY.md)） | 指导项目在 Windows NTFS 与 WSL2 `ext4` 间路由、规避 Ubuntu `ssh.socket` 与 WSL2 冷启停机陷阱部署 Antigravity 回环 SSH、以及按 WAL 安全无唤醒范式对接 CC Switch 统计 |
 
 ---
 
 ## 三、后续渐进沉淀准入条件（非预设清单）
 
-后续在完成 **WSL2 公共基础环境**、**六款 Harness 专项优化** 与 **Windows / Linux 执行环境互补探索** 时，仅当某项实践同时满足以下 3 条时才提炼为新 Skill：
+后续在长期实战与团队多机演进过程中，仅当某项实践同时满足以下 3 条时才提炼为新 Skill：
 1. **已有实证支撑**（A/B 级一手资料或本机可复现定量实测，且未违反不降模型/不降安全红线）；
 2. **高频可复用**（跨任务、跨成员或跨 Harness 反复需要，而非一次性机器配置）；
 3. **最小可执行验证**（正文保持精简 `<300` 行，关键步骤附带明确的验证命令或零副作用辅助脚本）。
-
-> **下一项候补 Skill（待端到端实机验证后沉淀）**：完成 [`WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](WINDOWS_GUI_WSL2_BACKEND_STUDY.md) 方案审批与实机验证后，按需沉淀 `windows-wsl-dual-track-routing`（Windows GUI + WSL2 原生后端环境路由与 CC Switch 无唤醒镜像规范）。
