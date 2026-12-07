@@ -4,15 +4,18 @@
 
 本项目旨在系统提升 Windows 环境下多款 AI Agent Harness 的实际执行效率，减少 PowerShell 语法与编码试错、命令启动/沙箱失败、重复调用、无效 Token 消耗与人工干预，同时**严守三项底线：不降低模型能力、不牺牲任务质量、不削弱安全隔离边界**。
 
-- **项目定位**：实证驱动、持续迭代的团队工程实践与兼容性证据库（[`ADR-001`](docs/decisions/ADR-001-project-positioning-thin-layer.md)）。
-- **明确非目标**：不是一次性研究报告；不是自研通用 Agent 优化框架或重造 Benchmark 平台（优先复用成熟开源项目与官方原生能力，见 [`research/UPSTREAM_REUSE.md`](research/UPSTREAM_REUSE.md)）。
-- **当前阶段**：`Phase 2（全部 L1 + uv + Claude 静态前置）、Phase 3A（零 API 本机实证）及团队手册/协作体系已就绪`（实时状态见 [`STATUS.md`](STATUS.md)）。
+- **项目定位**：实证驱动、持续迭代的团队工程实践、兼容性证据库与**可复用跨 Harness Agent Skills 沉淀库**（[`ADR-001`](docs/decisions/ADR-001-project-positioning-thin-layer.md)、[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)）。
+- **明确非目标**：不是一次性研究报告；不是自研通用 Agent 优化框架、Skill 包管理器或 Benchmark 平台（优先复用成熟开源项目与官方原生能力，见 [`research/UPSTREAM_REUSE.md`](research/UPSTREAM_REUSE.md)）。
+- **长期演进主线**：`Windows 全局优化（已完成）` → `WSL2 公共基础环境完善` → `六款 Harness 针对性优化` → `Windows 与 Linux 执行环境优势互补探索`；各阶段经过实证的高效执行经验将**渐进沉淀为 `.agents/skills/` 下的可复用 Agent Skills**（遵循 `agentskills.io` 开放标准，单一事实源、跨端复用、拒绝预造复杂体系）。
+- **当前阶段**：`Stage A（Windows 全局优化闭环）与 Stage B（WSL2 公共基础环境优化 + Windows/WSL2/9P 同语料实证）已完成；已确立跨端 Agent Skills 规范并沉淀 2 项零写入实证 Skill；准备进入 Stage C（六款 Harness 针对性深度优化）`（实时状态见 [`STATUS.md`](STATUS.md)）。
 
-## 团队成员快速入口（直接上手）
+## 团队成员与 AI Agent 快速入口
 
 - **Windows 成员升级改造一站式手册（先自检 → L1 必做 / L2 可选 / L3 进阶 / P3 排雷）**：[`docs/TEAM_UPGRADE_GUIDE.md`](docs/TEAM_UPGRADE_GUIDE.md)
+- **WSL2 公共基础环境优化与 Windows / Linux 实证对照**：[`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)
 - **高效率、高质量、省 Token 的多 Agent 协作体系规范**：[`docs/AGENT_COLLABORATION_SYSTEM.md`](docs/AGENT_COLLABORATION_SYSTEM.md)
-- **本机实测基线、落地回退记录与 Phase 3A 实证报告**：[`docs/BASELINE_SNAPSHOT.md`](docs/BASELINE_SNAPSHOT.md) · [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md) · [`docs/PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)
+- **跨 Harness 可复用 Agent Skills 指南与零复制复用矩阵**：[`docs/SKILLS.md`](docs/SKILLS.md) · [`windows-agent-preflight`](.agents/skills/windows-agent-preflight/SKILL.md) · [`wsl2-agent-preflight`](.agents/skills/wsl2-agent-preflight/SKILL.md)
+- **本机实测基线、落地回退记录与 Phase 3A/3B 实证报告**：[`docs/BASELINE_SNAPSHOT.md`](docs/BASELINE_SNAPSHOT.md) · [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md) · [`docs/PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)
 
 ---
 
@@ -55,6 +58,11 @@
 ├── README.md                    # 项目总览与导览（本文件）
 ├── AGENTS.md                    # 跨 Agent 项目工作规范（<100 行，冷启动必读）
 ├── CLAUDE.md                    # 极简 @AGENTS.md 桥接文件（适配 Claude Code）
+├── .gitattributes               # 保护 research/raw/** 免受 CRLF 转换破坏 SHA-256
+├── .agents/
+│   └── skills/                  # 跨 Harness 可复用 Agent Skills 单一事实源（agentskills.io）
+│       ├── windows-agent-preflight/  # 实证 Skill #1：Windows 零写入自检
+│       └── wsl2-agent-preflight/     # 实证 Skill #2：WSL2 零写入自检
 ├── ROADMAP.md                   # 长期演进路线图与分阶段实施计划
 ├── STATUS.md                    # 实时任务进度、阻塞项与会话交接日志
 ├── research/
@@ -67,13 +75,15 @@
 ├── docs/
 │   ├── TEAM_UPGRADE_GUIDE.md       # 团队 Windows 成员一站式升级改造手册（L1/L2/L3/P3）
 │   ├── AGENT_COLLABORATION_SYSTEM.md # 高效高质量省 Token 多 Agent 协作体系规范
+│   ├── SKILLS.md                   # 跨 Harness Skills 发现矩阵、零复制复用与渐进准入标准
 │   ├── BASELINE_SNAPSHOT.md        # Phase 1 本机纯被动脱敏基线快照
 │   ├── PHASE2_ROLLOUT_LOG.md       # Phase 1.5 核查与 Phase 2 L1 落地/回退记录
-│   ├── PHASE3A_EMPIRICAL_REPORT.md # Phase 3A 零 API 本机实证报告（冷启/检索/Codex 沙箱）
+│   ├── PHASE3A_EMPIRICAL_REPORT.md # Phase 3A/3B 零 API 本机实证报告（冷启/检索/Codex 沙箱）
 │   ├── VALIDATION_PLAN.md          # 三分法实施计划（直接采纳 / 本机检查 / 最小实验）
 │   ├── windows-global/          # 主线一：Windows 全局优化（L1/L2/L3）
+│   ├── wsl2-foundation/         # Stage B：WSL2 公共基础环境优化与跨 OS 实证对照
 │   ├── harnesses/               # 主线二：六款 Harness 专项优化（L1/L2/L3）
-│   └── decisions/               # 架构决策记录（ADR-001 ~ ADR-004）
+│   └── decisions/               # 架构决策记录（ADR-001 ~ ADR-005）
 └── handoffs/
     ├── CODEX_REVIEW_HANDOFF.md  # Codex 独立审查交接单
     └── reviews/                 # 外部/独立审查意见归档目录

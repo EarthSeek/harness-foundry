@@ -73,13 +73,17 @@ foreach ($v in 'PYTHONUTF8','PYTHONIOENCODING','RIPGREP_CONFIG_PATH','CLAUDE_COD
   ```powershell
   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
   ```
-- **Git 原生缓存**（仅补设 Step 0 中为 `unset` 的键，`EV-G05`）：
+- **Git 原生缓存、长路径与中文路径防转义**（仅补设 Step 0 中为 `unset` 的键，`EV-G05`）：
   ```powershell
   git config --global core.fsmonitor true
   git config --global core.untrackedCache true
   git config --global core.fscache true
+  git config --global core.longpaths true
+  git config --global core.quotepath false
   ```
 - **回退**：将 `ExecutionPolicy` 还原原值；对新增 Git 键执行 `git config --global --unset <key>`。
+
+> **一键用 AI Agent 自检**：可直接加载本仓库配套的跨 Harness Skill [`.agents/skills/windows-agent-preflight`](../.agents/skills/windows-agent-preflight/SKILL.md)（详见 [`SKILLS.md`](SKILLS.md)）零写入执行全部体检并生成个性化改造清单。
 
 ### 4. 部署精简用户级全局执行守则（防试错、防重复调用、防误删）
 - **为什么必做**：多组论文实证表明，冗长自动生成的规则反增 20%+ 账单，而极简聚焦的防试错守则（顶部声明“代码与实测输出优先于文档”）能显著减少盲从旧文档与重复试错（`EV-T05`、`EV-T06`）。
@@ -126,7 +130,7 @@ foreach ($v in 'PYTHONUTF8','PYTHONIOENCODING','RIPGREP_CONFIG_PATH','CLAUDE_COD
 
 | 可选项 | 适用人群 | 核心收益与注意事项 | 对应文档 |
 |---|---|---|---|
-| **安装 `uv`** | Python 研发与科研成员 | 包解析与虚拟环境创建远快于 `pip`（稳态 ~10×），支持并发共享 `UV_CACHE_DIR` | `winget install --id astral-sh.uv --exact` |
+| **安装 `uv`（多盘同卷 `UV_CACHE_DIR`）** | Python 研发与科研成员 | 包解析与虚拟环境创建远快于 `pip`；若工作区在 `D:` 等非 `C:` 盘，设 User 级 `UV_CACHE_DIR=D:\.uv-cache` 启用 NTFS 硬链接（本机实测消除跨卷 copy 告警且快 `1.52×`） | `winget install --id astral-sh.uv --exact` |
 | **升级 Win11 24H2 累计更新** | 希望启用原生容器沙箱的成员 | 升至 `26100.9278+` 解锁 Codex MXC；升至 `2026-08+` 解锁 Antigravity AppContainer | [`codex.md`](harnesses/codex.md)、[`antigravity.md`](harnesses/antigravity.md) |
 | **原生低 Schema LSP 插件** | 中大型 Python/C++/TS 仓库开发 | 编辑后即时反馈类型/引用报错，减少编译重试，替代重型 30+ 工具 MCP | [`claude-code.md`](harnesses/claude-code.md)、[`workbuddy.md`](harnesses/workbuddy.md) |
 | **原生 PTC / Code Mode / REPL** | 高频批量处理 >5–10 份文件的成员 | 旗舰模型高扇出任务显著降轮次与中间载荷；**单步查询与弱模型严禁强用** | [`VALIDATION_PLAN.md`](VALIDATION_PLAN.md) EXP-04 |
@@ -138,7 +142,7 @@ foreach ($v in 'PYTHONUTF8','PYTHONIOENCODING','RIPGREP_CONFIG_PATH','CLAUDE_COD
 
 ## L3 进阶改造（重度 WSL2 科研计算 / 多 Agent 并发成员）
 
-- **WSL2 ext4 算存同域 + 官方视图桥接**：重度 POSIX / 大仓检索 / Python 数值计算放 WSL2 `/home/<user>/repos`（`bubblewrap` 沙箱），通过 ZCode WSL Remote、Antigravity SSH Remote、DSH WSL `dsh web` 或 WSL 原生 CLI 衔接；严禁跨 `/mnt/c` 或 `\\wsl.localhost` 放活跃大仓（[`windows-global/README.md`](windows-global/README.md)）。
+- **WSL2 ext4 算存同域 + 官方视图桥接**（完整实测数据与底座配置见 [`wsl2-foundation/README.md`](wsl2-foundation/README.md) 及 Skill [`wsl2-agent-preflight`](../.agents/skills/wsl2-agent-preflight/SKILL.md)）：重度 POSIX / 大仓检索 / Python 数值计算放 WSL2 `ext4`（本机 4,050 文件实测：`ext4` 下 `fd 16.6ms` / `rg 46.5ms`，比 Win NTFS 快 **7.2×–10.3×**、比 `/mnt/d` 9P 快 **42×–106×**，`bwrap` 仅增 `+11.9ms`），同时避免默认 `appendWindowsPath=true` 带来的 **31.6×** 查找污染；通过 ZCode WSL Remote、Antigravity SSH Remote、DSH WSL `dsh web` 或 WSL 原生 CLI 衔接，严禁跨 `/mnt/c` 或 `\\wsl.localhost` 放活跃大仓。
 - **多 Agent 并行强隔离**：同一仓库并发 ≥2 Agent 强制 `git worktree`；共享 `.git/objects`、`UV_CACHE_DIR`、`sccache`，严禁共享 `.venv`、`CARGO_TARGET_DIR` 或跨 OS SQLite WAL。
 - **轻量化观测与确定性 Hooks**：按需启用原生 OTel（Claude/Codex/WorkBuddy）+ 离线解析 DSH `.jsonl.zstd` + Windows ETW / Linux `pidstat`；高频安全红线下沉为 Fail-Closed Hooks。
 

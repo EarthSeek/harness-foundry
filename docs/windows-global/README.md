@@ -2,7 +2,7 @@
 
 本主线汇总跨六款 Harness 通用的 Windows 执行层优化、只读清点规范、极简执行守则与反模式排雷。每项均绑定 [`EVIDENCE_LEDGER.md`](../../research/EVIDENCE_LEDGER.md) 证据编号；详细采集白名单与实验协议见 [`VALIDATION_PLAN.md`](../VALIDATION_PLAN.md)。
 
-> **当前状态说明**：以下方案基于 R1–R4 交叉核验与 Phase 0.5 独立审查修订形成，尚未在本机执行配置改动。所有系统级全局调整在落地前均须**先记录原值与作用域**，回退时按原值还原（仅在先前未设置时才清空、删除、`--unset` 或设为 `Undefined`）。
+> **当前状态说明**：本主线 L1 必做项及多盘 `UV_CACHE_DIR`、Git `longpaths`/`quotepath` 已于 2026-12-07 在本机完成受控可逆落地并闭环验证（详见 [`PHASE2_ROLLOUT_LOG.md`](../PHASE2_ROLLOUT_LOG.md) 与 [`PHASE3A_EMPIRICAL_REPORT.md`](../PHASE3A_EMPIRICAL_REPORT.md)），配套只读体检已沉淀为可复用 Skill [`.agents/skills/windows-agent-preflight`](../../.agents/skills/windows-agent-preflight/SKILL.md)；WSL2 公共基础环境与跨 OS 实证对照详见 [`docs/wsl2-foundation/README.md`](../wsl2-foundation/README.md)。所有系统级全局调整在落地前均须**先记录原值与作用域**，回退时按原值还原。
 
 ---
 
@@ -30,7 +30,7 @@
 | **G-L1-2 现代搜索工具进 PATH** | 安装 `ripgrep` (`rg`) 与 `fd` 进系统 PATH（如 `winget install BurntSushi.ripgrep.MSVC sharkdp.fd`） | `EV-G01` | 验：`Get-Command rg, fd` 返回有效路径；退：卸载新增包并确认原 PATH 不受影响 |
 | **G-L1-3 全局 `.ripgreprc` 防爆上下文** | 新建或合并 `%USERPROFILE%\.ripgreprc`（`--max-columns=150`、`--max-columns-preview`、`--smart-case`，科研长行可放宽）并设 `RIPGREP_CONFIG_PATH`（注意可能影响依赖完整行输出的现有脚本） | `EV-G02` | 验：对超长行文件跑 `rg` 出现省略提示；退：恢复原配置与变量原值（原未设则删除文件并置空） |
 | **G-L1-4 CurrentUser 本地脚本策略** | 仅当 `Get-ExecutionPolicy -List` 导致本地 `.ps1` 被拦截时，执行 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` | `EV-G04` | 验：`Get-ExecutionPolicy -Scope CurrentUser` 为 `RemoteSigned`；退：还原为修改前记录的原策略值（原为 `Undefined` 时设回 `Undefined`） |
-| **G-L1-5 Git 原生状态缓存加速** | 针对 `core.fsmonitor`、`core.untrackedCache`、`core.fscache` 设为 `true`（先记录三键原值与作用域） | `EV-G05` | 验：大仓连续两次测 `git status`；退：逐键还原原值（原未设则 `--unset`） |
+| **G-L1-5 Git 原生状态缓存与编码/长路径** | 针对 `core.fsmonitor`、`core.untrackedCache`、`core.fscache`、`core.longpaths` 设为 `true`，`core.quotepath` 设为 `false`（消除中文路径八进制转义，先记录原值与作用域） | `EV-G05` | 验：`git status` 正常显示中文路径且大仓提速；退：逐键还原原值（原未设则 `--unset`） |
 
 ### 3. CC Switch 已知缺陷排查与处理（严格拆分体检与实施）
 对应证据：`EV-G07`（仅对已安装 CC Switch 的机器适用）
@@ -72,7 +72,7 @@
 
 - **G-L2-1 系统 PATH 中 `Git\bin` 优先于 `System32`**（`EV-G06`、`EV-H06`）：仅在清点发现 `where.exe bash` 首位为 `C:\Windows\System32\bash.exe` 且明确触发相关工具故障时评估（需知裸 `bash` 会指向 Git Bash，调用 WSL 改用 `wsl`）。
 - **G-L2-2 Windows 11 ReFS Dev Drive（受信任性能模式）**（`EV-G09`）：面向 Windows 原生小文件密集构建与包缓存（需 Win11 `22621.2338+`、≥50 GB；CoW 需 `24H2+`），对计算型 MSVC 收益小、对 WSL2 无效；**严禁 `/disallowAv`**。
-- **G-L2-3 预装 `uv`、`ast-grep` 与按需 `sqlite3`**（`EV-T08`）：按语言栈选装。
+- **G-L2-3 预装 `uv`（多盘注意同卷 `UV_CACHE_DIR`）、`ast-grep` 与按需 `sqlite3`**（`EV-T08`）：按语言栈选装；若常用代码仓位于 `D:` 等非系统盘，建议设用户级 `UV_CACHE_DIR=D:\.uv-cache` 以启用 NTFS 零拷贝硬链接（本机实测消除 `Failed to hardlink` 告警且单次安装提速 `1.52×`）。
 - **G-L2-4 原生 PTC / Code Mode / REPL 与原生 LSP 试点**（`EV-T07`、`EV-T08`）：仅在旗舰模型处理大扇出批处理或大型重构时按 `VALIDATION_PLAN.md` 做小规模定标（单步简单查询禁用 PTC）。
 - **G-L2-5 跨 OS 边界禁令**：Windows 原生沙箱模式严禁混挂 `\\wsl.localhost\...`（`EV-G08`）。
 

@@ -1,6 +1,13 @@
 # 项目演进路线图（Roadmap）
 
-本项目是 EarthSeek 团队长期维护、实证驱动的 Windows AI Agent 兼容与实践薄层。整体推进严格遵循**“先整理核验 → 先被动清点（零副作用）→ 按需授权主动探测 → 先低风险止血 → 仅对真正未知项做最小实验 → 再沉淀多机兼容矩阵”**的渐进节奏。
+本项目是 EarthSeek 团队长期维护、实证驱动的 Windows AI Agent 兼容与实践薄层，最终既产出面向成员的升级与协作手册，也将经实证验证的高效执行经验**渐进沉淀为跨 Harness 可复用的 Agent Skills**（遵循 `agentskills.io` 开放标准，见 [`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md) 与 [`docs/SKILLS.md`](docs/SKILLS.md)）。
+
+## 长期推进主线（四段递进 + 渐进沉淀 Skills）
+
+1. **Stage A — Windows 全局执行环境优化**：完成跨 Harness 公共底座（PowerShell 7.6.10 LTS MSI、UTF-8、`rg`/`fd`/`.ripgreprc`、Git 缓存与长路径/中文路径、同卷 `uv` 缓存、CC Switch 排雷、极简跨端守则）与零 API 实证；沉淀首个自检 Skill。
+2. **Stage B — WSL2 公共基础环境完善**：对本机 WSL2 发行版、`.wslconfig`、ext4 工作区、POSIX 工具链（`rg`/`fd`/`uv`/`git`/`bwrap`/`socat`）、`inotify` 上限与 Windows PATH 互操作开销做实证体检与可逆优化，建立与 Windows 原生环境的同题对照数据。
+3. **Stage C — 六款 Harness 针对性专项优化**：在稳固的 Windows + WSL2 公共底座上，逐端深化 Codex、Antigravity、Claude Code、DSH、ZCode、WorkBuddy 的原生能力（沙箱、LSP、Worktree、PTC/Code Mode、MCP 延迟加载与防冲突配置），按需沉淀轻量适配说明或专项 Skill。
+4. **Stage D — Windows 与 Linux 执行环境优势互补探索 & 团队化复用**：基于实测收益清晰划定“Windows 原生高效率场景 vs WSL2/Linux ext4 高效率场景”的任务路由与无缝衔接模式，汇总 EarthSeek 多机兼容矩阵，持续迭代可复用 Agent Skills（绝不预造复杂体系，始终以实际收益与可靠证据为唯一准入标准）。
 
 ---
 
@@ -10,12 +17,11 @@
 |---|---|---|---|---|
 | **Phase 0** | 项目初始化、研究归档与治理建基 | 归档 R1–R4 原档、建索引与证据台账、确立双主线×L1/L2/L3 架构、建 ADR 与 Codex 审查交接机制 | **严格禁止**（仅本仓库内写文档） | **已完成** |
 | **Phase 0.5** | Codex 独立审查与基线修订 | 由独立 Codex 会话审计仓库一致性、证据边界与 PS 7.6/7.7 中立性，闭环修订全部 Blocker 与审查意见 | **严格禁止**（仅修订仓库与纯内存脱敏自测） | **已完成（已解阻）** |
-| **Phase 1** | 本机纯被动只读基线清点（Bucket B1） | 零写入、零 Profile 执行、零会话/服务启动，按字段白名单采集 OS Build、`pwsh` 候选路径与元数据、PATH、工具链、CC Switch 与六款 Harness 静态快照 | **纯被动只读（零副作用、零凭证输出）** | **已完成（[`docs/BASELINE_SNAPSHOT.md`](docs/BASELINE_SNAPSHOT.md)）** |
-| **Phase 1.5** | 授权后的有状态低风险探测（Bucket B2，按需） | 仅针对被动清点无法覆盖的项执行受控核查（本机完成 DSH `0.2.2-rc.1` `--dump-config`；遵令未启动 Claude Code） | **受控有状态探测（不改持久配置）** | **已完成（DSH 核查完成）** |
-| **Phase 2** | Windows 全局与六款 Harness L1 必做落地 | 在用户逐项确认并记录原值备份后，落地已由 Phase 1 确认缺失/命中的高确定性 L1 止血项，记录前后验证与回退方式 | **受控可逆修改（需用户批准）** | **已完成（[`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)）** |
-| **Phase 3** | 最小化补充实验与 PS 7.6/7.7 专项验证（Bucket C） | **Phase 3A/3B（零 API 成本实证 + `7.6.10 LTS MSI` 闭环复测）已完成**（[`docs/PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)）；Phase 3C（EXP-01C 双 ZIP 纯运行时对比、需 API 的 EXP-02/04/05）按需授权触发 | **按实验隔离协议执行** | **Phase 3A/3B 已完成 / 3C 按需待定** |
-| **Phase 4** | L2/L3 进阶方案与团队多机兼容性矩阵 | 已沉淀团队首版 [`TEAM_UPGRADE_GUIDE.md`](docs/TEAM_UPGRADE_GUIDE.md) 与 [`AGENT_COLLABORATION_SYSTEM.md`](docs/AGENT_COLLABORATION_SYSTEM.md)；后续持续汇总 EarthSeek 多成员 Windows 环境实测与回归历史 | **按场景自选** | **首版团队文档已就绪 / 多机矩阵待扩展** |
-| **Phase 5** | 独立 GitHub 仓库发布与持续维护 | 已完成全仓脱敏复核与本地 `git init` 首个基线提交（零远程、零推送）；后续经用户批准后再创建 EarthSeek 远端 GitHub 仓库并建立定期漂移复核节奏 | **本地 Git 已建基线；远端推送待批准** | **本地基线就绪 / 远端发布待批准** |
+| **Phase 1 / 1.5** | 本机纯被动只读基线清点（B1）+ DSH 轻量探测（B2） | 零副作用基线快照 + DSH `0.2.2-rc.1` 配置树核查（严格禁启 Claude Code） | **只读 / 受控低风险探测** | **已完成（[`BASELINE_SNAPSHOT.md`](docs/BASELINE_SNAPSHOT.md)）** |
+| **Phase 2 / 3A / 3B** | **Stage A：Windows 全局优化闭环 + 零 API 实证 + 首个 Skill 沉淀** | 落地 P2-01～P2-14（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、同卷 `UV_CACHE_DIR`），完成 Codex `elevated` 沙箱 5/5 闭环实证，确立 `ADR-005` 并沉淀 [`.agents/skills/windows-agent-preflight`](.agents/skills/windows-agent-preflight/SKILL.md) | **受控可逆修改（已全部验证）** | **已完成（[`PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)、[`PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)）** |
+| **Phase 4** | **Stage B：WSL2 公共基础环境体检、优化与双轨实证对照** | 已体检 3 套发行版与 `.wslconfig`，为 `Ubuntu-24.04` 与 `Ubuntu` 26.04 补齐 `rg`/`fd`/`jq`/`sqlite3`/`socat`/`.ripgreprc`/Git/`inotify=512`，实测 Windows NTFS vs WSL2 `ext4` vs `/mnt/d` 9P 与 PATH 污染（42×/106×/31.6×），并沉淀 [`wsl2-agent-preflight`](.agents/skills/wsl2-agent-preflight/SKILL.md) | **受控可逆修改（已验证，含精确回退）** | **已完成（[`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)）** |
+| **Phase 5** | **Stage C：六款 Harness 针对性深度优化与专项适配** | 逐端打磨 Codex / Antigravity / Claude Code（由用户亲自观测）/ DSH / ZCode / WorkBuddy 的原生沙箱、LSP、Worktree、PTC/Code Mode 与按需最小实验 | **按需逐端授权** | **下一阶段** |
+| **Phase 6** | **Stage D：Windows / Linux 优势互补、团队多机矩阵与 Skills 持续迭代** | 沉淀跨 OS 任务路由与无缝协作模式、扩展团队多机兼容矩阵、经用户批准后推送 EarthSeek GitHub 并持续渐进迭代 `.agents/skills/` | **本地 Git 已建基线；远端推送待批准** | **长期演进** |
 
 ---
 

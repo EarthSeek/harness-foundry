@@ -1,0 +1,64 @@
+# Stage B：WSL2 公共基础环境优化与 Windows / Linux 实证对照
+
+- **完成日期**：2026-12-07
+- **实测宿主环境（已脱敏）**：Windows 11 24H2 Build `26100.4652`、宿主物理内存 **`15.8 GB`**、32 逻辑核、WSL Appx `3.0.5.0`、内核 **`6.18.58.1-microsoft-standard-WSL2`**、`.wslconfig`（`memory=8GB`, `swap=32GB`）。
+- **关联证据**：`EV-G08`、`EV-G10`、`EV-G11`、[`PHASE3A_EMPIRICAL_REPORT.md`](../PHASE3A_EMPIRICAL_REPORT.md)；原始实测 JSON 存于 `.gitignore` 忽略的 `local-snapshots/2026-12-07_phase4-wsl2-vs-windows-bench.json`。
+
+---
+
+## 一、本机 3 套 WSL2 发行版角色诊断（先诊断再动手，不破坏既有隔离）
+
+| 发行版 | OS 版本 | 默认用户 | `/etc/wsl.conf` 隔离特征 | 本机角色定位与处理策略 |
+|---|---|---|---|---|
+| **`Ubuntu-24.04`** | Ubuntu 24.04 LTS | `earthseek` | `systemd=true`、`automount=false`、`interop=false`、`appendWindowsPath=false`（**0 条 Windows PATH 污染**） | **主隔离研发轨**（含 `/home/earthseek/projects/`、原生 `bwrap 0.9.0` + `socat 1.8`）：保留现有隔离配置不动，补齐现代 CLI 与 Git/inotify 公共底座 |
+| **`* Ubuntu`**（默认） | Ubuntu 26.04 | `root` | 仅 `systemd=true`（`automount=true`、`appendWindowsPath=true`，**44 条 PATH 中含 35 条 `/mnt/` Windows 目录**） | **通用桥接轨**：补齐现代 CLI + `socat` + Git/inotify 底座；实测量化 35 条 `/mnt/` PATH 污染代价（暂未擅自关闭 `appendWindowsPath`，供按需选择） |
+| **`Ubuntu-ZCode`** | Ubuntu 24.04 LTS | `glm` | `systemd=true`、`automount=false`、`interop=false`、`appendWindowsPath=false` | **ZCode 专用托管发行版**：**严禁擅自改动**，留待 Stage C ZCode 专项阶段按需评估 |
+
+### `.wslconfig` 客观评估（遵守 `EV-G11` 不盲改）
+- 宿主总物理内存为 **`15.8 GB`**，现有 `memory=8GB`（50% 配额）与 `swap=32GB` 合理且稳健，**维持不变**；
+- 三套发行版均启用 `systemd=true`，按 `EV-G11` / `WSL#10675` **刻意不开启 `autoMemoryReclaim=gradual`**（防止响应锁死）；
+- WSL2 内核 `6.18.58.1` 默认已提供 `fs.inotify.max_user_watches = 524288`，仅 `max_user_instances` 默认 `128` 偏低，已在两套发行版按需提至 `512`。
+- **附带排查发现（未擅动）**：`Ubuntu-24.04` 的 `/etc/apt/sources.list.d/` 中 Claude Code apt 源存在两行 `deb` 缺少换行拼接成 `maindeb` 的格式告警；遵照用户禁动 Claude Code 约束保持原样未改，后续若需在 Linux 更新 `claude` 可手动补回换行符。
+
+---
+
+## 二、本机已落地的 WSL2 公共底座优化与精确回退（零 API 消耗、全部可逆）
+
+| 编号 | 落地项 | 作用发行版 | 验证输出 | 精确回退方式 |
+|---|---|---|---|---|
+| **W-01** | 安装 **`ripgrep` (`rg`)、 `fd-find` (`fd`)、`jq`、`sqlite3`**（`Ubuntu` 26.04 补齐 **`socat`**）并建 `/usr/local/bin/fd -> /usr/bin/fdfind` | `Ubuntu-24.04` & `Ubuntu` (26.04) | `Ubuntu-24.04`：`rg 14.1.0`、`fd 9.0.0`、`jq 1.7`、`sqlite3 3.45.1`、`bwrap 0.9.0`（`BWRAP_SMOKE=OK`）、`socat 1.8.0.0`；<br>`Ubuntu` 26.04：`rg 15.1.0`、`fd 10.3.0`、`jq 1.8.1`、`sqlite3 3.46.1`、`bwrap 0.11.1`（`BWRAP_SMOKE=OK`）、`socat 1.8.1.1` | `rm -f /usr/local/bin/fd` 并按需 `apt-get remove ripgrep fd-find jq sqlite3` |
+| **W-02** | 配置 `~/.ripgreprc`（`--max-columns=150` / `--max-columns-preview` / `--smart-case`）与 `/etc/profile.d/earthseek-agent-env.sh`（导出 `RIPGREP_CONFIG_PATH`、`PYTHONUTF8=1`） | `Ubuntu-24.04` (`earthseek`) & `Ubuntu` (`root`) | 登录/交互会话验证 `RIPGREP_CONFIG_PATH` 生效；修改前已备份 `.bashrc.pre-agent-opt.bak` | 删除 `.ripgreprc`、`/etc/profile.d/earthseek-agent-env.sh`，用 `.bashrc.pre-agent-opt.bak` 还原 `.bashrc` |
+| **W-03** | 启用 Git **`core.untrackedCache=true`** 与 **`core.quotepath=false`**（原值均为 `unset`） | `Ubuntu-24.04` (`earthseek`) & `Ubuntu` (`root`) | 两端均验证返回 `true` / `false`（消除中文路径八进制转义） | `git config --global --unset core.untrackedCache` 与 `--unset core.quotepath` |
+| **W-04** | 新增 `/etc/sysctl.d/99-agent-inotify.conf` 提升 `fs.inotify.max_user_instances = 512`（保持 `watches = 524288`） | `Ubuntu-24.04` & `Ubuntu` (26.04) | `sysctl -p` 生效，实测 `instances=512`、`watches=524288` | 删除 `/etc/sysctl.d/99-agent-inotify.conf` 并恢复默认 `128` |
+
+> **可选 L2 补充（未强制修改）**：
+> 1. **在 `Ubuntu` (26.04) 消除 35 条 Windows `/mnt/` PATH 污染**：若无需在 `Ubuntu` 中裸调 Windows `.exe`（如 `code .`），可在 `/etc/wsl.conf` 追加 `[interop]` + `appendWindowsPath=false` 并执行 `wsl --shutdown` 重启，即可避免下方实测的 **31.6×** 查找劣化与 `/mnt/c/.../claude`、`/mnt/c/.../dsh`、`/mnt/d/npm` 跨 OS 误召；
+> 2. **在 `Ubuntu-24.04` 按需安装 Linux 版 `uv`**：执行官方脚本 `curl -LsSf https://astral.sh/uv/install.sh | sh`（`~/.local/bin` 已由 `earthseek-agent-env.sh` 自动纳入 PATH）。
+
+---
+
+## 三、本机同语料硬核实证：Windows NTFS vs WSL2 `ext4` vs `/mnt/d` 9P（2026-12-07）
+
+在**同一台物理工作站**上，使用**完全相同的 4,050 个真实文件语料**（`D:\Git\usr\share`，经单流 `tar` 管道同步至 WSL2 `ext4` 临时目录，耗时 `21.7 s`；对比直接在 9P 执行 `cp -a` 逾 3 分钟仍未完成），执行同参数对照测量：
+
+| 测量维度 | **WSL2 原生 `ext4`** | **Windows 原生 NTFS** | **WSL2 跨 9P（`/mnt/d`）** | 实证倍率与核心结论 |
+|---|---:|---:|---:|---|
+| **文件发现**（`fd --type f`，4,050 文件） | **`16.63 ms`**（5 轮中位） | **`119.83 ms`**（5 轮中位） | **`698.98 ms`**（3 轮中位） | **`ext4` 比 Win NTFS 快 `7.2×`，比 `/mnt/d` 9P 快 `42.0×`**（Win NTFS 亦比 9P 快 `5.8×`） |
+| **全文检索**（`rg --no-config -li copyright`，683 命中） | **`46.45 ms`**（5 轮中位） | **`479.28 ms`**（5 轮中位） | **`4,921.17 ms`**（3 轮中位） | **`ext4` 比 Win NTFS 快 `10.3×`，比 `/mnt/d` 9P 快 `106.0×`**（Win NTFS 亦比 9P 快 `10.3×`） |
+| **非交互 Shell 派生**（`echo OK`） | **`5.02 ms`**（Linux `/bin/bash -c`，20 轮中位） | `185.9 ms`（Git Bash `-c`）<br>`1,240.0 ms`（`pwsh 7.6.10` MSI） | — | **WSL2 `/bin/bash -c` 比 Win Git Bash 快 `37×`，比 Win `pwsh 7.6.10` 快 `247×`** |
+| **OS 进程沙箱开销** | **`16.93 ms`**（`bwrap --ro-bind / / ... /bin/bash -c`，20 轮中位） | `6,547–8,729 ms`（Codex CLI `elevated` 单次冷调） | — | **`bubblewrap` 仅增 `+11.9 ms` 沙箱税**，高频多轮工具调用几无感知 |
+| **WSL2 PATH 污染代价**（缺失命令查找，20 轮中位） | **`7.85 ms`**（洁净 POSIX PATH，`0` 条 `/mnt/`） | — | **`247.84 ms`**（默认 `Ubuntu` PATH，`35` 条 `/mnt/`） | **35 条 `/mnt/` 目录拖慢缺失命令查找 `31.6×`（每次多耗 `+240 ms`），且导致 `/mnt/c/.../claude`、`dsh`、`npm` 跨系统串扰** |
+
+---
+
+## 四、长期探索基线：Windows 与 Linux 执行环境的优势互补路由
+
+基于以上一手量化证据，EarthSeek 团队明确采用**“双轨互补、严禁跨 9P 混跑”**的长期协作原则（Stage D 持续演进）：
+
+| 任务特征 | 推荐执行轨 | 核心依据 | 跨 OS 协作正确姿势 |
+|---|---|---|---|
+| **桌面应用交互、Office/GUI、Windows 专属 SDK（`.NET`/WinUI/MSIX/MSVC）、中小规模文档与轻量仓库** | **Windows 原生 NTFS 轨**（`PS 7.6.10 LTS MSI` + `rg`/`fd`/`uv` 同卷缓存） | 无需切换环境，`fd 120ms`/`rg 479ms` 已足够流畅，天然访问 Windows 原生工具与剪贴板/浏览器 | 严禁在 Windows 原生沙箱中混挂 `\\wsl.localhost\...` |
+| **大仓库高频检索、多轮单测/编译循环、Python/ML 科研计算、重度 POSIX 脚本、多 Agent `git worktree` 并发与高频沙箱调用** | **WSL2 原生 `ext4` 轨**（如 `Ubuntu-24.04` `earthseek`，`bwrap` + 零 `/mnt/` PATH 污染） | `fd` 快 `7.2×`、`rg` 快 `10.3×`、Shell 派生快 `37×–247×`、`bwrap` 仅 `16.9 ms`，且彻底规避 Windows 编码与文件锁冲突 | 代码与依赖**常驻 `ext4`**（`/home/<user>/projects`），桌面 UI 仅走官方远程桥接（SSH Remote / ZCode WSL Remote / `dsh web`） |
+| **确需在 Windows 与 WSL2 间同步大批量小文件** | **单流传输（`git push/bundle` 或 `tar` 管道）** | 本机实测 4,050 小文件 `cp -a` 跨 9P 逾 3 分钟未完，而 `tar` 管道仅 `21.7 s` | 优先通过 Git 仓库 / `git bundle` 同步代码，批量文件用 `tar.exe -cf - ... \| wsl -- tar -xf -` |
+
+> **配套可复用 Skill**：本阶段经过验证的零写入 WSL2 体检方法已沉淀为 [`.agents/skills/wsl2-agent-preflight/SKILL.md`](../../.agents/skills/wsl2-agent-preflight/SKILL.md)。

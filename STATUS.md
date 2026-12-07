@@ -1,14 +1,15 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-07
-- **当前阶段**：`Phase 2（P2-01～P2-12 含 PowerShell 7.6.10 LTS MSI 切换）与 Phase 3A/3B（零 API 实证闭环）已完成；团队指南与本地 Git 基线仓库已就绪`
+- **当前阶段**：`Stage A（Windows 全局优化闭环）与 Stage B（WSL2 公共基础环境优化 + Windows/WSL2/9P 实证对照）均已完成；已确立跨端 Agent Skills 规范并验证沉淀 2 项种子 Skill` → **下一阶段：Stage C（六款 Harness 针对性深度优化与专项适配）**
 - **当前负责人**：Antigravity（Project Lead）
-- **下一接力角色**：用户自主使用与团队内部分享——① 日常实战观察（含你本人输入密码启动 Claude Code 验证静态前置效果）；② 团队 Windows 成员可按 [`docs/TEAM_UPGRADE_GUIDE.md`](docs/TEAM_UPGRADE_GUIDE.md) 与 [`docs/AGENT_COLLABORATION_SYSTEM.md`](docs/AGENT_COLLABORATION_SYSTEM.md) 落地改造；③ 按需再批准创建 EarthSeek 远端 GitHub 仓库推送或执行付费 API 实验（EXP-02/04）
+- **下一接力角色**：Antigravity 接续进入 **Stage C（六款 Harness 针对性专项优化）**（优先 Codex / Antigravity / DSH / ZCode / WorkBuddy；Claude Code 继续严格禁启，待用户本人观测），并随实证进展渐进沉淀可复用 Skills
 - **宿主机与 Git 状态**：
-  - 本机已落地全部 12 项受控可逆 L1/L2 配置（含 `PowerShell 7.6.10 LTS MSI` 替换 `7.7.0.0` MSIX）：见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)（全部改前原值与原文件备份存于 `local-snapshots/phase2-backups/2026-12-07/`）
-  - Claude Code 启动禁令：`严格遵守`（全程未启动 `claude` 进程）
-  - Windows 系统更新：`未执行`（OS 保持 `26100.4652`，Codex 保持 `elevated` 并已实测通过 `pwsh 7.6.10 MSI`）
-  - 本地 Git 状态：**已初始化本地 Git 仓库（`main` 分支）并完成首个脱敏基线提交**（严格仅本地，**未创建远程仓库、未推送 GitHub**；`.gitignore` 已排除 `local-snapshots/`）
+  - Windows 全局底座（P2-01～P2-14）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、同卷 `UV_CACHE_DIR=D:\.uv-cache`），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
+  - WSL2 公共底座（W-01～W-04）：已在 `Ubuntu-24.04`（`earthseek`）与 `Ubuntu`（26.04）补齐 `rg`/`fd`/`jq`/`sqlite3`/`socat`/`.ripgreprc`/Git/`inotify=512`（不动 `Ubuntu-ZCode` 与 `.wslconfig` 稳态配额），详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)
+  - Claude Code 启动禁令：`严格遵守`（全程未启动 Windows/Linux `claude` 进程）
+  - Windows 系统更新：`未执行`（OS 保持 `26100.4652`）
+  - 本地 Git 状态：**本地 `main` 分支持续演进（严格仅本地，未创建远程仓库、未推送 GitHub；`.gitignore` 排除 `local-snapshots/`，`.gitattributes` 保护原档与 `.sh` 换行符）**
 
 ---
 
@@ -20,10 +21,11 @@
 | **Phase 0.5** | Codex 独立审查、快速复核与全部意见闭环 | `Done` | 闭环 B-01、B-02（独立复核通过）、CH-01～05、S-01～03 |
 | **Phase 1** | 本机纯被动只读基线清点（Bucket B1） | `Done` | [`docs/BASELINE_SNAPSHOT.md`](docs/BASELINE_SNAPSHOT.md) |
 | **Phase 1.5** | 授权后轻量核查（仅 DSH CLI，禁启 Claude） | `Done` | 确认 DSH 运行时 `0.2.2-rc.1`、预设剪枝/压缩启用及 `DSH_PERMISSION_MODE` 默认回落风险 |
-| **Phase 2** | 全部核心 L1 + `uv` + Claude 纯静态前置 + PS `7.6.10` MSI 切换 | `Done` | 12 项（P2-01～P2-12）全部验证通过并附精确回退手册（[`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)）；`uv 0.13.13` 已核验；Claude 仅落盘静态配置未启进程；已按零停机顺序装入通过 SHA-256 校验的 `PowerShell 7.6.10 LTS MSI` 并清理旧版 `7.7.0.0` MSIX |
-| **Phase 3A/3B** | 本机零 API 成本实证基准与 `7.6.10 MSI` 兼容性闭环验证 | `Done` | [`docs/PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)：① 完成 7 组 Shell 冷启矩阵、PS 5.1 vs 7.7/7.6.10 UTF-8 实测、4,051 文件 `fd`/`rg` 实测（8.4× / 13.7×）、DSH `0.2.2-rc.1` 源码核实；② **完成 Codex `elevated` 沙箱闭环**：`7.7.0` MSIX `Error 5` → 切换 `7.6.10 LTS MSI` 后 **5/5 ExitCode `0`**（含裸 `pwsh.exe` PATH 与沙箱内 UTF-8 无损读取，并记录 `ConstrainedLanguage` 模式与 `1,240 ms` 冷启实测） |
-| **Phase 3C** | 按需扩展实验（EXP-01C 双 ZIP / EXP-02 / EXP-04 / EXP-05） | `Pending` | 待用户按需授权（EXP-01C 零 API；EXP-02/04 需真实 API 额度） |
-| **Phase 4 / 5** | 团队指南沉淀、全仓脱敏复核与本地 Git 基线初始化 | `Done (Local Baseline)` | 已产出 [`docs/TEAM_UPGRADE_GUIDE.md`](docs/TEAM_UPGRADE_GUIDE.md) 与 [`docs/AGENT_COLLABORATION_SYSTEM.md`](docs/AGENT_COLLABORATION_SYSTEM.md)，完成 32 份文档 0 脱敏命中 / 167 处相对链接 0 失效 / 4 份原档 SHA-256 完整核验并执行本地 `git init` 首个提交（无远端、无推送） |
+| **Phase 2** | Stage A：Windows 全局优化全部 L1/L2（P2-01～P2-14） | `Done` | 14 项全部验证通过并附精确回退手册（[`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)）：含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`.gitattributes`、同卷 `UV_CACHE_DIR=D:\.uv-cache`（快 `1.52×` 消告警） |
+| **Phase 3A/3B** | 本机零 API 成本实证基准与 `7.6.10 MSI` 兼容性闭环验证 | `Done` | [`docs/PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)：Codex `elevated` 沙箱 `7.7.0` MSIX `Error 5` → 切 `7.6.10 LTS MSI` 后 **5/5 ExitCode `0`**（含裸 `pwsh.exe` 与沙箱 UTF-8 无损，记录 `ConstrainedLanguage`） |
+| **Phase 4** | Stage B：WSL2 公共基础环境优化、跨 OS 实证与 Skills 体系落地 | `Done` | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)、[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)、[`docs/SKILLS.md`](docs/SKILLS.md)：① 完成 `Ubuntu-24.04` 与 `Ubuntu` 26.04 公共底座（W-01～W-04）；② 4,050 文件同语料实测 `ext4` 比 Win NTFS 快 **7.2×/10.3×**、比 `/mnt/d` 9P 快 **42.0×/106.0×**，`bwrap` 仅 `16.93ms`，35 条 `/mnt/` PATH 拖慢 **31.6×**；③ 沉淀并双端实测验证 2 项跨 Harness Skill（`windows-agent-preflight`、`wsl2-agent-preflight`） |
+| **Phase 5** | Stage C：六款 Harness 针对性深度优化与专项适配 | `Next` | 依次深化 Codex / Antigravity / DSH / ZCode / WorkBuddy（Claude Code 保持禁启由用户观测），按实证按需沉淀轻量适配或新 Skill |
+| **Phase 6** | Stage D：Windows/Linux 优势互补、团队多机矩阵与远端 GitHub 发布 | `Planned` | 本地 Git 基线已持续提交，远端建仓推送待用户明确批准 |
 
 ---
 
@@ -55,4 +57,9 @@
 ### 2026-12-07 — Session 09（Project Lead: Antigravity — 本机切换 `PowerShell 7.6.10 LTS MSI`、闭环复测与本地 Git 基线提交）
 - 经用户明确批准，下载并精确校验官方 `PowerShell-7.6.10-win-x64.msi`（112.07 MB，SHA-256 与微软 `winget` 清单一致），按零停机顺序先安装至 `C:\Program Files\PowerShell\7\`（`USE_MU=0`，不动 Windows Update），验通 `7.6.10` 后卸载旧版 `Microsoft.PowerShell 7.7.0.0` MSIX；核验 `Get-Command pwsh -All` 唯一指向 `C:\Program Files\PowerShell\7\pwsh.exe`，ACL 含 `BUILTIN\Users` & `ALL APPLICATION PACKAGES: ReadAndExecute`。
 - 完成 Phase 3B 闭环复测（零 API 成本，零 Claude Code 启动）：Codex `0.174.0-alpha.17` `elevated` 沙箱 5 组用例 **5/5 ExitCode `0`**（彻底消除 Error 5，实证裸 `pwsh.exe` PATH 直调与沙箱内 UTF-8 无损读取，并记录 `ConstrainedLanguage` 模式与 DSH 第一优先路径命中）；8 轮冷启基准如实记录 `7.6.10 MSI (.NET 10.0.15)` 中位 `1,240.0 ms`（未快于 `7.7.0 MSIX`），严格恪守 `ADR-003` 反混淆原则。
-- 同步更新 `PHASE3A_EMPIRICAL_REPORT.md`、`PHASE2_ROLLOUT_LOG.md`、`BASELINE_SNAPSHOT.md`、`powershell-7.6-vs-7.7.md`、`ADR-003`、`EVIDENCE_LEDGER.md`、`codex.md`、`TEAM_UPGRADE_GUIDE.md`、`ROADMAP.md` 与 `STATUS.md`。
+- 同步更新 `PHASE3A_EMPIRICAL_REPORT.md`、`PHASE2_ROLLOUT_LOG.md`、`BASELINE_SNAPSHOT.md`、`powershell-7.6-vs-7.7.md`、`ADR-003`、`EVIDENCE_LEDGER.md`、`codex.md`、`TEAM_UPGRADE_GUIDE.md`、`ROADMAP.md` 与 `STATUS.md`，并完成全仓脱敏审计与本地 `git init` 根提交 `db1df20`（39 文件，0 远程）。
+
+### 2026-12-07 — Session 10（Project Lead: Antigravity — Stage A 收尾、Agent Skills 规范确立与 Stage B WSL2 公共底座实证）
+- **Stage A Windows 全局优化收尾**：落地 P2-13（`git core.longpaths=true`、`core.quotepath=false`、`.gitattributes` 保护 `research/raw/**` 与 `*.sh` LF）与 P2-14（同卷 `UV_CACHE_DIR=D:\.uv-cache`，50 文件实测 `1,732.6ms → 1,136.7ms` 且消除 `Failed to hardlink` 告警）。
+- **跨 Harness Agent Skills 战略纳入**：经核查 `agentskills.io` 开放规范、Antigravity 内置 `agy-customizations`、DSH 本地源码 `dsh-skill-filesystem/lib/index.js`（原生发现 `.agents/skills/` 与 `~/.agents/skills/`）及本机 Windows 非管理员 NTFS Junction 实测，确立 [`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md) 与 [`docs/SKILLS.md`](docs/SKILLS.md)，并实测沉淀 2 项零写入种子 Skill（`windows-agent-preflight` 与 `wsl2-agent-preflight`）。
+- **Stage B WSL2 公共基础环境与跨 OS 同语料实证**：体检 3 套发行版（保留 `Ubuntu-ZCode` 与 `.wslconfig` `memory=8GB/swap=32GB` 不动），为 `Ubuntu-24.04`（`earthseek`）与 `Ubuntu`（26.04）补齐 `rg`/`fd`/`jq`/`sqlite3`/`socat`/`.ripgreprc`/Git/`inotify=512`（W-01～W-04）；在 4,050 份同语料上完成 Windows NTFS vs WSL2 `ext4` vs `/mnt/d` 9P 及 `bwrap` / 35 条 `/mnt/` PATH 污染实证（[`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)），为 Stage C 与 Stage D 双轨互补建立量化底座。

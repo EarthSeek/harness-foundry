@@ -1,0 +1,6 @@
+# Protect immutable research archives from CRLF conversion on Windows clones (preserves SHA-256)
+research/raw/** -text
+
+# Keep POSIX shell scripts in LF across Windows checkouts (prevents WSL2 $'\r' failures)
+*.sh text eol=lf
+

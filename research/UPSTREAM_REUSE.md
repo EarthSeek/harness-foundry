@@ -13,6 +13,7 @@
 | **[`MicrosoftDocs/PowerShell-Docs` (`startup-performance.md`)](https://github.com/MicrosoftDocs/PowerShell-Docs/blob/main/reference/docs-conceptual/dev-cross-plat/performance/startup-performance.md)** | 官方文档 | 将 PowerShell 启动分解为进程创建、SessionState 初始化、Profile 加载、PSReadLine、模块缓存与离线签名验证，提供官方 `-NonInteractive`/`-NoProfile` 隔离诊断路径。 | **直接作为全局诊断规范上游**：本项目 L1 只读自检直接遵循官方排查路径。 | **不自研**复杂的 PowerShell 启动剖析器。 |
 | **`ripgrep` (`rg`) / `fd` / `uv` / `ast-grep` / `sccache`** | 成熟开源 CLI 工具（MIT / Apache-2.0） | 分别解决文件检索、目录遍历、Python 包管理与虚拟环境、结构化 AST 查询、C/C++/Rust 编译缓存。 | **直接采用官方发布版本**纳入 Windows 全局 L1（`rg`/`fd`）与 L2/L3（`uv`/`ast-grep`/`sccache`）。 | 不编写自定义文件搜索或文本扫描包装脚本。 |
 | **[`farion1231/cc-switch`](https://github.com/farion1231/cc-switch)** | 开源多端配额/用量工具 | 支持免代理直读本地 JSONL/SQLite 会话日志与多供应商切换；但存在 `#9719`、`#6975`、`#8205`、`#3784` 等已知陷阱。 | **复用其免代理 JSONL 统计能力**辅助个人账单追踪，同时将 4 项已知缺陷排雷纳入 L1 体检。 | 不自建多 Agent 统一计费后台；不使用其高风险 OAuth 反代接管。 |
+| **[`agentskills.io`](https://agentskills.io) & [`vercel-labs/skills`](https://github.com/vercel-labs/skills) (`npx skills`)** | Linux Foundation AAIF 开放标准 / MIT CLI | 统一 `SKILL.md`（YAML frontmatter + 渐进披露）与 `.agents/skills/` 单一规范目录，原生支持 Codex / Antigravity / DSH，并可通过 `npx skills` 或 Windows 免管理员 NTFS Junction 跨 Claude Code / ZCode / WorkBuddy 零复制复用。 | **直接采用作为本项目可复用 Agent Skills 标准与分发通道**（[`ADR-005`](../docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)）。 | **不自造 Skill 格式或安装器**；不在仓库内为六款 Harness 复制多套重复 Skill 目录；不预设计复杂 Skill 体系。 |
 
 ---
 

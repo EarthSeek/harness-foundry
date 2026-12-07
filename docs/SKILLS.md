@@ -1,0 +1,50 @@
+# 跨 Harness 可复用 Agent Skills 指南
+
+本项目遵循 **Agent Skills 开放标准（[`agentskills.io`](https://agentskills.io)，Linux Foundation AAIF）**，将经过本机与团队实证的高效执行经验**渐进沉淀**为仓库内单一事实源 `.agents/skills/`（决策依据见 [`ADR-005`](decisions/ADR-005-cross-harness-agent-skills-standard.md)）。
+
+> **核心纪律**：公共能力只写一份；仅在存在真实差异时通过同一 Skill 内的条件段落或 `references/` 做轻量适配；**未经实证不入库、不预造复杂体系**。
+
+---
+
+## 一、六款 Harness 发现路径与零复制复用矩阵
+
+| Harness | 项目级原生发现路径 | 用户级全局路径 | 一手核实来源 | 零复制复用方式 |
+|---|---|---|---|---|
+| **OpenAI Codex** | **`.agents/skills/`**（原生） | `~/.agents/skills/`、`~/.codex/skills/` | 官方 Codex Skills 文档（A） | 仓库内开箱即用；全局用 `npx skills` 或 NTFS Junction |
+| **Google Antigravity** | **`.agents/skills/`**（原生） | `~/.gemini/config/skills/` | 内置 `agy-customizations/SKILL.md`（A） | 仓库内开箱即用；全局用 NTFS Junction 映射 |
+| **DeepSeek Harness (DSH)** | **`.agents/skills/`**、`.dsh/skills/`（原生） | `~/.agents/skills/`、`~/.dsh/skills/` | 本地源码 `dsh-skill-filesystem/lib/index.js`（A） | 仓库内与 `~/.agents/skills/` 均开箱即用 |
+| **Anthropic Claude Code** | `.claude/skills/`（生态兼容 `.agents/skills`） | `~/.claude/skills/` | 官方 Claude Code Skills 文档（A） | 优先 `npx skills add`，或 Windows NTFS Junction 指向单一源目录 |
+| **智谱 ZCode** | `.zcode/skills/` | `~/.zcode/skills/` | ZCode 官方文档（A） | Windows NTFS Junction 指向单一源目录 |
+| **腾讯 WorkBuddy / CodeBuddy** | `.codebuddy/skills/`（或 `.workbuddy/skills/`） | `~/.codebuddy/skills/`（或 `~/.workbuddy/skills/`） | 官方 Skills 文档（A） | Windows NTFS Junction 指向单一源目录 |
+
+### Windows 免管理员零复制复用方案（本机实测验证）
+
+在默认未开启“开发者模式”的 Windows 11 上，非管理员执行 `New-Item -ItemType SymbolicLink` 会报权限拒绝，但 **NTFS 目录联接（Junction）无需管理员权限且对全部六款 Harness 透明**：
+
+```powershell
+# 示例：将仓库中经验证的 Skill 零复制映射到任意 Harness 的全局技能目录（无需管理员权限）
+$src = 'D:\windows-agent-optimization\.agents\skills\windows-agent-preflight'
+$dst = Join-Path $env:USERPROFILE '.agents\skills\windows-agent-preflight'   # 按需替换为 .claude\skills / .gemini\config\skills / .zcode\skills / .codebuddy\skills
+New-Item -ItemType Directory -Path (Split-Path $dst) -Force | Out-Null
+New-Item -ItemType Junction -Path $dst -Target $src
+```
+
+> 若已安装 Node.js 并从未来远端仓库分发，可直接复用成熟上游 CLI：**`npx skills add <owner/repo>`**（[`vercel-labs/skills`](https://github.com/vercel-labs/skills)）。卸载联接时请用 `[System.IO.Directory]::Delete($dst)`（仅删联接本身，不删源目录）。
+
+---
+
+## 二、当前已验证沉淀的 Skills 清单（随研究进展渐进扩充）
+
+| Skill 名称 | 路径 | 来源阶段与实证依据 | 解决的核心问题 |
+|---|---|---|---|
+| **`windows-agent-preflight`** | [`.agents/skills/windows-agent-preflight/SKILL.md`](../.agents/skills/windows-agent-preflight/SKILL.md) | Stage A — Windows 全局优化（Phase 1–3B 实证闭环） | 零写入、零凭证泄露、零服务启动完成 Windows 工作站只读体检，对照 L1/L2/P3 输出最小高确定性改造建议 |
+| **`wsl2-agent-preflight`** | [`.agents/skills/wsl2-agent-preflight/SKILL.md`](../.agents/skills/wsl2-agent-preflight/SKILL.md) | Stage B — WSL2 公共基础环境与双轨实证（[`wsl2-foundation/README.md`](wsl2-foundation/README.md)） | 零写入诊断 WSL2 发行版 `/mnt/` Windows PATH 污染（实测拖慢 31.6×）、9P 错置风险、`bwrap`/`socat` 沙箱、`inotify` 上限与 POSIX 工具链缺口 |
+
+---
+
+## 三、后续渐进沉淀准入条件（非预设清单）
+
+后续在完成 **WSL2 公共基础环境**、**六款 Harness 专项优化** 与 **Windows / Linux 执行环境互补探索** 时，仅当某项实践同时满足以下 3 条时才提炼为新 Skill：
+1. **已有实证支撑**（A/B 级一手资料或本机可复现定量实测，且未违反不降模型/不降安全红线）；
+2. **高频可复用**（跨任务、跨成员或跨 Harness 反复需要，而非一次性机器配置）；
+3. **最小可执行验证**（正文保持精简 `<300` 行，关键步骤附带明确的验证命令或零副作用辅助脚本）。

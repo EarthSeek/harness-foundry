@@ -8,8 +8,9 @@
 |---|---|---|---|
 | [ADR-001](./ADR-001-project-positioning-thin-layer.md) | 项目定位为“Windows AI Agent 兼容与实践薄层”，不自建优化框架或 Benchmark 平台 | `Accepted` | 2026-12-07 |
 | [ADR-002](./ADR-002-dual-track-l1-l2-l3-taxonomy.md) | 采用“Windows 全局 + 六款 Harness”双主线与 L1/L2/L3 分级体系整合既有研究 | `Accepted` | 2026-12-07 |
-| [ADR-003](./ADR-003-powershell-7.6-vs-7.7-open-investigation.md) | 将 PowerShell 7.6 LTS 与 7.7 STS 版本及安装形态兼容性列为开放待研究事项，不预设结论 | `Accepted (Open Topic)` | 2026-12-07 |
+| [ADR-003](./ADR-003-powershell-7.6-vs-7.7-open-investigation.md) | 将 PowerShell 7.6 LTS 与 7.7 STS 版本及安装形态兼容性列为开放待研究事项，不预设结论 | `Accepted (7.6.10 MSI Verified; Engine Open)` | 2026-12-07 |
 | [ADR-004](./ADR-004-evidence-grading-and-anti-patterns.md) | 统一 A/B/C/D 四级证据标准、真实计费账单口径与 P3 反模式排雷红线 | `Accepted` | 2026-12-07 |
+| [ADR-005](./ADR-005-cross-harness-agent-skills-standard.md) | 采用 Agent Skills 开放标准（`agentskills.io`）渐进沉淀跨 Harness 可复用技能 | `Accepted` | 2026-12-07 |
 
 ## 新增 ADR 极简模板
 
