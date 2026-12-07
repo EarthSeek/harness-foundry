@@ -6,7 +6,7 @@
 - **下一接力角色**：Antigravity 接续进入 **Stage C（六款 Harness 针对性专项优化）**（优先 Codex / Antigravity / DSH / ZCode / WorkBuddy；Claude Code 继续严格禁启，待用户本人观测），并随实证进展渐进沉淀可复用 Skills
 - **宿主机与 Git 状态**：
   - Windows 全局底座（P2-01～P2-14）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、同卷 `UV_CACHE_DIR=D:\.uv-cache`），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
-  - WSL2 公共底座（W-01～W-04）：已在 `Ubuntu-24.04`（`earthseek`）与 `Ubuntu`（26.04）补齐 `rg`/`fd`/`jq`/`sqlite3`/`socat`/`.ripgreprc`/Git/`inotify=512`（不动 `Ubuntu-ZCode` 与 `.wslconfig` 稳态配额），详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)
+  - WSL2 公共底座（W-01～W-05）：已在 `Ubuntu-24.04`（`earthseek`）与 `Ubuntu`（26.04）补齐 `rg`/`fd`/`jq`/`sqlite3`/`socat`/`.ripgreprc`/Git/`inotify=512`，并已关闭 `Ubuntu` 26.04 的 `appendWindowsPath`（`/mnt/` 条目 `35→0`，缺失命令查找 `247.84ms→6.67ms` 快 `37.2×`；不动 `Ubuntu-ZCode` 与 `.wslconfig` 稳态配额），详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)
   - Claude Code 启动禁令：`严格遵守`（全程未启动 Windows/Linux `claude` 进程）
   - Windows 系统更新：`未执行`（OS 保持 `26100.4652`）
   - 本地 Git 状态：**本地 `main` 分支持续演进（严格仅本地，未创建远程仓库、未推送 GitHub；`.gitignore` 排除 `local-snapshots/`，`.gitattributes` 保护原档与 `.sh` 换行符）**

@@ -11,7 +11,7 @@
 | 发行版 | OS 版本 | 默认用户 | `/etc/wsl.conf` 隔离特征 | 本机角色定位与处理策略 |
 |---|---|---|---|---|
 | **`Ubuntu-24.04`** | Ubuntu 24.04 LTS | `earthseek` | `systemd=true`、`automount=false`、`interop=false`、`appendWindowsPath=false`（**0 条 Windows PATH 污染**） | **主隔离研发轨**（含 `/home/earthseek/projects/`、原生 `bwrap 0.9.0` + `socat 1.8`）：保留现有隔离配置不动，补齐现代 CLI 与 Git/inotify 公共底座 |
-| **`* Ubuntu`**（默认） | Ubuntu 26.04 | `root` | 仅 `systemd=true`（`automount=true`、`appendWindowsPath=true`，**44 条 PATH 中含 35 条 `/mnt/` Windows 目录**） | **通用桥接轨**：补齐现代 CLI + `socat` + Git/inotify 底座；实测量化 35 条 `/mnt/` PATH 污染代价（暂未擅自关闭 `appendWindowsPath`，供按需选择） |
+| **`* Ubuntu`**（默认） | Ubuntu 26.04 | `root` | 改造前仅 `systemd=true`（含 35 条 `/mnt/` PATH 污染）；**已于 W-05 追加 `[interop] appendWindowsPath=false`（`0` 条 `/mnt/` 污染）** | **通用桥接轨**：保留 `automount=true` 以便按需显式访问 `/mnt/d`，补齐现代 CLI + `socat` + Git/inotify 并关闭 Windows PATH 注入，消除跨 OS 命令串扰 |
 | **`Ubuntu-ZCode`** | Ubuntu 24.04 LTS | `glm` | `systemd=true`、`automount=false`、`interop=false`、`appendWindowsPath=false` | **ZCode 专用托管发行版**：**严禁擅自改动**，留待 Stage C ZCode 专项阶段按需评估 |
 
 ### `.wslconfig` 客观评估（遵守 `EV-G11` 不盲改）
@@ -30,10 +30,10 @@
 | **W-02** | 配置 `~/.ripgreprc`（`--max-columns=150` / `--max-columns-preview` / `--smart-case`）与 `/etc/profile.d/earthseek-agent-env.sh`（导出 `RIPGREP_CONFIG_PATH`、`PYTHONUTF8=1`） | `Ubuntu-24.04` (`earthseek`) & `Ubuntu` (`root`) | 登录/交互会话验证 `RIPGREP_CONFIG_PATH` 生效；修改前已备份 `.bashrc.pre-agent-opt.bak` | 删除 `.ripgreprc`、`/etc/profile.d/earthseek-agent-env.sh`，用 `.bashrc.pre-agent-opt.bak` 还原 `.bashrc` |
 | **W-03** | 启用 Git **`core.untrackedCache=true`** 与 **`core.quotepath=false`**（原值均为 `unset`） | `Ubuntu-24.04` (`earthseek`) & `Ubuntu` (`root`) | 两端均验证返回 `true` / `false`（消除中文路径八进制转义） | `git config --global --unset core.untrackedCache` 与 `--unset core.quotepath` |
 | **W-04** | 新增 `/etc/sysctl.d/99-agent-inotify.conf` 提升 `fs.inotify.max_user_instances = 512`（保持 `watches = 524288`） | `Ubuntu-24.04` & `Ubuntu` (26.04) | `sysctl -p` 生效，实测 `instances=512`、`watches=524288` | 删除 `/etc/sysctl.d/99-agent-inotify.conf` 并恢复默认 `128` |
+| **W-05** | 在 `/etc/wsl.conf` 追加 `[interop]` + `appendWindowsPath=false` 并重载发行版（保留默认 `automount`） | `Ubuntu` (26.04) | `wsl2-preflight.sh` 验证：`PATH_MNT_WIN_ENTRIES` 由 **`35 → 0`**（总条目 `44 → 9`），`npm`/`claude`/`dsh` 跨 OS 串扰归零；缺失命令 20 轮中位耗时由 **`247.84 ms → 6.67 ms`（快 `37.2×`）** | 用 `/etc/wsl.conf.pre-agent-opt.bak` 覆盖还原 `/etc/wsl.conf` 并执行 `wsl --terminate Ubuntu` |
 
-> **可选 L2 补充（未强制修改）**：
-> 1. **在 `Ubuntu` (26.04) 消除 35 条 Windows `/mnt/` PATH 污染**：若无需在 `Ubuntu` 中裸调 Windows `.exe`（如 `code .`），可在 `/etc/wsl.conf` 追加 `[interop]` + `appendWindowsPath=false` 并执行 `wsl --shutdown` 重启，即可避免下方实测的 **31.6×** 查找劣化与 `/mnt/c/.../claude`、`/mnt/c/.../dsh`、`/mnt/d/npm` 跨 OS 误召；
-> 2. **在 `Ubuntu-24.04` 按需安装 Linux 版 `uv`**：执行官方脚本 `curl -LsSf https://astral.sh/uv/install.sh | sh`（`~/.local/bin` 已由 `earthseek-agent-env.sh` 自动纳入 PATH）。
+> **可选 L2 补充**：
+> - **在 `Ubuntu-24.04`（`earthseek`）安装 Linux 版 `uv`**：实测当前仅有裸 `Python 3.12.3`（无 `pip`、无 `ensurepip`/`venv`、无 `conda`），安装单个静态二进制 `uv` 至 `~/.local/bin` 即可一站式解决虚拟环境、依赖隔离与 `ext4` 硬链接缓存（`~/.local/bin` 已由 `earthseek-agent-env.sh` 纳入 PATH）。
 
 ---
 
