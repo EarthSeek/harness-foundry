@@ -13,6 +13,7 @@
 
 - **Windows 成员升级改造一站式手册（先自检 → L1 必做 / L2 可选 / L3 进阶 / P3 排雷）**：[`docs/TEAM_UPGRADE_GUIDE.md`](docs/TEAM_UPGRADE_GUIDE.md)
 - **WSL2 公共基础环境优化与 Windows / Linux 实证对照**：[`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)
+- **Windows 原生 GUI + WSL2 后端可行性研究与架构选型**：[`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
 - **高效率、高质量、省 Token 的多 Agent 协作体系规范**：[`docs/AGENT_COLLABORATION_SYSTEM.md`](docs/AGENT_COLLABORATION_SYSTEM.md)
 - **跨 Harness 可复用 Agent Skills 指南与零复制复用矩阵**：[`docs/SKILLS.md`](docs/SKILLS.md) · [`windows-agent-preflight`](.agents/skills/windows-agent-preflight/SKILL.md) · [`wsl2-agent-preflight`](.agents/skills/wsl2-agent-preflight/SKILL.md)
 - **本机实测基线、落地回退记录与 Phase 3A/3B 实证报告**：[`docs/BASELINE_SNAPSHOT.md`](docs/BASELINE_SNAPSHOT.md) · [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md) · [`docs/PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)
@@ -75,6 +76,7 @@
 ├── docs/
 │   ├── TEAM_UPGRADE_GUIDE.md       # 团队 Windows 成员一站式升级改造手册（L1/L2/L3/P3）
 │   ├── AGENT_COLLABORATION_SYSTEM.md # 高效高质量省 Token 多 Agent 协作体系规范
+│   ├── WINDOWS_GUI_WSL2_BACKEND_STUDY.md # Windows GUI + WSL2 原生后端可行性研究与 8 维矩阵
 │   ├── SKILLS.md                   # 跨 Harness Skills 发现矩阵、零复制复用与渐进准入标准
 │   ├── BASELINE_SNAPSHOT.md        # Phase 1 本机纯被动脱敏基线快照
 │   ├── PHASE2_ROLLOUT_LOG.md       # Phase 1.5 核查与 Phase 2 L1 落地/回退记录

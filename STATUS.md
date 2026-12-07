@@ -1,9 +1,9 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-07
-- **当前阶段**：`Stage A（Windows 全局）、Stage B（WSL2 公共底座含双盘 Linux uv 0.13.13）与 Stage C（六款 Harness 深度审计、DSH 安全加固及 6 端零复制 Skills 挂载）均已完成` → **进入 Stage D（实战观测、Windows/Linux 优势互补长期探索与团队多机推广）**
+- **当前阶段**：`Stage A/B/C 与 Stage D 首项专题《Windows GUI + WSL2 原生后端可行性研究与验证》已完成` → **待用户审批正式配置方案（方案 A：Antigravity SSH→WSL2 / 方案 B：`Ubuntu-ZCode` 补齐 CLI / 方案 C：Codex 稳守 Windows 原生轨）**
 - **当前负责人**：Antigravity（Project Lead）
-- **下一接力角色**：用户日常实战验证与团队分享——① 重启各桌面客户端让所有新变量/联接生效，并由你本人输入密码观测 Claude Code 运行体感；② 按需启动付费 API 实验（EXP-02/04）或批准创建 EarthSeek 远端 GitHub 仓库；③ 随真实任务反馈渐进迭代 `.agents/skills/`
+- **下一接力角色**：用户审阅 [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md) 并决定是否批准实施候选方案 A / B（批准后再执行实机端到端验证并沉淀第 3 项可复用 Skill）
 - **宿主机与 Git 状态**：
   - Windows 全局与 Harness 配置（P2-01～P2-16）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`UV_CACHE_DIR=D:\.uv-cache`、`DSH_PERMISSION_MODE=workspace-write` 与 5 处用户级全局 Skills NTFS Junction 联接），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
   - WSL2 公共底座（W-01～W-06）：已在 `Ubuntu-24.04`（`earthseek`）与 `Ubuntu`（26.04）补齐 `rg`/`fd`/`jq`/`sqlite3`/`socat`/`uv 0.13.13`/`.ripgreprc`/Git/`inotify=512` 与 `~/.agents/skills`，并已关闭 `Ubuntu` 26.04 的 `appendWindowsPath`（`/mnt/` 条目 `35→0`，缺失命令查找 `247.84ms→6.67ms` 快 `37.2×`；不动 `Ubuntu-ZCode` 与 `.wslconfig` 稳态配额），详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)
@@ -71,3 +71,7 @@
   - **Codex & Antigravity**：核实 Codex 旗舰模型/高思考/`elevated`+`PS 7.6.10`/并发=2/零 `\\wsl.localhost` 混挂健康；核实 Antigravity `2.35.1` 仅挂 1 项懒加载 MCP、无 `GEMINI.md` 双载，并基于内置 `hooks.md` 明确不硬塞破坏原生审批/交互体验的低质量 `PreToolUse` 钩子。
   - **ZCode `4.1.2` & WorkBuddy `5.12.3`**：实机核验 `~/.zcode/v2/setting.json` 已开启 `nativeSearchEnhancementsEnabled`；实机纠正 WorkBuddy `5.12.3` 桌面端运行目录为 `~/.workbuddy/`（148 条文件沙箱规则、`enableModelOptimization=false`、空 `mcp.json`）。
   - **跨 6 端零复制 Skills 挂载（P2-16）**：免管理员 NTFS Junction 覆盖 `.agents\skills`（Codex+DSH）、`.gemini\config\skills`（Antigravity）、`.workbuddy\skills`（WorkBuddy）、`.zcode\skills`（ZCode）、`.claude\skills`（Claude 静态），全部 10 条联接验通。
+
+### 2026-12-07 — Session 12（Project Lead: Antigravity — Stage D：Windows GUI + WSL2 原生后端可行性研究与只读验证）
+- 完成 [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)：基于 `antigravity.google/docs/ssh.md` 与 `sandbox.md` 官方原文、OpenAI Codex / ZCode / CC Switch 官方文档及本机零写入实查（含 `Ubuntu-ZCode` 运行痕迹、`%USERPROFILE%\AI-Usage\sync_usage.py` 与 `\CCSwitch-UsageSync`、三套 WSL2 `sshd` 状态与 Windows `OpenSSH 9.5p1`），完成重点三款（Antigravity / ZCode / Codex）与其余三款的 8 维度核查。
+- **核心研判（保护既有隔离环境、零擅自迁移）**：① Antigravity `2.35.1` `Connect over SSH` 仅走 `127.0.0.1` 回环，100% 兼容 `automount=false, interop=false`，且无需升级 Win11 即可解锁 Linux Namespace 沙箱与 `Auto` 模式（方案 A，待批）；② ZCode `4.1.2` 已在 `Ubuntu-ZCode`（无 SSH、无 `automount`）原生跑通并经 `sync_usage.py` 闭环接入 CC Switch，仅建议补装 `rg`/`fd`/`jq`/`sqlite3`（方案 B，待批）；③ Codex Desktop WSL 模式因全局重启切换 + 依赖 `/mnt/c` `automount=true` + `#26149`/`#26766` 91–177s 9P 慢病，建议稳守已 5/5 验通的 Windows 原生轨（方案 C）。

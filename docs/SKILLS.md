@@ -48,3 +48,5 @@ New-Item -ItemType Junction -Path $dst -Target $src
 1. **已有实证支撑**（A/B 级一手资料或本机可复现定量实测，且未违反不降模型/不降安全红线）；
 2. **高频可复用**（跨任务、跨成员或跨 Harness 反复需要，而非一次性机器配置）；
 3. **最小可执行验证**（正文保持精简 `<300` 行，关键步骤附带明确的验证命令或零副作用辅助脚本）。
+
+> **下一项候补 Skill（待端到端实机验证后沉淀）**：完成 [`WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](WINDOWS_GUI_WSL2_BACKEND_STUDY.md) 方案审批与实机验证后，按需沉淀 `windows-wsl-dual-track-routing`（Windows GUI + WSL2 原生后端环境路由与 CC Switch 无唤醒镜像规范）。
