@@ -143,6 +143,22 @@
 - **用户端启用方式**：在 Antigravity 桌面端按 `Ctrl+Shift+P` → **`Connect to SSH Host…`** → 选择 **`wsl-ubuntu26`** 即可打开独立 `(SSH: wsl-ubuntu26)` 窗口（左下角随时在 `This Computer` 与 `SSH: wsl-ubuntu26` 间并行切换）。
 - **精确回退**：删除 `%USERPROFILE%\.ssh\config` 中 `Host wsl-ubuntu26` 块与 `id_ed25519_wsl_ubuntu26*`；在 `Ubuntu` 中 `systemctl disable --now ssh.service`、用 `/etc/wsl.conf.pre-a2.bak` 还原 `/etc/wsl.conf` 并 `wsl --terminate Ubuntu`。
 
+#### 真实开源项目实战验收与 Linux 沙箱挂载边界（2026-12-08，`pallets/flask`）
+
+在 Antigravity 桌面端实际连接 `(SSH: wsl-ubuntu26)`，于 `/home/dev/projects/wsl2-acceptance-test`（`ext4`）对真实仓库 `pallets/flask`（`3.2.0.dev`，264 条目 / 65 个 `.py`）完成端到端开发测试验收：
+
+| 验证环节 | 沙箱模式 | 实测结果与耗时 |
+|---|---|---|
+| **默认 Linux Namespace 沙箱隔离** | 默认沙箱（**未升级 Win11 `26100.4652`**） | 主机名隔离为 `sandbox`、`/` 隔离 `tmpfs`、默认拦截外网 DNS（`git clone`/`uv sync` 均被阻断）、禁止嵌套 `CLONE_NEWUSER`、隐藏宿主机 `~/.gemini/antigravity/conversations/` |
+| **文件发现 (`fd`) & 全文检索 (`rg`)** | 默认沙箱 | `fd` 全仓 `0.03 s` / 源码 `0.02 s`；`rg` 三次全仓检索均为 **`0.02 s ~ 0.03 s`** |
+| **Python 3.14.4 环境与依赖 (`uv 0.13.13`)** | `uv venv` 沙箱 / `uv sync` 联网宿主机 | `uv venv` **`0.21 s`**；`uv sync --frozen` 拉取 14 包 `5.63 s`、**安装 14 包仅 `37 ms`** |
+| **结构化管道 (`jq` + `sqlite3` WAL)** | 默认沙箱 | 24 模块 / 9,566 行 AST 聚合入 SQLite WAL，`PRAGMA quick_check = ok` |
+| **全量单测 (`pytest`)** | **默认沙箱** | **`494 passed in 3.14 s`**（墙钟 `5.29 s`，零失败、零警告） |
+
+**实测捕获的 2 项 Antigravity Linux 沙箱挂载边界与闭环修复**：
+1. **`RIPGREP_CONFIG_PATH` 沙箱可见性问题与修复（W-09）**：Antigravity Linux 沙箱将 `$HOME` 换为选择性 `tmpfs`，未挂载 `/home/dev/.ripgreprc`，导致沙箱内裸跑 `rg` 报 `os error 2` 且 `--max-columns=150 --smart-case` 失效。已改为只读系统路径 **`/etc/ripgreprc`（`0644`）** 并更新 `/etc/profile.d/earthseek-agent-env.sh` 与 `/home/dev/.bashrc` 指向 `RIPGREP_CONFIG_PATH="/etc/ripgreprc"`；经 `--tmpfs /home/dev` 沙箱模拟实测 `RC=0`、`SANDBOX_RG_ERR=False`、`SANDBOX_MAX_COLUMNS_ACTIVE=True`（413 字符行截断至 `181` 字符）。
+2. **Skill 附属 `scripts/` 挂载边界与跨端分发分工**：沙箱内仅挂载 Skill 的 `SKILL.md`，未自动绑定挂载 `scripts/` 子目录（如 `wsl2-preflight.sh` 需读宿主机状态，脱离沙箱执行属预期安全边界）；同时 `windows-agent-preflight` 仅面向 Windows PowerShell，刻意仅挂载于 Windows 侧，WSL2 端仅部署 Linux/双轨适用的 2 项 Skill。
+
 ### 2. 方案 B（`Ubuntu-ZCode` 只增不改 CLI 底座）与方案 C（Codex Windows 原生轨）
 
 - **方案 B（已验收）**：在 `Ubuntu-ZCode` 仅增装 `ripgrep 14.1.0`、`fd-find 9.0.0`（+ `/usr/local/bin/fd -> /usr/bin/fdfind`）、`jq 1.7`、`sqlite3 3.45.1`，为 `glm` 配置 `.ripgreprc`、`/etc/profile.d/earthseek-agent-env.sh` 与 Git `core.untrackedCache=true` / `core.quotepath=false`（备份 `.bashrc.pre-agent-opt.bak`）。核验 `/etc/wsl.conf` 逐字节未改、`/home/glm/.zcode/cli/db/db.sqlite` 只读查询 `model_usage = 2,483` 行完好。
@@ -154,9 +170,10 @@
   - CC Switch `4.0.48` 无 `agyConfigDir` 覆盖键，但**原生扫描 4 处 Antigravity 根目录**：`~/.gemini/antigravity`（Desktop App）、`~/.gemini/antigravity-cli`、`~/.gemini/antigravity-ide`、`~/.gemini/antigravity-acp`，且同时读取 `brain/<uuid>/.system_generated/logs/transcript_full.jsonl` 与 `conversations/<uuid>.db`（解析 `steps`/`gen_metadata` 精确还原模型与 Token）；
   - 核验本机 `Antigravity\resources\app.asar` 证实 Windows Desktop App 引用 `antigravity-ide`（7 处，向导检测），而对 **`antigravity-acp` 与 `antigravity-cli` 引用均为 `0`**，且 `%USERPROFILE%\.gemini\antigravity-acp` 原不存在。
 - **零碰撞架构落地（已备份原稿 `local-snapshots/phase2-backups/2026-12-07/sync_usage.py.bak`）**：
-  1. 在既有 `%USERPROFILE%\AI-Usage\` 下新建独立镜像目录 **`%USERPROFILE%\AI-Usage\Agy-WSL\{brain,conversations}`**，并通过免管理员 NTFS Junction 将 **`%USERPROFILE%\.gemini\antigravity-acp` → `%USERPROFILE%\AI-Usage\Agy-WSL`** 挂载（核验 `canonicalize().starts_with(root)` 与 `native_models.rs` 100% 匹配，**零触碰本机 `.gemini\antigravity`、`.gemini\antigravity-ide` 与 `.gemini\antigravity-cli`**）；
-  2. 扩展 `%USERPROFILE%\AI-Usage\sync_usage.py`（延续 `\CCSwitch-UsageSync` 既有 30 分钟/登录定时任务）：仅在 `full or "Ubuntu" in running` 时运行（停机零唤醒），在 WSL 内对 `conversations/<uuid>.db` 执行只读 `sqlite3.backup()` + `PRAGMA journal_mode=DELETE` 折叠 WAL 生成单文件快照，回传 Windows 后经 `PRAGMA quick_check == "ok"` 校验再原子替换，并对 `transcript_full.jsonl` 施加尾部断行剥离与防截断保护，忽略 0 字节 `-wal` mtime 波动保持幂等。
-- **隔离 WAL 自测 + 实跑双验收**：
+  1. 以**真实目录（`0x10`）**创建 **`%USERPROFILE%\.gemini\antigravity-acp\{brain,conversations}`** 作为远端镜像目标，并建立反向免管理员 NTFS Junction **`%USERPROFILE%\AI-Usage\Agy-WSL` → `%USERPROFILE%\.gemini\antigravity-acp`** 便于在 `AI-Usage\` 下统一查阅（**关键实证踩坑**：最初将 `.gemini\antigravity-acp` 设为 Junction `0x410` 时，CC Switch `4.0.48` 在连续两轮定时同步中均静默跳过；将其改为真实目录后立即于下一轮同步一次识别并全量入库；全程**零触碰本机 `.gemini\antigravity`、`.gemini\antigravity-ide` 与 `.gemini\antigravity-cli`**）；
+  2. 扩展 `%USERPROFILE%\AI-Usage\sync_usage.py`（延续 `\CCSwitch-UsageSync` 既有 30 分钟/登录定时任务）：仅在 `full or "Ubuntu" in running` 时运行（停机零唤醒），在 WSL 内对 `conversations/<uuid>.db` 执行只读 `sqlite3.backup()` + `PRAGMA journal_mode=DELETE` 折叠 WAL 生成单文件快照，回传 Windows 后经 `PRAGMA quick_check == "ok"` 校验再原子替换至 `.gemini\antigravity-acp`，并对 `transcript_full.jsonl` 施加尾部断行剥离与防截断保护，忽略 0 字节 `-wal` mtime 波动保持幂等。
+- **隔离 WAL 自测 + 真实任务端到端入库闭环验收（2026-12-08）**：
   - 隔离 WAL 自测（含 `16,512 B` 未 checkpoint `-wal` 数据与故意截断的 JSONL 尾行）：WAL 独有行 100% 保留、`JOURNAL_MODE=delete`、`QUICK_CHECK=ok`、`WIN_WAL_EXISTS=False`、断行剥离正确；
-  - 生产实跑（`Ubuntu` 运行态与停机态）：均返回 `ExitCode 0` / `success=True`，停机态实证 `Ubuntu stopped; skipped` 且 `UBUNTU_STILL_STOPPED=True`（零唤醒），既有 Claude 与 ZCode 统计链路 100% 完好。
-- **精确回退**：执行 `[System.IO.Directory]::Delete("$env:USERPROFILE\.gemini\antigravity-acp")` 拆除联接，并用 `sync_usage.py.bak` 还原 `%USERPROFILE%\AI-Usage\sync_usage.py`。
+  - 生产定时任务实跑（`Ubuntu` 空闲期与真实任务后）：空闲期 `01:55` 输出 `Ubuntu stopped; skipped`（零唤醒）；真实 `pallets/flask` 验收完成后 `02:25` 自动同步 `transcripts=1 dbs=1 total_sessions=1`（`success=True`，`1.1s`）；
+  - **CC Switch `4.0.48` 实库入账验证**：将 `.gemini\antigravity-acp` 改为真实目录后，CC Switch 自动完成扫描入库，`session_log_sync` 由 `37 → 38` 条（新增 `agy:%USERPROFILE%\.gemini\antigravity-acp\brain\<uuid>\.system_generated/logs/transcript_full.jsonl`，状态 `v5:...:1212416:0:0` 证实 WAL 折叠库与转录双命中），`proxy_request_logs`（`app_type='agy'`）精确入账远端全部 **`14/14` 步**（`gemini-4-neon-high`，`input=62,304` / `output=19,050` / `cache_read=470,008` / `\$0.5432`），与本机 Windows Native Antigravity 会话完全并行无碰撞，且既有 Claude / ZCode 统计链路 100% 完好。
+- **精确回退**：执行 `[System.IO.Directory]::Delete("$env:USERPROFILE\AI-Usage\Agy-WSL")` 拆除反向联接、移除 `%USERPROFILE%\.gemini\antigravity-acp`，并用 `sync_usage.py.bak` 还原 `%USERPROFILE%\AI-Usage\sync_usage.py`。
