@@ -1,68 +1,177 @@
-<div align="right">
-
-[简体中文](README.md) | **English**
-
-</div>
-
 # Windows AI Agent Execution Optimization
 
-> **An empirical comparative benchmark suite, zero-build visual analytics dashboard, and prioritized 6-Harness optimization playbook for Windows 11 + WSL2 AI coding agents.**
+[简体中文](README.md) | **English** | [AI Entrypoint `llms.txt`](llms.txt) | [Copy-Paste Prompt](docs/AGENT_SELF_AUDIT_PROMPT.md)
 
-This repository systematically reduces command failures, shell/encoding retries, sandbox ACL errors, 9P filesystem stalls, and wasted prompt-cache churn across **6 major AI coding agent Harnesses** — **OpenAI Codex, DeepSeek Harness (DSH), Tencent WorkBuddy, Google Antigravity, Zhipu ZCode, and Anthropic Claude Code** — while strictly enforcing three non-negotiable redlines: **never downgrade model tier, never lower reasoning effort, and never disable OS sandboxes or antivirus protection.**
-
-- **Planned Public Home**: `EarthSeek/windows-agent-optimization` (MIT License; currently verified locally before release).
-- **Architecture ([`ADR-006`](docs/decisions/ADR-006-empirical-benchmark-analytics-repository.md))**: Five lightweight, zero-backend layers — `schemas/` (Draft 2020-12 contracts) → `data/` (sanitized benchmarks, 6-Harness telemetry & prioritized playbooks) → `bench/` (stdlib-only Python 3.10+ runners & CI validator) → `site/` (zero-build bilingual `zh-CN` / `en` ECharts 5 visual dashboard) → `.agents/skills/` & `docs/` (machine- and human-consumable entrypoints).
+> **Make AI coding agents on Windows 11 & WSL2 faster, leaner on real Tokens, and free of sandbox errors — with ZERO model downgrade, ZERO reasoning downgrade, and ZERO sandbox/antivirus weakening.**
+>
+> Covers all 6 major Harnesses with equal depth: **OpenAI Codex, DeepSeek Harness (DSH), Tencent WorkBuddy, Google Antigravity, Zhipu ZCode, and Anthropic Claude Code**. Every chart and table in this repo is a strict **Before vs After** controlled comparison — no unrelated historical vanity metrics, no bloated frontend dashboard.
 
 ---
 
-## 1. Fastest Start: Let Your Own Local Agent Self-Audit (Zero-Write)
+## 30-Second Quickstart: Send This Repo Directly to Your AI Agent
 
-Want actionable results immediately? You do **not** have to read dozens of tables first:
+Paste the single block below to any AI coding agent on your machine (includes a `git clone` fallback for offline/non-web agents). Your agent reads [`llms.txt`](llms.txt) and runs our zero-dependency [`scripts/audit.py`](scripts/audit.py) engine: **Read-Only Baseline → User Approval → Step-by-Step Optimize with Immediate Before/After Visual Proof → Final Summary Report**.
 
-1. **Copy-Paste Prompt directly from GitHub**: Open [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md) and paste the English or Chinese prompt directly into your local **Codex / DSH / WorkBuddy / Antigravity / ZCode / Claude Code**. It runs a **strictly read-only, zero-PII audit** and outputs a prioritized **`P0 → L1 → L2 → L3 → P3`** plan with exact rollback commands before touching anything.
-2. **Or open the Interactive Visual Dashboard locally** (`site/index.html`, works offline via `file://` AND on GitHub Pages, with instant `简体中文 / English` switching): tick only the Harnesses you use (e.g., DSH + WorkBuddy + Codex) to auto-generate a tailored copy-paste self-audit prompt!
+```text
+Please optimize my Windows / WSL2 AI coding agent environment using https://github.com/EarthSeek/windows-agent-optimization:
+1. If the repo is not yet on disk, run `git clone https://github.com/EarthSeek/windows-agent-optimization.git && cd windows-agent-optimization`, then read `llms.txt` first.
+2. Phase 1 (strictly read-only): run `python -X utf8 scripts/audit.py --phase baseline --lang en --out ./local-audit/baseline.json`. Show me the detected Harnesses, Before Baseline summary, and prioritized plan (P0 → L1 → L2 → L3), then STOP and ask which steps I approve.
+3. Phase 2 (step-by-step + immediate visual proof): apply one approved step at a time. Right after EACH step, run `python -X utf8 scripts/audit.py --phase step --step <STEP_ID> --baseline ./local-audit/baseline.json --lang en` and display its Before-vs-After table, bar visual, and generated SVG before moving on.
+4. Phase 3 (executive summary): once done, run `python -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang en` and present the final Before-vs-After comparison report.
+```
 
-```powershell
-# 1. Open the zero-build interactive ECharts dashboard locally (no server required)
-Start-Process .\site\index.html
+> Also ships standard cross-agent Skills under [`.agents/skills/`](docs/SKILLS.md) (AAIF `agentskills.io` spec).
 
-# 2. Reproduce the standardized 4,000-file zero-API Tier 0 benchmark on your machine
-python -X utf8 bench/run_tier0_env_bench.py --wsl-distro Ubuntu --wsl-user dev
+---
 
-# 3. Rebuild static dashboard data and run the full local CI gate (Schema / Zero-PII / Links / SHA-256)
-python -X utf8 bench/build_site_data.py
-python -X utf8 bench/validate_repo.py
+## Executive Summary (Before vs After at a Glance)
+
+![End-to-End Optimization Before vs After Summary](assets/charts/en/summary.svg)
+
+| Optimization Step | Before | After | Measured Impact | Reproducible Data / Script |
+|---|---|---|---|---|
+| **Step 1 (P0): Shell Sandbox Fix** | Per-user MSIX `Error 5` (`0 / 5`) | System-wide `PS 7.6.10 MSI` (`5 / 5` pass) | **0 sandbox errors** | [`step-before-after.json`](data/comparisons/step-before-after.json) |
+| **Step 2 (L1): Search Toolchain** | `Select-String` `815.7 ms` (4,000 files) | `rg` `240.3 ms` / `fd` `182.0 ms` | **1.8× – 3.4× faster** | [`bench/run_tier0_env_bench.py`](bench/run_tier0_env_bench.py) |
+| **Step 3 (L1): Python Env & Cache** | `python -m venv` `401.7 ms` / cold `420 ms` | `uv venv` `113.4 ms` / warm `37 ms` | **3.5× – 11.4× faster** | [`step-before-after.json`](data/comparisons/step-before-after.json) |
+| **Step 5 (L3): WSL2 Boundary & PATH** | `/mnt/` 9P `4,921 ms` / PATH `247.8 ms` | Native `ext4` `46.5 ms` / PATH `6.67 ms` | **37.2× – 106× faster** | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) |
+| **Real A/B #1 (Sandbox-Readable Stack)** | `110.0s` · `32,905` fresh tok · `758.9 KB` stdout | **`76.4s` · `16,948` fresh tok · `5.0 KB` stdout** | **-30.6% time · -48.5% fresh tok** | [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) |
+| **Real A/B #2 (Anti-Poisoning + `.ripgreprc`)** | `110.7s` · `43,784` fresh tok · `630` reasoning | **`76.5s` · `16,129` fresh tok · `68` reasoning** | **-30.9% time · -63.2% fresh tok** | [`codex-ab-token-runs.json`](data/comparisons/codex-ab-token-runs.json) |
+
+> **Scope & Honesty Note**: Both real Codex A/B pairs locked identical `gpt-6-luna` / `high` reasoning, identical repo commit, identical prompt, and the real Windows `elevated` sandbox (`4 / 4` passed independent external `unittest` verification). Because each is an `n = 1` paired workstation measurement, anyone can reproduce and submit multi-machine runs via [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py).
+
+---
+
+## Step-by-Step Optimizations with Inline Before/After Visuals
+
+Each step below embeds its empirical Before-vs-After comparison right where you execute it. Running `scripts/audit.py --phase step --step <STEP_ID> --lang en` on your own machine immediately renders the same style of live comparison for your workstation.
+
+### Step 1 (P0 Blocker): Shell & Sandbox Foundation — System-Wide PowerShell 7.6.10 LTS (MSI)
+
+- **Why**: Per-user MSIX / Microsoft Store PowerShell lives under `WindowsApps`, where restricted sandbox tokens (e.g. Codex Windows elevated sandbox) fail with `CreateProcessAsUserW failed: 5 (Access Denied)`.
+- **Fix**: Install official x64 MSI (`C:\Program Files\PowerShell\7\pwsh.exe`, patching `CVE-2026-121675` and hitting DSH's priority #1 path), verify exit code `0`, then remove per-user MSIX. Invoke non-interactive calls with `-NoProfile -NonInteractive`.
+- **Rollback**: Uninstall PowerShell 7.6.10 MSI and reinstall MSIX if needed.
+- **Verify live**: `python -X utf8 scripts/audit.py --phase step --step step1_shell --baseline ./local-audit/baseline.json --lang en`
+
+![Step 1 Before vs After](assets/charts/en/step1_shell.svg)
+
+---
+
+### Step 2 (L1 Must-Do): Modern Search Toolchain + Sandbox-Readable Path + `.ripgreprc`
+
+- **Why**:
+  1. Stock Windows lacks `rg` and `fd`, forcing agents onto slow recursive PowerShell or unbounded `git grep`;
+  2. **Empirical Windows Sandbox Pitfall**: Even if you ran default `winget install BurntSushi.ripgrep.MSVC`, WinGet puts `rg.exe`/`fd.exe` inside per-user `%LOCALAPPDATA%\Microsoft\WinGet\Packages\`, which **Codex's Windows `elevated` sandbox account (`CodexSandboxUsers`) cannot read** — causing `rg` to fail silently and fall back to `git grep` dumping hundreds of KB of minified bundles into context!
+- **Fix**:
+  1. Install `rg` and `fd` (for Codex Windows sandbox users, place binaries in a sandbox-readable directory such as `C:\Tools\bin` on system PATH);
+  2. Configure `.ripgreprc` (`--max-columns=240`, `--max-columns-preview`, `--smart-case`, ignore build/vendor dirs) via `RIPGREP_CONFIG_PATH` (e.g. `C:\ProgramData\ripgrep\ripgreprc` for sandbox visibility).
+- **Rollback**: Remove the added PATH entry and `RIPGREP_CONFIG_PATH`.
+- **Verify live**: `python -X utf8 scripts/audit.py --phase step --step step2_search --baseline ./local-audit/baseline.json --lang en`
+
+![Step 2 Search Micro-Benchmark](assets/charts/en/step2_search.svg)
+
+#### Real On-Device Codex A/B #1: Default Windows vs Sandbox-Readable `rg`/`fd` + `.ripgreprc` + Concise Rules
+
+Across a realistic 620+ file repo (including 6 minified JS bundles & 300 vendor stubs), locking `gpt-6-luna` / `high`:
+- **Before**: Call #1 (`rg`) failed in sandbox, forcing fallback to `git grep` which injected **752.5 KB** of vendor/minified noise into context (`110.0s`, `6` shell calls, `32,905` fresh input tokens).
+- **After**: Call #1 (`rg`) returned just **623 bytes** of clean matches — cutting shell stdout noise **-99.3% (`758.9 KB → 5.0 KB`)**, fresh input tokens **-48.5%**, cached input tokens **-36.7%**, and wall time **-30.6%**, with both arms passing external `unittest`.
+
+![Real A/B #1 Toolchain Token Comparison](assets/charts/en/ab01_toolchain_token.svg)
+
+---
+
+### Step 3 (L1 Must-Do): UTF-8 Encoding, Git Hygiene & Fast Package Manager `uv`
+
+- **Why**: Non-UTF-8 Windows code pages corrupt CJK/UTF-8 files in Python and PS 5.1; Git escapes non-ASCII filenames by default and stalls on large working trees; stock `venv` / `pip` waste seconds per run.
+- **Fix**:
+  1. Persist User env vars `PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`, and same-volume `UV_CACHE_DIR`;
+  2. Set `git config --global core.quotepath false`, `core.longpaths true`, `core.fscache true`, `core.untrackedCache true`, `core.fsmonitor true`;
+  3. Install `uv` for fast virtualenvs and warm hardlink dependency sync.
+- **Rollback**: `git config --global --unset <key>` and clear added User env vars.
+- **Verify live**: `python -X utf8 scripts/audit.py --phase step --step step3_encoding_git --baseline ./local-audit/baseline.json --lang en`
+
+![Step 3 Python uv Before vs After](assets/charts/en/step3_uv_cache.svg)
+
+---
+
+### Step 4 (L1 Must-Do): Concise Anti-Poisoning `AGENTS.md` (Real Token Breakdown)
+
+- **Why**: Auto-generated `/init`-style instruction files (300–500+ lines) with stale path notes and "always run the full test suite" rules induce extra searches, wasted reasoning, and massive Token bloat — even when `rg` and `fd` are already installed.
+- **Fix**:
+  1. Keep one `<100`-line root `AGENTS.md` plus a 1-line `CLAUDE.md` (`@AGENTS.md`) — **never** duplicate into `GEMINI.md` or `CODEBUDDY.md`;
+  2. Lead with **"Code and real command output always override docs"** and enforce minimal targeted test execution.
+- **Verify live**: `python -X utf8 scripts/audit.py --phase step --step step4_uv_rules --baseline ./local-audit/baseline.json --lang en`
+
+#### Real On-Device Codex A/B #2: Both Arms Have Sandbox-Readable `rg`/`fd` — Isolating 380-Line Stale `AGENTS.md` + Raw `rg` vs 5-Line Rules + `.ripgreprc`
+
+- **Before**: Even with `rg`, missing `.ripgreprc` dumped **753.1 KB** of minified noise on call #1, and stale `AGENTS.md` triggered extra searches plus full 20-module test discovery (`263,176` total input / `43,784` fresh input, `1,747` output incl. `630` reasoning tokens, `110.7s`).
+- **After**: Call #1 returned **414 bytes** and targeted the exact failing test — cutting fresh input tokens **-63.2% (`43,784 → 16,129`)**, total input **-64.5%**, output tokens **-56.4%** (reasoning tokens `630 → 68`, **-89.2%**), and wall time **-30.9%**, with both arms passing external `unittest`.
+
+![Real A/B #2 Context & Rules Token Comparison](assets/charts/en/ab02_context_token.svg)
+
+---
+
+### Step 5 (L3 Optional Dual-Track): WSL2 FS Boundary & PATH Cleanup
+
+- **Why**: Accessing `/mnt/c` or `/mnt/d` inside WSL2 crosses the 9P bridge (up to 106× slower); default `appendWindowsPath=true` injects 35 Windows directories into Linux `PATH`.
+- **Fix**:
+  1. Keep active Linux repos strictly on native `ext4` (`~/projects`); never mount `\\wsl.localhost` inside Windows native sandboxes;
+  2. Set `[interop] appendWindowsPath=false` in `/etc/wsl.conf` (plus `automount=false, interop=false` for hardened distros), install native Linux `rg`, `fd`, `uv`, `jq`, `sqlite3`, `bwrap`, `socat`, `/etc/ripgreprc` (`0644`), and `inotify=512`.
+- **Rollback**: Restore `/etc/wsl.conf` backup and run `wsl --terminate <Distro>`.
+- **Verify live**: `python -X utf8 scripts/audit.py --phase step --step step5_wsl2 --baseline ./local-audit/baseline.json --wsl-distro <Distro> --lang en`
+
+![Step 5 WSL2 Before vs After](assets/charts/en/step5_wsl2.svg)
+
+---
+
+### Step 6 (Per-Harness): Targeted Fixes Across All 6 Harnesses
+
+`scripts/audit.py` automatically detects which Harnesses are installed on your machine and scopes recommendations strictly to them. Full check/fix/rollback commands live in [`data/playbooks/optimization-playbooks.json`](data/playbooks/optimization-playbooks.json) and `docs/harnesses/`:
+
+| Harness | Common Unoptimized Pitfall | Verified Optimized State | Guide |
+|---|---|---|---|
+| **DeepSeek Harness (DSH)** | Fail-open default permission mode (`danger-full-access`); `minimal` persistent pwsh bugs; huge untracked diffs | Persist `DSH_PERMISSION_MODE=workspace-write`; use `Standard` + `PS 7.6.10 MSI`; clean `.gitignore` | [`deepseek-harness.md`](docs/harnesses/deepseek-harness.md) |
+| **Tencent WorkBuddy** | Checking stale `.codebuddy` instead of real `.workbuddy`; unintended model downgrade toggle; `CODEBUDDY.md` skipping `AGENTS.md` | Audit `%USERPROFILE%\.workbuddy\settings.json` sandbox rules; keep `enableModelOptimization=false`; root `AGENTS.md` only | [`workbuddy.md`](docs/harnesses/workbuddy.md) |
+| **OpenAI Codex** | Per-user MSIX `pwsh` Error 5; per-user `%LOCALAPPDATA%` WinGet `rg`/`fd` unreadable in elevated sandbox; `\\wsl.localhost` mounts | System-wide `PS 7.6.10 MSI` + sandbox-readable `rg`/`fd`/`.ripgreprc`; stay on Windows Native track with sandbox enabled | [`codex.md`](docs/harnesses/codex.md) |
+| **Google Antigravity** | Duplicate `GEMINI.md` double-loading; WSL2 Linux sandbox hiding `~/.ripgreprc` (`os error 2`); CC Switch skipping Junction | Keep `AGENTS.md` only; loopback SSH + `ProxyCommand` + `/etc/ripgreprc` (`0644`); real directory `~/.gemini/antigravity-acp` | [`antigravity.md`](docs/harnesses/antigravity.md) |
+| **Zhipu ZCode** | `System32\bash.exe` PATH hijack stalling cold boots; idle WSL daemon retaining 1.5–1.8 GB RAM | Verify `nativeSearchEnhancementsEnabled`; complete WSL CLI tools; reclaim idle RAM via `zcode stop --json` | [`zcode.md`](docs/harnesses/zcode.md) |
+| **Anthropic Claude Code** | Git Bash login shell loading 83 `__git*` functions (>1s cold start); dual-process Windows PS tool overhead | 4-line non-interactive guard in `~/.bashrc` (`83 → 0`, full interactive preserved); optional `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` | [`claude-code.md`](docs/harnesses/claude-code.md) |
+
+---
+
+### P3 Anti-Patterns (Strictly Prohibited)
+
+- **No lossy CLI output-rewriting proxies (RTK / Headroom / Caveman)**: Multi-source paired studies show +6.8% to +48.4% net cost inflation from re-reads.
+- **No mid-task model/MCP churn or premature auto-compaction**: Preserving Prompt Cache prefix dominates real bills; use `/rewind` on dead ends.
+- **No disabling OS sandboxes, Windows Defender, or downgrading model/reasoning effort**.
+
+---
+
+## Agent-First Repository Architecture
+
+Modeled after [`anthropics/skills`](https://github.com/anthropics/skills), [`obra/superpowers`](https://github.com/obra/superpowers), and [`llms.txt`](https://llmstxt.org/), reusing upstream tools rather than reinventing wheels ([`research/UPSTREAM_REUSE.md`](research/UPSTREAM_REUSE.md)):
+
+```text
+windows-agent-optimization/
+├── README.md / README.en.md          # Pure-Chinese & Pure-English entrypoints with inline step SVGs
+├── llms.txt                          # Machine-readable map so any AI agent bootstraps in <10s
+├── AGENTS.md / CLAUDE.md             # Concise repo rules (<100 lines)
+├── scripts/
+│   ├── audit.py                      # Zero-dep single-entry auditor: baseline → step visual → summary
+│   ├── render_visuals.py             # Pure-stdlib bilingual SVG / terminal bar / minimal HTML renderer
+│   └── generate_repo_charts.py       # Deterministic generator for assets/charts/{zh,en}/*.svg
+├── assets/charts/{zh,en}/            # Pure-Chinese & Pure-English Before/After & Summary SVGs
+├── data/comparisons/                 # Controlled step micro-benchmarks & real Codex A/B Token runs
+├── data/playbooks/                   # 19 prioritized (P0→L1→L2→L3→P3) 6-Harness playbooks
+├── bench/                            # Reproducible Tier-0, Codex A/B, and unified CI gate validator
+├── .agents/skills/                   # AAIF reusable Skills (Windows / WSL2 / Dual-Track)
+├── docs/                             # Deep reports, 6-Harness guides, ADR-001~007
+└── research/                         # Immutable raw archives (SHA-256 locked) & evidence ledger
 ```
 
 ---
 
-## 2. Headline Empirical Findings (Zero Fabricated Numbers)
+## Reproduce & Contribute
 
-| Dimension | Measured Result (Win11 24H2 `26100.4652` + WSL2) | Key Actionable Takeaway |
-|---|---|---|
-| **Filesystem (`ext4` vs NTFS vs 9P)** | Real 4,050 files: `rg` **`106×`** (`4,921 → 46.5 ms`) & `fd` **`42×`** (`699 → 16.6 ms`) faster on WSL2 `ext4` vs `/mnt/d` 9P; Standardized 4,000-file synthetic corpus: `rg` **`27.6×`** & `fd` **`3.84×`** faster on `ext4` vs Win NTFS | Keep active POSIX/Python repos on Linux `ext4` (`~/projects`), **never** on `/mnt/<drive>` 9P; transfer via `git bundle` or `tar` pipe |
-| **WSL2 PATH Pollution (`W-05`)** | Missing-command lookup dropped `247.84 ms → 6.67 ms` (**`37.2×`**) when disabling `appendWindowsPath` (`35 → 0` `/mnt/` entries) | Set `[interop] appendWindowsPath=false` in `/etc/wsl.conf` for dedicated dev distros |
-| **6-Harness Prompt Cache (`N = 11,694`)** | Observational 30-day telemetry across all 6 Harnesses: **DSH `98.9%`** (TTFT `361 ms`), **ZCode `98.0%`**, **Claude `96.9%`**, **WorkBuddy `96.6%`**, **Codex `95.7%`** (cache-inclusive adjusted), **Antigravity `90.4%`** | Prefix cache dominates 90%–99% of real token volume across every Harness — ban lossy proxies (`RTK`/`Headroom`) and mid-session model/MCP churn |
-| **PowerShell Sandbox ACL (`EV-PS03`)** | Per-user MSIX `pwsh 7.7.0` fails Codex `elevated` (`CreateProcessAsUserW Error 5`, `0/2`); system-wide **`PowerShell 7.6.10 LTS MSI`** passes **`5/5 ExitCode 0`** and hits DSH `resolvePwshPath()` priority #1 | Standardize team Windows machines on `PowerShell 7.6.10 LTS (MSI)` (`C:\Program Files\PowerShell\7\pwsh.exe`) |
-| **Antigravity SSH + Linux Sandbox** | Loopback `ProxyCommand` cold boot `4.98s` / warm `463ms`; live `pallets/flask` acceptance inside default Linux namespace sandbox without Win11 update: **`494/494 pytest in 3.14s`**, `uv sync` `37ms`, CC Switch `14/14` steps ingested | Mask Ubuntu `ssh.socket`, use `/etc/ripgreprc` (`0644`) for Linux sandbox visibility, and keep `~/.gemini/antigravity-acp` a **real directory** (not Junction) for CC Switch `4.0.48` |
+Run `python -X utf8 bench/validate_repo.py` locally before opening a PR (CI enforces Schema, Zero-PII, Zero-Broken-Links, Bilingual SVG parity, and Chinese localization purity). See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
----
-
-## 3. Six-Harness Equal-Depth Coverage
-
-| Harness | Tested Version | Recommended Track | Top P0 / L1 Actions (Details in [`optimization-playbooks.json`](data/playbooks/optimization-playbooks.json)) | Guide |
-|---|---|---|---|---|
-| **DeepSeek Harness (DSH)** | Desktop `0.14.0` / `0.2.2-rc.1` | Hybrid (`workspace-write` Win / WSL2 `dsh web`) | **P0**: Persist `DSH_PERMISSION_MODE=workspace-write` (closes fail-open `danger-full-access`); ban `minimal` persistent pwsh; `.gitignore` large dirs (`#13245`); WSL2 `dsh web` for persistent `0xC0000142` | [`deepseek-harness.md`](docs/harnesses/deepseek-harness.md) |
-| **Tencent WorkBuddy** | Desktop `5.12.3` | Windows Native | **P0**: Audit real root `~/.workbuddy/settings.json` (not `.codebuddy`) for 148 file sandbox rules & `enableModelOptimization=false`; keep lean `mcp.json`; if using Code CLI, isolate `CODEBUDDY_CONFIG_DIR` & never remove Git Bash | [`workbuddy.md`](docs/harnesses/workbuddy.md) |
-| **OpenAI Codex** | Desktop `26.1201.5006.0` | Windows Native (`PS 7.6.10 MSI`) | **P0**: Use `PS 7.6.10 LTS MSI` + `elevated` below Win11 `26100.9278`; never mount `\\wsl.localhost` (`#35380`) or flip global Desktop WSL (`#26149`); cap subagents at `2`; avoid `AGENTS.override.md` shadowing | [`codex.md`](docs/harnesses/codex.md) |
-| **Google Antigravity** | App `2.35.1` | Dual-Track (`This Computer` + Loopback SSH) | Keep Default/Auto + recursive-delete `regex:` deny, avoid duplicate `GEMINI.md`; enable hardened WSL2 SSH (`mask ssh.socket`, `ProxyCommand`, `/etc/ripgreprc`, real-dir `~/.gemini/antigravity-acp` for CC Switch) | [`antigravity.md`](docs/harnesses/antigravity.md) |
-| **Zhipu ZCode** | Desktop `4.1.2` | Dual-Track (`Ubuntu-ZCode` WSL Remote) | Verify `nativeSearchEnhancementsEnabled` in `~/.zcode/v2/setting.json`; add Linux `rg`/`fd`/`jq`/`sqlite3` without touching `.zcode/`; reclaim idle daemon RAM (`#1303`) via `zcode stop --json` | [`zcode.md`](docs/harnesses/zcode.md) |
-| **Anthropic Claude Code** | CLI `2.1.327` (static) | Isolated WSL2 + Static Win Preflight | 4-line `~/.bashrc` guard (`__git*` `83 → 0`), `CLAUDE_CODE_GIT_BASH_PATH`, `CLAUDE_CODE_USE_POWERSHELL_TOOL=0`, `idleCompaction: false`; isolated WSL2 distro with `bwrap` | [`claude-code.md`](docs/harnesses/claude-code.md) |
-
----
-
-## 4. Contributing & Continuous Iteration
-
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CHANGELOG.md`](CHANGELOG.md). Every Pull Request is automatically validated by [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`bench/validate_repo.py`) for JSON Schema compliance, zero-PII/UUID/secret hygiene, zero broken Markdown links, immutable raw archive SHA-256 integrity, and `agentskills.io` skill schema compliance; merges to `main` automatically rebuild and deploy the live dashboard via [`.github/workflows/pages.yml`](.github/workflows/pages.yml).
-
-Licensed under the [MIT License](LICENSE).
+- **Planned Public Repository**: `EarthSeek/windows-agent-optimization` (MIT License)

@@ -1,16 +1,16 @@
 # 项目演进路线图（Roadmap）
 
-本项目已于 [`ADR-006`](docs/decisions/ADR-006-empirical-benchmark-analytics-repository.md) 正式演进为**实证驱动、可复现对比测试、交互式可视化数据分析与自动化 CI 门禁持续迭代的成熟 GitHub 工程仓库**；文档指南与 `.agents/skills/` 跨 Harness 可复用 Agent Skills（[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)）作为面向团队成员与 AI Agent 的消费入口，与底层结构化数据集（`data/`）同步演进。
+本项目已于 [`ADR-007`](docs/decisions/ADR-007-agent-first-step-embedded-comparisons.md) 正式确立为**高 Star Agent-First 实证优化仓库**：根目录提供 `llms.txt` + 零依赖单入口脚本 [`scripts/audit.py`](scripts/audit.py) + 纯双语步骤内嵌对比 SVG（`assets/charts/{zh,en}/`）+ 跨 Harness 可复用 Skills（`.agents/skills/`），让外部用户把仓库地址发给任意 AI Agent 即可完成「只读摸底 → 逐步优化并当场输出优化前后对比可视化 → 总结报告」闭环。
 
-## 长期推进主线（五段递进：从环境实证到可视化开源迭代平台）
+## 长期推进主线（五段递进：从环境实证到 Agent-First 开源迭代仓库）
 
 1. **Stage A — Windows 全局执行环境优化（已完成）**：完成跨 Harness 公共底座（PowerShell 7.6.10 LTS MSI、UTF-8、`rg`/`fd`/`.ripgreprc`、Git 缓存与长路径/中文路径、同卷 `uv` 缓存、CC Switch 排雷、极简跨端守则）与零 API 实证；沉淀首个自检 Skill。
 2. **Stage B — WSL2 公共基础环境完善（已完成）**：完成本机 WSL2 发行版体检与可逆优化（`rg`/`fd`/`uv`/`git`/`bwrap`/`socat`/`inotify=512`/关闭 `appendWindowsPath`），建立 4,050 份同语料 Windows NTFS vs WSL2 `ext4` vs `/mnt/d` 9P 对照基线。
 3. **Stage C — 六款 Harness 针对性专项优化（已完成）**：逐端完成 Codex、Antigravity、Claude Code、DSH、ZCode、WorkBuddy 实机深度审计、安全加固与免管理员 NTFS Junction 跨端 Skills 复用。
 4. **Stage D — Windows GUI + WSL2 原生后端双轨实战闭环（首个里程碑已完成）**：落地 Antigravity 回环 SSH → 强隔离 `Ubuntu` 26.04（`wsl-ubuntu26`）、完成 `pallets/flask` 默认 Linux 沙箱 494/494 单测验收与 `/etc/ripgreprc` 修复、打通 CC Switch `4.0.48` 双轨 14/14 步实库入账闭环并沉淀 Skill #3。
-5. **Stage E — 对比测试平台、可视化数据分析看板与 GitHub 开源持续迭代（当前主线，v0.4.0 本地 MVP 已落地）**：
-   - **M1+M2（已完成本地落地，升级至 `v0.5.0`）**：`ADR-006` + `schemas/` + `data/`（历史实证 + 首份 4,000 文件标准合成语料实测 + `pallets/flask` Tier 1 遥测 + 全六端 11,694 次请求观测遥测 + 19 项六端优先级优化清单 + 六端兼容矩阵）+ `bench/`（零依赖 Tier 0/Tier 1/六端聚合/构建/校验脚本）+ `site/`（中英双语可扩展 ECharts 5 看板与一键发给本机 Agent 自查生成器）+ `README.en.md` / `docs/AGENT_SELF_AUDIT_PROMPT.md` + `.github/` CI/Pages/模板；
-   - **M3（待用户批准后推进）**：在 **`EarthSeek`** 组织下创建公开仓库 **`EarthSeek/windows-agent-optimization`**（MIT 协议）并推送启用 GitHub Pages 在线看板，持续吸纳多机 Tier 0 提交、配对 AB/BA Tier 1 实验（`EXP-01..05`）以及多语言（如日/韩）贡献。
+5. **Stage E — Agent-First 步骤内嵌对比可视化与真机 A/B Token 实证仓库（当前主线，`v1.0.0` 本地落地）**：
+   - **M1+M2（已完成本地落地）**：[`ADR-007`](docs/decisions/ADR-007-agent-first-step-embedded-comparisons.md) + 清理无关历史缓存陈列与花哨网页 + 新增根目录 [`llms.txt`](llms.txt) + 单入口跨端脚本 [`scripts/audit.py`](scripts/audit.py) / [`scripts/render_visuals.py`](scripts/render_visuals.py) + 2 组真机 Codex (`gpt-6-luna`, `high`) 受控 A/B 真实 Token/耗时/单测对比（`data/comparisons/codex-ab-token-runs.json`）+ 纯中文/纯英文步骤内嵌 SVG 与全景总结 SVG（`assets/charts/{zh,en}/`）+ 含中文残留英文字段拦截的统一 CI 门禁（`bench/validate_repo.py`）；
+   - **M3（待用户批准后推进）**：在 **`EarthSeek`** 组织下创建公开仓库 **`EarthSeek/windows-agent-optimization`**（MIT 协议）并推送启用 GitHub Actions CI，持续吸纳多机 Tier 0 与真机 A/B Token 提交及更多语种贡献。
 
 ---
 

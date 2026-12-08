@@ -1,0 +1,742 @@
+#!/usr/bin/env python3
+"""Single-entry zero-dependency Windows + WSL2 AI Agent auditor & step-by-step visualizer.
+
+Phases:
+  1. --phase baseline : Read-only host & 6-Harness probe -> saves baseline.json + prints prioritized checklist.
+  2. --phase step     : Re-probes one step -> immediately renders Before-vs-After Markdown bars + step SVG.
+  3. --phase summary  : Aggregates full Before-vs-After state -> renders Executive Summary SVG + minimal HTML report.
+
+Strictly read-only against host configs (never modifies registry, PATH, files outside --out dir,
+never reads API keys/tokens, and never launches Claude Code).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+# Ensure sibling import works regardless of cwd
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from render_visuals import (  # noqa: E402
+    render_minimal_html_summary,
+    render_step_comparison_svg,
+    render_summary_svg,
+    render_terminal_bar_markdown,
+    write_svg,
+)
+
+STEP_ORDER = [
+    "step1_shell",
+    "step2_search",
+    "step3_encoding_git",
+    "step4_uv_rules",
+    "step5_wsl2",
+    "step6_harnesses",
+]
+
+TEXT = {
+    "zh": {
+        "baseline_header": "本机 AI Agent 环境只读摸底摘要（优化前基线）",
+        "os_label": "系统环境",
+        "col_before": "优化前",
+        "col_after": "优化后",
+        "col_result": "对比结果",
+        "wsl_not_installed": "未安装 WSL2",
+        "wsl_stopped": "已安装（当前休眠，未强制唤醒；传 --wsl-distro 可探测）",
+        "status_idle": "休眠未唤醒",
+        "detected_harnesses": "已识别到的本机 Harness",
+        "none_detected": "未检测到主流桌面/CLI Harness 目录（仍可执行公共底座优化）",
+        "col_priority": "优先级",
+        "col_step": "步骤编号",
+        "col_item": "优化模块",
+        "col_status": "当前状态",
+        "col_detail": "摸底实测现状",
+        "col_action": "建议动作",
+        "status_pass": "已达标",
+        "status_warn": "待优化",
+        "status_block": "高危阻断",
+        "status_skip": "未安装跳过",
+        "next_stop": "请向用户展示以上摘要与待优化清单，等用户明确批准要执行的步骤编号后再逐项落地；每完成一步立即运行 `--phase step --step <步骤编号>` 输出该步对比可视化。",
+        "baseline_saved": "优化前基线已保存至",
+        "step_svg_saved": "本步对比图已生成",
+        "summary_svg_saved": "总结对比图已生成",
+        "summary_html_saved": "极简离线对比报告已生成",
+        "step_titles": {
+            "step1_shell": "步骤 1（P0）：Shell 与沙箱底座（PowerShell 7 MSI）",
+            "step2_search": "步骤 2（L1）：现代检索工具链（rg / fd + 长行截断）",
+            "step3_encoding_git": "步骤 3（L1）：UTF-8 编码与 Git 提速卫生",
+            "step4_uv_rules": "步骤 4（L1/L2）：极速包管理 uv 与精简执行规则",
+            "step5_wsl2": "步骤 5（L3）：WSL2 隔离边界与 PATH 净化",
+            "step6_harnesses": "步骤 6（六端专项）：已安装 Harness 针对性校验",
+        },
+        "step_subs": {
+            "step1_shell": "核查系统级 MSI 版 PowerShell 7 与启动耗时，避开用户级 MSIX 沙箱 Error 5",
+            "step2_search": "核查 rg / fd 与 .ripgreprc 长行截断，替代递归 PowerShell 扫描",
+            "step3_encoding_git": "核查 PYTHONUTF8 与 Git 中文路径/长路径/文件缓存设置",
+            "step4_uv_rules": "核查 uv 包管理器安装状态、缓存目录与精简 AGENTS.md 守则",
+            "step5_wsl2": "核查 WSL2 发行版、/mnt 路径污染数量、原生 Linux 工具链与 bwrap 沙箱",
+            "step6_harnesses": "仅针对本机实际检测到的 Harness 输出合规与风险对比",
+        },
+        "summary_title": "本机优化前后全景对比总结",
+        "summary_sub": "基于同机优化前基线与优化后实时复测结果 · 零编造 · 零隐私泄露",
+        "summary_footer": "由 scripts/audit.py 本地实测生成 · 不降模型 · 不降思考强度 · 不关闭沙箱",
+        "metric_pwsh_msi": "系统级 PS7 MSI 就绪度",
+        "metric_pwsh_ms": "PowerShell 启动耗时",
+        "metric_search_tools": "现代检索栈达标项（rg/fd/截断）",
+        "metric_search_ms": "目录扫描微基准耗时",
+        "metric_enc_git": "UTF-8 与 Git 卫生达标项",
+        "metric_uv_rules": "uv 与规则约束达标项",
+        "metric_wsl_path": "WSL2 /mnt 路径污染条目",
+        "metric_wsl_tools": "WSL2 原生工具链达标项",
+        "metric_harness_ok": "已装 Harness 就绪项",
+        "unit_items": "项",
+        "unit_ms": "毫秒",
+        "unit_entries": "条",
+        "yes": "已就绪",
+        "no": "缺失/异常",
+        "delta_improved": "已改善",
+        "delta_ready": "保持达标",
+        "delta_pending": "待处理",
+        "delta_faster": "提速 {x}×",
+        "delta_reduced": "减少 {n}",
+        "delta_gained": "+{n} 项达标",
+    },
+    "en": {
+        "baseline_header": "Local AI Agent Read-Only Baseline Audit (Before Optimization)",
+        "os_label": "Operating System",
+        "col_before": "Before",
+        "col_after": "After",
+        "col_result": "Result",
+        "wsl_not_installed": "WSL2 not installed",
+        "wsl_stopped": "Installed (stopped; zero-wakeup preserved, pass --wsl-distro to probe)",
+        "status_idle": "Stopped (Zero-Wakeup)",
+        "detected_harnesses": "Detected Local Harnesses",
+        "none_detected": "No major desktop/CLI Harness home detected (global foundation steps still apply)",
+        "col_priority": "Priority",
+        "col_step": "Step ID",
+        "col_item": "Module",
+        "col_status": "Status",
+        "col_detail": "Measured Before State",
+        "col_action": "Recommended Action",
+        "status_pass": "Compliant",
+        "status_warn": "Needs Fix",
+        "status_block": "P0 Blocker",
+        "status_skip": "Not Installed",
+        "next_stop": "Present this summary and prioritized checklist to the user, and WAIT for explicit approval before applying any step. After each approved step, immediately run `--phase step --step <STEP_ID>` to show its Before-vs-After comparison visual.",
+        "baseline_saved": "Baseline snapshot saved to",
+        "step_svg_saved": "Step comparison SVG written to",
+        "summary_svg_saved": "Summary comparison SVG written to",
+        "summary_html_saved": "Minimal offline HTML summary written to",
+        "step_titles": {
+            "step1_shell": "Step 1 (P0): Shell & Sandbox Foundation (PowerShell 7 MSI)",
+            "step2_search": "Step 2 (L1): Modern Search Toolchain (rg / fd + Line Truncation)",
+            "step3_encoding_git": "Step 3 (L1): UTF-8 Encoding & Git Hygiene",
+            "step4_uv_rules": "Step 4 (L1/L2): Fast Package Manager uv & Concise Rules",
+            "step5_wsl2": "Step 5 (L3): WSL2 Isolation & PATH Hygiene",
+            "step6_harnesses": "Step 6 (Per-Harness): Targeted Checks for Installed Harnesses",
+        },
+        "step_subs": {
+            "step1_shell": "Verify system-wide MSI PowerShell 7 & spawn latency to avoid MSIX sandbox Error 5",
+            "step2_search": "Verify rg / fd & .ripgreprc --max-columns to replace recursive PowerShell scans",
+            "step3_encoding_git": "Verify PYTHONUTF8 and Git quotepath / longpaths / fscache settings",
+            "step4_uv_rules": "Verify uv installation, cache settings, and concise AGENTS.md rules",
+            "step5_wsl2": "Verify WSL2 distro /mnt PATH pollution count, native Linux CLI tools, and bwrap sandbox",
+            "step6_harnesses": "Targeted readiness checks scoped strictly to Harnesses detected on this machine",
+        },
+        "summary_title": "Local Machine Before vs After Optimization Summary",
+        "summary_sub": "Measured live on this workstation against baseline · Zero fabrication · Zero PII",
+        "summary_footer": "Generated locally by scripts/audit.py · Zero model/reasoning/sandbox downgrade",
+        "metric_pwsh_msi": "System-Wide PS7 MSI Readiness",
+        "metric_pwsh_ms": "PowerShell Spawn Latency",
+        "metric_search_tools": "Search Toolchain Checks (rg/fd/trunc)",
+        "metric_search_ms": "Directory Scan Micro-Bench",
+        "metric_enc_git": "UTF-8 & Git Hygiene Checks",
+        "metric_uv_rules": "uv & Rules Checks",
+        "metric_wsl_path": "WSL2 /mnt PATH Pollution Entries",
+        "metric_wsl_tools": "WSL2 Native Toolchain Checks",
+        "metric_harness_ok": "Installed Harness Readiness",
+        "unit_items": "checks",
+        "unit_ms": "ms",
+        "unit_entries": "entries",
+        "yes": "Ready",
+        "no": "Missing/Risk",
+        "delta_improved": "Improved",
+        "delta_ready": "Compliant",
+        "delta_pending": "Pending",
+        "delta_faster": "{x}× faster",
+        "delta_reduced": "-{n}",
+        "delta_gained": "+{n} passed",
+    },
+}
+
+
+def _run(cmd: list[str], timeout: int = 12) -> tuple[int, str, float]:
+    t0 = time.perf_counter()
+    try:
+        p = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+        )
+        return p.returncode, (p.stdout or "").strip(), (time.perf_counter() - t0) * 1000.0
+    except Exception as exc:
+        return -1, str(exc), (time.perf_counter() - t0) * 1000.0
+
+
+def _sanitize(text: str) -> str:
+    home = str(Path.home())
+    user = os.environ.get("USERNAME") or os.environ.get("USER") or ""
+    out = text.replace(home, "<USER_HOME>")
+    if user and len(user) >= 3:
+        out = out.replace(user, "<USER>")
+    return out
+
+
+def probe_step1_shell() -> dict[str, Any]:
+    pwsh = shutil.which("pwsh")
+    ps5 = shutil.which("powershell")
+    is_msix = bool(pwsh and "WindowsApps" in pwsh)
+    is_msi = bool(pwsh and "Program Files\\PowerShell" in pwsh)
+    version = ""
+    latencies: list[float] = []
+    target_bin = pwsh or ps5
+    if target_bin:
+        for _ in range(3):
+            rc, out, ms = _run([target_bin, "-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.ToString()"])
+            if rc == 0 and out:
+                version = out.splitlines()[0].strip()
+                latencies.append(ms)
+    med_ms = round(statistics.median(latencies), 1) if latencies else 0.0
+    score = (1 if is_msi else 0) + (1 if version.startswith("7.") and not is_msix else 0)
+    return {
+        "pwsh_found": bool(pwsh),
+        "pwsh_install_type": "MSI" if is_msi else ("MSIX" if is_msix else ("OTHER" if pwsh else "MISSING")),
+        "version": version or "N/A",
+        "spawn_median_ms": med_ms,
+        "checks_passed": score,
+        "checks_total": 2,
+        "blocker": is_msix or not bool(pwsh),
+    }
+
+
+def probe_step2_search(repo_root: Path) -> dict[str, Any]:
+    rg_path = shutil.which("rg")
+    fd_path = shutil.which("fd")
+    rg_per_user_winget = bool(rg_path and "AppData\\Local\\Microsoft\\WinGet" in rg_path)
+    fd_per_user_winget = bool(fd_path and "AppData\\Local\\Microsoft\\WinGet" in fd_path)
+    rg_cfg_env = os.environ.get("RIPGREP_CONFIG_PATH", "")
+    rg_cfg_file = Path(rg_cfg_env) if rg_cfg_env else (Path.home() / ".ripgreprc")
+    has_max_col = False
+    if rg_cfg_file.exists():
+        try:
+            has_max_col = "--max-columns" in rg_cfg_file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            pass
+
+    # Micro-benchmark file listing on this repo (strictly read-only, deterministic)
+    scan_ms = 0.0
+    scan_tool = "python-fallback"
+    if fd_path:
+        times = []
+        for _ in range(3):
+            rc, _, ms = _run([fd_path, "--type", "f", ".", str(repo_root)])
+            if rc == 0:
+                times.append(ms)
+        if times:
+            scan_ms = round(statistics.median(times), 1)
+            scan_tool = "fd"
+    else:
+        ps_bin = shutil.which("pwsh") or shutil.which("powershell")
+        if ps_bin:
+            times = []
+            for _ in range(2):
+                rc, _, ms = _run([ps_bin, "-NoProfile", "-Command", f"(Get-ChildItem -Recurse -File '{repo_root}').Count"])
+                if rc == 0:
+                    times.append(ms)
+            if times:
+                scan_ms = round(statistics.median(times), 1)
+                scan_tool = "Get-ChildItem"
+
+    passed = int(bool(rg_path)) + int(bool(fd_path)) + int(has_max_col)
+    return {
+        "rg_found": bool(rg_path),
+        "fd_found": bool(fd_path),
+        "rg_per_user_winget_acl_risk": rg_per_user_winget,
+        "fd_per_user_winget_acl_risk": fd_per_user_winget,
+        "ripgreprc_max_columns": has_max_col,
+        "scan_tool": scan_tool,
+        "scan_median_ms": scan_ms,
+        "checks_passed": passed,
+        "checks_total": 3,
+    }
+
+
+def probe_step3_encoding_git() -> dict[str, Any]:
+    py_utf8 = os.environ.get("PYTHONUTF8") == "1"
+    git = shutil.which("git")
+    git_vals: dict[str, str] = {}
+    if git:
+        for k in ("core.quotepath", "core.longpaths", "core.fscache"):
+            rc, out, _ = _run([git, "config", "--get", k])
+            git_vals[k] = out.lower() if rc == 0 else ""
+    qp_ok = git_vals.get("core.quotepath") == "false"
+    lp_ok = git_vals.get("core.longpaths") == "true"
+    fc_ok = git_vals.get("core.fscache") == "true"
+    passed = int(py_utf8) + int(qp_ok) + int(lp_ok) + int(fc_ok)
+    return {
+        "pythonutf8": py_utf8,
+        "git_quotepath_false": qp_ok,
+        "git_longpaths_true": lp_ok,
+        "git_fscache_true": fc_ok,
+        "checks_passed": passed,
+        "checks_total": 4,
+    }
+
+
+def probe_step4_uv_rules(repo_root: Path) -> dict[str, Any]:
+    uv = shutil.which("uv")
+    uv_ver = ""
+    if uv:
+        rc, out, _ = _run([uv, "--version"])
+        if rc == 0:
+            uv_ver = out.splitlines()[0].strip()
+    agents_md = repo_root / "AGENTS.md"
+    agents_lines = len(agents_md.read_text(encoding="utf-8", errors="replace").splitlines()) if agents_md.exists() else 0
+    agents_ok = 0 < agents_lines < 100
+    no_dup_rules = not (repo_root / "GEMINI.md").exists() and not (repo_root / "CODEBUDDY.md").exists()
+    passed = int(bool(uv)) + int(agents_ok) + int(no_dup_rules)
+    return {
+        "uv_found": bool(uv),
+        "uv_version": uv_ver or "N/A",
+        "agents_md_lines": agents_lines,
+        "agents_md_concise": agents_ok,
+        "no_duplicate_rule_files": no_dup_rules,
+        "checks_passed": passed,
+        "checks_total": 3,
+    }
+
+
+def _list_wsl_distros(running_only: bool = False) -> list[str]:
+    wsl = shutil.which("wsl")
+    if not wsl or platform.system() != "Windows":
+        return []
+    cmd = [wsl, "-l", "--running", "-q"] if running_only else [wsl, "-l", "-q"]
+    try:
+        p = subprocess.run(cmd, capture_output=True, timeout=8)
+        if p.returncode != 0:
+            return []
+        raw = p.stdout
+        txt = raw.decode("utf-16-le", errors="ignore") if b"\x00" in raw else raw.decode("utf-8", errors="ignore")
+        return [ln.strip().lstrip("\ufeff") for ln in txt.splitlines() if ln.strip().lstrip("\ufeff")]
+    except Exception:
+        return []
+
+
+def probe_step5_wsl2(wsl_distro: str = "") -> dict[str, Any]:
+    all_distros = _list_wsl_distros(running_only=False)
+    if not all_distros:
+        return {"installed": False, "probed": False, "distros": 0, "mnt_path_count": 0, "checks_passed": 0, "checks_total": 4}
+
+    running = _list_wsl_distros(running_only=True)
+    target = wsl_distro or (running[0] if running else "")
+    if not target:
+        return {
+            "installed": True,
+            "probed": False,
+            "distros": len(all_distros),
+            "mnt_path_count": 0,
+            "checks_passed": 0,
+            "checks_total": 4,
+        }
+
+    wsl = shutil.which("wsl") or "wsl"
+    probe_sh = (
+        'export PATH="$HOME/.local/bin:$PATH"\n'
+        'mnt=$(printf "%s" "$PATH" | tr ":" "\\n" | grep -c "^/mnt/" || true)\n'
+        'rg=$(command -v rg >/dev/null 2>&1 && echo 1 || echo 0)\n'
+        'fd=$((command -v fd >/dev/null 2>&1 || command -v fdfind >/dev/null 2>&1) && echo 1 || echo 0)\n'
+        'bw=$(command -v bwrap >/dev/null 2>&1 && echo 1 || echo 0)\n'
+        'printf "%s|%s|%s|%s\\n" "$mnt" "$rg" "$fd" "$bw"\n'
+    )
+    try:
+        p = subprocess.run(
+            [wsl, "-d", target, "--", "bash", "-s"],
+            input=probe_sh.encode("utf-8"),
+            capture_output=True,
+            timeout=12,
+        )
+        out2 = p.stdout.decode("utf-8", errors="replace").strip()
+        rc2 = p.returncode
+    except Exception:
+        rc2, out2 = -1, ""
+
+    if rc2 != 0 or "|" not in out2:
+        return {
+            "installed": True,
+            "probed": False,
+            "target_distro": target,
+            "distros": len(all_distros),
+            "mnt_path_count": 0,
+            "checks_passed": 0,
+            "checks_total": 4,
+        }
+    parts = out2.splitlines()[-1].strip().split("|")
+    mnt_cnt, has_rg, has_fd, has_bw = (int(x) if x.isdigit() else 0 for x in parts[:4])
+    passed = int(mnt_cnt == 0) + has_rg + has_fd + has_bw
+    return {
+        "installed": True,
+        "probed": True,
+        "target_distro": target,
+        "distros": len(all_distros),
+        "mnt_path_count": mnt_cnt,
+        "linux_rg": bool(has_rg),
+        "linux_fd": bool(has_fd),
+        "linux_bwrap": bool(has_bw),
+        "checks_passed": passed,
+        "checks_total": 4,
+    }
+
+
+def probe_step6_harnesses() -> dict[str, Any]:
+    """Detect installed Harnesses passively (directory/binary existence ONLY, zero secrets, never launches claude)."""
+    home = Path.home()
+    local_app = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
+    detected: list[dict[str, Any]] = []
+
+    checks = [
+        ("codex", "OpenAI Codex", (home / ".codex").exists(), "check_pwsh_msi"),
+        ("antigravity", "Google Antigravity", (home / ".gemini" / "antigravity").exists() or (local_app / "Programs" / "antigravity").exists(), "check_no_dup_gemini"),
+        ("dsh", "DeepSeek Harness (DSH)", (home / ".dsh").exists() or bool(shutil.which("dsh")), "check_dsh_ptc"),
+        ("workbuddy", "WorkBuddy", (home / ".workbuddy").exists(), "check_no_dup_codebuddy"),
+        ("zcode", "ZCode", (home / ".zcode").exists(), "check_zcode_wsl"),
+        ("claude-code", "Claude Code", (home / ".claude").exists(), "check_claude_utf8"),
+    ]
+    pwsh = shutil.which("pwsh") or ""
+    pwsh_msi_ok = "Program Files\\PowerShell" in pwsh
+    py_utf8 = os.environ.get("PYTHONUTF8") == "1"
+
+    ready_count = 0
+    for hid, name, present, _ in checks:
+        if not present:
+            continue
+        ok = True
+        if hid == "codex":
+            ok = pwsh_msi_ok
+        elif hid == "claude-code":
+            ok = py_utf8
+        elif hid == "antigravity":
+            # Check real dir vs junction if antigravity-acp exists
+            acp = home / ".gemini" / "antigravity-acp"
+            ok = not acp.exists() or not acp.is_symlink()
+        if ok:
+            ready_count += 1
+        detected.append({"id": hid, "name": name, "ready": ok})
+
+    return {
+        "detected": detected,
+        "detected_count": len(detected),
+        "checks_passed": ready_count,
+        "checks_total": max(1, len(detected)),
+    }
+
+
+def collect_snapshot(repo_root: Path, wsl_distro: str = "") -> dict[str, Any]:
+    return {
+        "schema_version": "1.0.0",
+        "captured_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "os": f"{platform.system()} {platform.release()}",
+        "steps": {
+            "step1_shell": probe_step1_shell(),
+            "step2_search": probe_step2_search(repo_root),
+            "step3_encoding_git": probe_step3_encoding_git(),
+            "step4_uv_rules": probe_step4_uv_rules(repo_root),
+            "step5_wsl2": probe_step5_wsl2(wsl_distro),
+            "step6_harnesses": probe_step6_harnesses(),
+        },
+    }
+
+
+def build_step_rows(step_id: str, before: dict[str, Any], after: dict[str, Any], lang: str) -> tuple[list[dict[str, Any]], str]:
+    T = TEXT[lang]
+    rows: list[dict[str, Any]] = []
+    badge = T["delta_ready"]
+
+    if step_id == "step1_shell":
+        b_ok, a_ok = before["checks_passed"], after["checks_passed"]
+        rows.append({
+            "label": T["metric_pwsh_msi"],
+            "before_val": b_ok,
+            "after_val": a_ok,
+            "before_text": f"{b_ok}/{before['checks_total']} ({before['pwsh_install_type']} {before['version']})",
+            "after_text": f"{a_ok}/{after['checks_total']} ({after['pwsh_install_type']} {after['version']})",
+            "delta_text": T["delta_gained"].format(n=a_ok - b_ok) if a_ok > b_ok else (T["delta_ready"] if a_ok == after["checks_total"] else T["delta_pending"]),
+            "tone": "good" if a_ok >= after["checks_total"] else "neutral",
+        })
+        b_ms, a_ms = float(before["spawn_median_ms"]), float(after["spawn_median_ms"])
+        ratio = round(b_ms / a_ms, 2) if a_ms > 0 and b_ms > a_ms * 1.05 else 0
+        rows.append({
+            "label": T["metric_pwsh_ms"],
+            "before_val": b_ms,
+            "after_val": a_ms,
+            "unit": T["unit_ms"],
+            "delta_text": T["delta_faster"].format(x=ratio) if ratio else T["delta_ready"],
+            "tone": "good" if ratio or a_ms <= b_ms else "neutral",
+        })
+        badge = T["delta_improved"] if a_ok > b_ok or ratio else (T["delta_ready"] if a_ok == after["checks_total"] else T["delta_pending"])
+
+    elif step_id == "step2_search":
+        b_ok, a_ok = before["checks_passed"], after["checks_passed"]
+        rows.append({
+            "label": T["metric_search_tools"],
+            "before_val": b_ok,
+            "after_val": a_ok,
+            "before_text": f"{b_ok}/{before['checks_total']} {T['unit_items']}",
+            "after_text": f"{a_ok}/{after['checks_total']} {T['unit_items']}",
+            "delta_text": T["delta_gained"].format(n=a_ok - b_ok) if a_ok > b_ok else (T["delta_ready"] if a_ok == after["checks_total"] else T["delta_pending"]),
+            "tone": "good" if a_ok == after["checks_total"] else "neutral",
+        })
+        b_ms, a_ms = float(before["scan_median_ms"]), float(after["scan_median_ms"])
+        ratio = round(b_ms / a_ms, 1) if a_ms > 0 and b_ms > a_ms * 1.1 else 0
+        rows.append({
+            "label": T["metric_search_ms"],
+            "sub_label": f"{before['scan_tool']} → {after['scan_tool']}",
+            "before_val": b_ms,
+            "after_val": a_ms,
+            "unit": T["unit_ms"],
+            "delta_text": T["delta_faster"].format(x=ratio) if ratio else T["delta_ready"],
+            "tone": "good" if ratio or a_ok == after["checks_total"] else "neutral",
+        })
+        badge = T["delta_improved"] if a_ok > b_ok or ratio else (T["delta_ready"] if a_ok == after["checks_total"] else T["delta_pending"])
+
+    elif step_id == "step3_encoding_git":
+        b_ok, a_ok = before["checks_passed"], after["checks_passed"]
+        rows.append({
+            "label": T["metric_enc_git"],
+            "before_val": b_ok,
+            "after_val": a_ok,
+            "before_text": f"{b_ok}/{before['checks_total']} {T['unit_items']}",
+            "after_text": f"{a_ok}/{after['checks_total']} {T['unit_items']}",
+            "delta_text": T["delta_gained"].format(n=a_ok - b_ok) if a_ok > b_ok else (T["delta_ready"] if a_ok == after["checks_total"] else T["delta_pending"]),
+            "tone": "good" if a_ok == after["checks_total"] else "neutral",
+        })
+        badge = T["delta_improved"] if a_ok > b_ok else (T["delta_ready"] if a_ok == after["checks_total"] else T["delta_pending"])
+
+    elif step_id == "step4_uv_rules":
+        b_ok, a_ok = before["checks_passed"], after["checks_passed"]
+        rows.append({
+            "label": T["metric_uv_rules"],
+            "before_val": b_ok,
+            "after_val": a_ok,
+            "before_text": f"{b_ok}/{before['checks_total']} {T['unit_items']}",
+            "after_text": f"{a_ok}/{after['checks_total']} {T['unit_items']}",
+            "delta_text": T["delta_gained"].format(n=a_ok - b_ok) if a_ok > b_ok else (T["delta_ready"] if a_ok == after["checks_total"] else T["delta_pending"]),
+            "tone": "good" if a_ok == after["checks_total"] else "neutral",
+        })
+        badge = T["delta_improved"] if a_ok > b_ok else (T["delta_ready"] if a_ok == after["checks_total"] else T["delta_pending"])
+
+    elif step_id == "step5_wsl2":
+        b_mnt, a_mnt = before.get("mnt_path_count", 0), after.get("mnt_path_count", 0)
+        rows.append({
+            "label": T["metric_wsl_path"],
+            "before_val": b_mnt,
+            "after_val": a_mnt,
+            "unit": T["unit_entries"],
+            "delta_text": T["delta_reduced"].format(n=b_mnt - a_mnt) if b_mnt > a_mnt else (T["delta_ready"] if a_mnt == 0 else T["delta_pending"]),
+            "tone": "good" if a_mnt == 0 else "neutral",
+        })
+        b_ok, a_ok = before["checks_passed"], after["checks_passed"]
+        rows.append({
+            "label": T["metric_wsl_tools"],
+            "before_val": b_ok,
+            "after_val": a_ok,
+            "before_text": f"{b_ok}/{before['checks_total']} {T['unit_items']}",
+            "after_text": f"{a_ok}/{after['checks_total']} {T['unit_items']}",
+            "delta_text": T["delta_gained"].format(n=a_ok - b_ok) if a_ok > b_ok else (T["delta_ready"] if a_ok == after["checks_total"] else T["delta_pending"]),
+            "tone": "good" if a_ok == after["checks_total"] else "neutral",
+        })
+        badge = T["delta_improved"] if (b_mnt > a_mnt or a_ok > b_ok) else (T["delta_ready"] if a_ok == after["checks_total"] else T["delta_pending"])
+
+    elif step_id == "step6_harnesses":
+        b_ok, a_ok = before["checks_passed"], after["checks_passed"]
+        rows.append({
+            "label": T["metric_harness_ok"],
+            "before_val": b_ok,
+            "after_val": a_ok,
+            "before_text": f"{b_ok}/{before['detected_count']} {T['unit_items']}",
+            "after_text": f"{a_ok}/{after['detected_count']} {T['unit_items']}",
+            "delta_text": T["delta_gained"].format(n=a_ok - b_ok) if a_ok > b_ok else (T["delta_ready"] if a_ok == after["detected_count"] else T["delta_pending"]),
+            "tone": "good" if a_ok >= after["detected_count"] else "neutral",
+        })
+        badge = T["delta_improved"] if a_ok > b_ok else T["delta_ready"]
+
+    return rows, badge
+
+
+def run_baseline(repo_root: Path, out_path: Path, lang: str, wsl_distro: str = "") -> None:
+    T = TEXT[lang]
+    snap = collect_snapshot(repo_root, wsl_distro=wsl_distro)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(snap, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    st = snap["steps"]
+    harnesses = st["step6_harnesses"]["detected"]
+    h_str = ", ".join(h["name"] for h in harnesses) if harnesses else T["none_detected"]
+
+    print(f"## {T['baseline_header']}\n")
+    print(f"- **{T['os_label']}**: `{snap['os']}`")
+    print(f"- **{T['detected_harnesses']}**: {h_str}")
+    print(f"- **{T['baseline_saved']}**: `{_sanitize(str(out_path))}`\n")
+    print(f"| {T['col_priority']} | {T['col_step']} | {T['col_item']} | {T['col_status']} | {T['col_detail']} |")
+    print("|---|---|---|---|---|")
+
+    prio_map = {
+        "step1_shell": "P0",
+        "step2_search": "L1",
+        "step3_encoding_git": "L1",
+        "step4_uv_rules": "L1/L2",
+        "step5_wsl2": "L3",
+        "step6_harnesses": "L1",
+    }
+    for sid in STEP_ORDER:
+        d = st[sid]
+        if sid == "step5_wsl2" and not d.get("installed"):
+            status = T["status_skip"]
+            detail = T["wsl_not_installed"]
+        elif sid == "step5_wsl2" and not d.get("probed"):
+            status = T["status_idle"]
+            detail = T["wsl_stopped"]
+        elif sid == "step1_shell" and d.get("blocker"):
+            status = T["status_block"]
+            detail = f"{d['pwsh_install_type']} {d['version']} ({d['spawn_median_ms']} ms)"
+        elif d["checks_passed"] >= d["checks_total"]:
+            status = T["status_pass"]
+            detail = f"{d['checks_passed']}/{d['checks_total']} {T['unit_items']}"
+        else:
+            status = T["status_warn"]
+            detail = f"{d['checks_passed']}/{d['checks_total']} {T['unit_items']}"
+        print(f"| **{prio_map[sid]}** | `{sid}` | {T['step_titles'][sid]} | {status} | {detail} |")
+
+    print(f"\n> {T['next_stop']}")
+
+
+def run_step(repo_root: Path, step_id: str, baseline_path: Path, lang: str, wsl_distro: str = "") -> None:
+    if step_id not in STEP_ORDER:
+        raise SystemExit(f"Unknown --step '{step_id}'. Expected one of: {', '.join(STEP_ORDER)}")
+    T = TEXT[lang]
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    current = collect_snapshot(repo_root, wsl_distro=wsl_distro)
+
+    before = baseline["steps"][step_id]
+    after = current["steps"][step_id]
+    rows, badge = build_step_rows(step_id, before, after, lang)
+
+    out_dir = baseline_path.parent
+    svg_path = out_dir / f"{step_id}_compare.svg"
+    svg_text = render_step_comparison_svg(
+        title=T["step_titles"][step_id],
+        subtitle=T["step_subs"][step_id],
+        badge=badge,
+        rows=rows,
+        footer_note=T["summary_footer"],
+        lang=lang,
+    )
+    write_svg(svg_path, svg_text)
+    (out_dir / f"{step_id}_after.json").write_text(json.dumps(after, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    print(render_terminal_bar_markdown(T["step_titles"][step_id], rows, lang=lang))
+    print(f"\n- **{T['step_svg_saved']}**: `{_sanitize(str(svg_path))}`")
+
+
+def run_summary(repo_root: Path, baseline_path: Path, lang: str, wsl_distro: str = "") -> None:
+    T = TEXT[lang]
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    current = collect_snapshot(repo_root, wsl_distro=wsl_distro)
+    out_dir = baseline_path.parent
+
+    summary_items: list[dict[str, Any]] = []
+    step_svgs: list[tuple[str, str]] = []
+
+    for sid in STEP_ORDER:
+        b = baseline["steps"][sid]
+        a = current["steps"][sid]
+        if sid == "step5_wsl2" and (not a.get("installed") or not a.get("probed")):
+            continue
+        rows, badge = build_step_rows(sid, b, a, lang)
+        svg = render_step_comparison_svg(
+            title=T["step_titles"][sid],
+            subtitle=T["step_subs"][sid],
+            badge=badge,
+            rows=rows,
+            footer_note=T["summary_footer"],
+            lang=lang,
+        )
+        step_svgs.append((T["step_titles"][sid], svg))
+        first = rows[0]
+        summary_items.append({
+            "step": T["step_titles"][sid].split("：", 1)[-1].split(": ", 1)[-1],
+            "before": first.get("before_text") or f"{first['before_val']} {first.get('unit', '')}".strip(),
+            "after": first.get("after_text") or f"{first['after_val']} {first.get('unit', '')}".strip(),
+            "delta": badge,
+            "tone": "good" if badge in (T["delta_improved"], T["delta_ready"]) else "neutral",
+        })
+
+    sum_svg = render_summary_svg(
+        title=T["summary_title"],
+        subtitle=T["summary_sub"],
+        items=summary_items,
+        footer_note=T["summary_footer"],
+        lang=lang,
+    )
+    sum_svg_path = write_svg(out_dir / "summary_compare.svg", sum_svg)
+    html_report = render_minimal_html_summary(
+        summary_svg=sum_svg,
+        step_svgs=step_svgs,
+        generated_at=current["captured_at_utc"],
+        lang=lang,
+    )
+    html_path = out_dir / "summary_report.html"
+    html_path.write_text(html_report, encoding="utf-8")
+
+    print(f"## {T['summary_title']}\n")
+    print(f"| {T['col_item']} | {T['col_before']} | {T['col_after']} | {T['col_result']} |")
+    print("|---|---|---|---|")
+    for it in summary_items:
+        print(f"| {it['step']} | {it['before']} | **{it['after']}** | **{it['delta']}** |")
+    print(f"\n- **{T['summary_svg_saved']}**: `{_sanitize(str(sum_svg_path))}`")
+    print(f"- **{T['summary_html_saved']}**: `{_sanitize(str(html_path))}`")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Windows + WSL2 AI Agent read-only auditor & Before/After visualizer")
+    parser.add_argument("--phase", choices=["baseline", "step", "summary"], required=True)
+    parser.add_argument("--step", default="", help="Step ID for --phase step")
+    parser.add_argument("--lang", choices=["zh", "en"], default="zh")
+    parser.add_argument("--out", default="./local-audit/baseline.json", help="Baseline JSON output path (--phase baseline)")
+    parser.add_argument("--baseline", default="./local-audit/baseline.json", help="Baseline JSON path (--phase step/summary)")
+    parser.add_argument("--wsl-distro", default="", help="Optional WSL2 distro name to probe (preserves zero-wakeup if omitted)")
+    args = parser.parse_args()
+
+    repo_root = Path(__file__).resolve().parent.parent
+    if args.phase == "baseline":
+        run_baseline(repo_root, Path(args.out).resolve(), args.lang, wsl_distro=args.wsl_distro)
+    elif args.phase == "step":
+        run_step(repo_root, args.step, Path(args.baseline).resolve(), args.lang, wsl_distro=args.wsl_distro)
+    else:
+        run_summary(repo_root, Path(args.baseline).resolve(), args.lang, wsl_distro=args.wsl_distro)
+
+
+if __name__ == "__main__":
+    main()

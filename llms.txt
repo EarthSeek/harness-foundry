@@ -1,0 +1,57 @@
+# Windows AI Agent Execution Optimization (`EarthSeek/windows-agent-optimization`)
+
+> Empirical, reproducible, step-by-step optimization toolkit for Windows 11 & WSL2 AI coding agents (Codex, Antigravity, DeepSeek Harness / DSH, Tencent WorkBuddy, Zhipu ZCode, Claude Code).
+> Every optimization is backed by controlled Before-vs-After benchmarks and real A/B Token measurements — zero model downgrade, zero reasoning downgrade, zero sandbox/AV weakening.
+
+## Mandatory Agent Protocol (When a User Sends You This Repo)
+
+Follow these 3 phases strictly in order. Do NOT skip Phase 1 or mutate host configs before explicit user approval.
+
+### Phase 0: Ensure Local Access
+- If this repository is not yet on the user's disk, clone it locally first:
+  `git clone https://github.com/EarthSeek/windows-agent-optimization.git && cd windows-agent-optimization`
+- Detect the user's preferred language (`zh` or `en`) from their prompt and pass `--lang zh` or `--lang en` to every command below.
+
+### Phase 1: Zero-Write Baseline Audit (Read-Only)
+1. Run the single-entry read-only auditor:
+   `python -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json`
+   (Use `--lang en` for English users.)
+2. The script automatically probes the user's machine (PowerShell 7 MSI vs MSIX, `rg`/`fd`/`uv`/Git/UTF-8, `.ripgreprc`, WSL2 distros/`appendWindowsPath`/`bwrap`, and which of the 6 Harnesses are installed), records real `Before` micro-benchmarks, writes `baseline.json`, and prints a prioritized checklist (`P0 -> L1 -> L2 -> L3`).
+3. Present the concise **Before Summary** and prioritized action table to the user, and **STOP to ask which steps the user approves applying**.
+
+### Phase 2: Step-by-Step Optimize + Immediate Before/After Visual Proof
+For **each** step the user approves, strictly one step at a time:
+1. Apply only that approved step (preserving exact rollback instructions).
+2. Immediately verify and render that step's **Before vs After** visual comparison:
+   `python -X utf8 scripts/audit.py --phase step --step <STEP_ID> --baseline ./local-audit/baseline.json --lang zh`
+   Supported `<STEP_ID>` values: `step1_shell`, `step2_search`, `step3_encoding_git`, `step4_uv_rules`, `step5_wsl2`, `step6_harnesses`.
+3. Show the resulting Before-vs-After table, proportional bar visual, and generated SVG path (`./local-audit/step_<STEP_ID>_compare.svg`) directly to the user before proceeding to the next step.
+
+### Phase 3: Executive Summary Visual Report
+After all approved steps finish:
+1. Run:
+   `python -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang zh`
+2. Present the final **Before vs After Summary** table, generated summary SVG (`./local-audit/summary_compare.svg`), and minimal offline HTML report (`./local-audit/summary_report.html`).
+
+## Non-Negotiable Safety Guardrails
+- NEVER modify host global configs, registry, system PATH, `.wslconfig`, or Harness configs without explicit user approval.
+- NEVER downgrade model tier, lower reasoning effort, disable OS sandboxes (MXC / AppContainer / sandbox-cli / bwrap), or disable Windows Defender.
+- NEVER read, echo, or commit API keys, OAuth tokens, `.env` secrets, or personal session histories.
+- NEVER execute silent recursive delete commands (`rm -rf`, `rmdir /s /q`, `Remove-Item -Recurse -Force`).
+- Report every failure or skipped step honestly; never fabricate benchmark numbers.
+
+## Repository Map
+- [README.md](README.md): Simplified Chinese primary guide (Executive Summary + Step-Embedded Before/After SVGs + 6-Harness guide).
+- [README.en.md](README.en.md): Pure English primary guide (identical structure with pure-English SVGs).
+- [scripts/audit.py](scripts/audit.py): Single-entry zero-dependency Python auditor & step-by-step Before/After visualizer.
+- [scripts/render_visuals.py](scripts/render_visuals.py): Pure-stdlib bilingual (`zh` / `en`) SVG, terminal bar, and minimal HTML summary renderer.
+- [data/comparisons/step-before-after.json](data/comparisons/step-before-after.json): Structured Before-vs-After empirical metrics for Steps 1-5.
+- [data/comparisons/codex-ab-token-runs.json](data/comparisons/codex-ab-token-runs.json): Controlled on-device Codex (`gpt-6-luna`, `high`) paired A/B real Token, latency, and quality-gate runs.
+- [data/playbooks/optimization-playbooks.json](data/playbooks/optimization-playbooks.json): Prioritized (`P0/L1/L2/L3/P3`) playbooks across Windows, WSL2, and all 6 Harnesses.
+- [data/compatibility/harnesses-matrix.json](data/compatibility/harnesses-matrix.json): 6-Harness Windows + WSL2 compatibility matrix.
+- [.agents/skills/windows-agent-preflight/SKILL.md](.agents/skills/windows-agent-preflight/SKILL.md): Reusable Windows preflight Skill (AAIF standard).
+- [.agents/skills/wsl2-agent-preflight/SKILL.md](.agents/skills/wsl2-agent-preflight/SKILL.md): Reusable WSL2 preflight Skill (AAIF standard).
+- [.agents/skills/windows-wsl-dual-track-routing/SKILL.md](.agents/skills/windows-wsl-dual-track-routing/SKILL.md): Reusable Windows GUI + WSL2 dual-track routing Skill.
+- [docs/harnesses/](docs/harnesses/README.md): Per-Harness deep guides (Codex, Antigravity, DeepSeek Harness, WorkBuddy, ZCode, Claude Code).
+- [research/EVIDENCE_LEDGER.md](research/EVIDENCE_LEDGER.md): Evidence grading ledger (A/B/C/D) and version applicability windows.
+- [research/UPSTREAM_REUSE.md](research/UPSTREAM_REUSE.md): Upstream reuse registry (preventing wheel reinvention).

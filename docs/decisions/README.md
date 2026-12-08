@@ -11,6 +11,8 @@
 | [ADR-003](./ADR-003-powershell-7.6-vs-7.7-open-investigation.md) | 将 PowerShell 7.6 LTS 与 7.7 STS 版本及安装形态兼容性列为开放待研究事项，不预设结论 | `Accepted (7.6.10 MSI Verified; Engine Open)` | 2026-12-07 |
 | [ADR-004](./ADR-004-evidence-grading-and-anti-patterns.md) | 统一 A/B/C/D 四级证据标准、真实计费账单口径与 P3 反模式排雷红线 | `Accepted` | 2026-12-07 |
 | [ADR-005](./ADR-005-cross-harness-agent-skills-standard.md) | 采用 Agent Skills 开放标准（`agentskills.io`）渐进沉淀跨 Harness 可复用技能 | `Accepted` | 2026-12-07 |
+| [ADR-006](./ADR-006-empirical-benchmark-analytics-repository.md) | 建立数据驱动、零 PII 门禁的可复现基准仓库架构 | `Superseded by ADR-007` | 2026-12-08 |
+| [ADR-007](./ADR-007-agent-first-step-embedded-comparisons.md) | 转向高 Star Agent-First 仓库结构、步骤内嵌对比可视化与真机控制变量 A/B Token 实证 | `Accepted` | 2026-12-08 |
 
 ## 新增 ADR 极简模板
 

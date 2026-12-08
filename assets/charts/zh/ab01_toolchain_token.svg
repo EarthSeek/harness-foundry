@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="438" viewBox="0 0 920 438" role="img" aria-label="真机 A/B 1：默认环境 → 沙箱可读工具链 + 截断 + 规则">
+  <defs>
+    <style>.t{font-family:'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif;} .m{font-family:'Cascadia Code', 'JetBrains Mono', Consolas, monospace;}</style>
+  </defs>
+  <rect x="1" y="1" width="918" height="436" rx="14" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+  <text x="26" y="34" class="t" font-size="15.5" font-weight="700" fill="#f8fafc">真机 A/B 1：默认环境 → 沙箱可读工具链 + 截断 + 规则</text>
+  <text x="26" y="56" class="t" font-size="11.5" fill="#94a3b8">真实 Bug 定位与修复任务（620+ 文件含 6 份压缩前端包与 300 份三方存根），锁定模型 gpt-6-luna / high</text>
+  <rect x="692" y="15" width="204" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-width="1"/>
+  <text x="794" y="31" text-anchor="middle" class="t" font-size="11.5" font-weight="700" fill="#10b981">新增 Token -48.5% · 提速 30.6%</text>
+  <rect x="710" y="49" width="10" height="10" rx="2" fill="#f43f5e"/>
+  <text x="726" y="58" class="t" font-size="11" fill="#94a3b8">优化前</text>
+  <rect x="802" y="49" width="10" height="10" rx="2" fill="#10b981"/>
+  <text x="818" y="58" class="t" font-size="11" fill="#94a3b8">优化后</text>
+  <line x1="24" y1="78" x2="896" y2="78" stroke="#334155" stroke-width="1"/>
+  <rect x="24" y="88" width="872" height="64" rx="9" fill="#162033" stroke="#334155" stroke-opacity="0.55" stroke-width="1"/>
+  <text x="38" y="114" class="t" font-size="13" font-weight="600" fill="#f8fafc">端到端任务耗时</text>
+  <text x="38" y="133" class="t" font-size="11" fill="#94a3b8">含检索、改码与单测（命令调用 6 → 4 次）</text>
+  <rect x="276" y="99" width="340" height="16" rx="4" fill="#1e293b"/>
+  <rect x="276" y="99" width="340" height="16" rx="4" fill="#f43f5e"/>
+  <text x="630" y="111" class="m" font-size="11.5" fill="#94a3b8">110.0 秒</text>
+  <rect x="276" y="122" width="340" height="16" rx="4" fill="#1e293b"/>
+  <rect x="276" y="122" width="236" height="16" rx="4" fill="#10b981"/>
+  <text x="630" y="134" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">76.4 秒</text>
+  <rect x="782" y="106" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
+  <text x="838" y="124" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">降低 30.6%</text>
+  <rect x="24" y="162" width="872" height="64" rx="9" fill="#162033" stroke="#334155" stroke-opacity="0.55" stroke-width="1"/>
+  <text x="38" y="188" class="t" font-size="13" font-weight="600" fill="#f8fafc">新增输入 Token（非缓存）</text>
+  <text x="38" y="207" class="t" font-size="11" fill="#94a3b8">按含缓存口径精确扣减 cached_input 后</text>
+  <rect x="276" y="173" width="340" height="16" rx="4" fill="#1e293b"/>
+  <rect x="276" y="173" width="340" height="16" rx="4" fill="#f43f5e"/>
+  <text x="630" y="185" class="m" font-size="11.5" fill="#94a3b8">32,905</text>
+  <rect x="276" y="196" width="340" height="16" rx="4" fill="#1e293b"/>
+  <rect x="276" y="196" width="175" height="16" rx="4" fill="#10b981"/>
+  <text x="630" y="208" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">16,948</text>
+  <rect x="782" y="180" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
+  <text x="838" y="198" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">降低 48.5%</text>
+  <rect x="24" y="236" width="872" height="64" rx="9" fill="#162033" stroke="#334155" stroke-opacity="0.55" stroke-width="1"/>
+  <text x="38" y="262" class="t" font-size="13" font-weight="600" fill="#f8fafc">模型输出 Token（含推理）</text>
+  <text x="38" y="281" class="t" font-size="11" fill="#94a3b8">总输入（含缓存）：184,713 → 113,076</text>
+  <rect x="276" y="247" width="340" height="16" rx="4" fill="#1e293b"/>
+  <rect x="276" y="247" width="340" height="16" rx="4" fill="#f43f5e"/>
+  <text x="630" y="259" class="m" font-size="11.5" fill="#94a3b8">1,289</text>
+  <rect x="276" y="270" width="340" height="16" rx="4" fill="#1e293b"/>
+  <rect x="276" y="270" width="287" height="16" rx="4" fill="#10b981"/>
+  <text x="630" y="282" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">1,088</text>
+  <rect x="782" y="254" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
+  <text x="838" y="272" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">降低 15.6%</text>
+  <rect x="24" y="310" width="872" height="64" rx="9" fill="#162033" stroke="#334155" stroke-opacity="0.55" stroke-width="1"/>
+  <text x="38" y="336" class="t" font-size="13" font-weight="600" fill="#f8fafc">Shell 返回上下文体积</text>
+  <text x="38" y="355" class="t" font-size="11" fill="#94a3b8">进入上下文的终端标准输出总字节数</text>
+  <rect x="276" y="321" width="340" height="16" rx="4" fill="#1e293b"/>
+  <rect x="276" y="321" width="340" height="16" rx="4" fill="#f43f5e"/>
+  <text x="630" y="333" class="m" font-size="11.5" fill="#94a3b8">758.9 KB</text>
+  <rect x="276" y="344" width="340" height="16" rx="4" fill="#1e293b"/>
+  <rect x="276" y="344" width="6" height="16" rx="4" fill="#10b981"/>
+  <text x="630" y="356" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">5.0 KB</text>
+  <rect x="782" y="328" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
+  <text x="838" y="346" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">降低 99.3%</text>
+  <text x="26" y="420" class="t" font-size="11" fill="#94a3b8">锁定模型：gpt-6-luna（思考强度 high） · 外部单测门禁：优化前 通过 / 优化后 通过 · 命令轮次：6 → 4</text>
+</svg>

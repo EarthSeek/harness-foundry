@@ -2,6 +2,20 @@
 
 All notable empirical milestones, architectural decisions, and repository releases are documented in this file.
 
+## [1.0.0] - 2026-12-08 — High-Star Agent-First Overhaul, Step-Embedded Bilingual SVGs & Real Codex A/B Token Proof
+
+### Added
+- **Agent-First Entrypoint (`llms.txt` + `scripts/audit.py` + `scripts/render_visuals.py`)**: Added root machine-readable [`llms.txt`](llms.txt) and a zero-dependency 3-phase CLI (`--phase baseline / step / summary`, `--lang zh|en`, zero-wakeup WSL2 guard) so pasting the repo URL to any AI agent reliably runs a read-only baseline, asks approval, renders immediate **Before vs After** visual proof after every single step, and finishes with an Executive Summary SVG + minimal zero-JS offline HTML report.
+- **2 Real Controlled On-Device Codex A/B Token Experiments (`data/comparisons/codex-ab-token-runs.json` + `bench/run_codex_ab_bench.py`)**: Locked `gpt-6-luna` / `high` inside the real Windows `elevated` sandbox (4/4 external `unittest` passed, zero host mutation):
+  - **AB-01 (Default Windows → Sandbox-Readable `rg`/`fd` + `.ripgreprc` + Concise Rules)**: `-30.6%` wall time (`110.0s → 76.4s`), `-48.5%` fresh input tokens (`32,905 → 16,948`), `-99.3%` shell stdout noise (`758.9 KB → 5.0 KB`).
+  - **AB-02 (380-Line Stale `AGENTS.md` + Raw `rg` → 5-Line Anti-Poisoning Rules + `.ripgreprc`)**: `-30.9%` wall time (`110.7s → 76.5s`), `-63.2%` fresh input tokens (`43,784 → 16,129`), `-56.4%` output tokens (`-89.2%` reasoning tokens `630 → 68`), `-99.6%` shell stdout noise (`759.6 KB → 3.0 KB`).
+  - **Critical Sandbox Discovery**: Empirically proved WinGet per-user `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` binaries (`rg`/`fd`) and `%USERPROFILE%\.ripgreprc` are unreadable to Codex Windows `elevated` sandbox accounts (`CodexSandboxUsers`); added automated detection in `scripts/audit.py`.
+- **14 Pure-Bilingual Step-Embedded SVGs (`assets/charts/{zh,en}/*.svg` + `scripts/generate_repo_charts.py`)**: Embedded Before-vs-After comparison SVGs directly inside every step of pure-Chinese [`README.md`](README.md) and pure-English [`README.en.md`](README.en.md), backed by an automated Chinese localization leak gate (`zh_leak_hits=0`) in `bench/validate_repo.py`.
+- **Architecture Decision [`ADR-007`](docs/decisions/ADR-007-agent-first-step-embedded-comparisons.md)**.
+
+### Removed
+- Removed non-comparative historical cache telemetry (`six-harness-observational-profile.json`, `extract_multi_harness_profile.py`) and the bloated multi-section ECharts SPA (`site/`, `build_site_data.py`, `.github/workflows/pages.yml`) in favor of strict Before-vs-After step-embedded visuals.
+
 ## [0.5.0] - 2026-12-08 — Multilingual (zh-CN/en), Equal-Depth 6-Harness Telemetry & One-Click Agent Self-Audit
 
 ### Added

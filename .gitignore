@@ -4,6 +4,7 @@
 *.local.md
 CLAUDE.local.md
 local-snapshots/
+local-audit/
 *.secret*
 *.key
 

@@ -1,9 +1,9 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-08
-- **当前阶段**：**`v0.5.0` 多语言 + 全六端同等深度（DSH / WorkBuddy / Codex / Antigravity / ZCode / Claude）+ 一键发给本机 Agent 自查体系本地验收通过**
+- **当前阶段**：**`v1.0.0` 高 Star Agent-First 架构重构、步骤内嵌纯双语对比 SVG 与 2 组真机 Codex 受控 A/B Token 对比实测本地验收通过**
 - **当前负责人**：Antigravity（Project Lead）
-- **下一接力角色**：用户本地双击 [`site/index.html`](site/index.html) 体验中英双语看板与一键自查提示词生成；未来待用户拍板时机后，在 `EarthSeek` 组织下创建公开仓库 **`EarthSeek/windows-agent-optimization`** 并推送启用 GitHub Pages（当前严格仅本地 Git，未推送）
+- **下一接力角色**：用户随时审阅 [`README.md`](README.md) / [`README.en.md`](README.en.md) / [`llms.txt`](llms.txt) 与真机实测结果；待用户拍板发布时机后，在 `EarthSeek` 组织下创建公开仓库 **`EarthSeek/windows-agent-optimization`** 并推送（当前严格仅本地 Git，未推送）
 - **宿主机与 Git 状态**：
   - Windows 全局与 Harness 配置（P2-01～P2-19）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`UV_CACHE_DIR=D:\.uv-cache`、`DSH_PERMISSION_MODE=workspace-write`、`Host wsl-ubuntu26` 回环 SSH `ProxyCommand`、真实目录 `.gemini\antigravity-acp` + 反向联接 `AI-Usage\Agy-WSL` 的 CC Switch 双轨 14/14 步入账闭环，以及 3 项实证 Skill 跨 5 处用户全局目录免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
   - WSL2 公共底座与后端（W-01～W-09）：① `Ubuntu-24.04`（`earthseek`）100% 保护原隔离态并具备全套 CLI/`uv 0.13.13`；② `Ubuntu`（26.04）完成 A2 强隔离（`dev` 无 `sudo`、`automount=false, interop=false, appendWindowsPath=false`、屏蔽 `ssh.socket` 仅绑 `127.0.0.1:2224` + `wsl-ssh-proxy`，冷启 `4,977.2 ms`/热连 `462.6 ms`/`SOCKS5_OK`）、`/etc/ripgreprc` 沙箱可见性修复（W-09）及 `pallets/flask` 真实项目默认沙箱全量 `pytest 494 passed in 3.14s` 验收；③ `Ubuntu-ZCode`（`glm`）在零改动 `/etc/wsl.conf` 与 `.zcode/` 前提下补齐 `rg`/`fd`/`jq`/`sqlite3`/`.ripgreprc`/Git，详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) & [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
@@ -26,7 +26,7 @@
 | **Phase 4** | Stage B：WSL2 公共基础环境优化、双盘 Linux `uv` 与跨 OS 实证 | `Done` | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)、[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)、[`docs/SKILLS.md`](docs/SKILLS.md)：① `Ubuntu-24.04` 与 `Ubuntu` 26.04 公共底座全部落地（W-01～W-06，含 SHA-256 校验 `uv 0.13.13` 与关闭 `Ubuntu` `appendWindowsPath` 实测快 `37.2×`）；② 4,050 文件同语料实测 `ext4` 比 Win NTFS 快 **7.2×/10.3×**、比 `/mnt/d` 9P 快 **42.0×/106.0×**，`bwrap` 仅 `16.93ms`；③ 沉淀并双端实测验证 2 项跨 Harness Skill |
 | **Phase 5** | Stage C：六款 Harness 针对性深度优化与跨端 Skills 复用 | `Done` | [`docs/harnesses/README.md`](docs/harnesses/README.md) 及六端档案：DSH 设 `DSH_PERMISSION_MODE=workspace-write` 闭环默认全权限缺口并实证 `resolvePwshPath()` 命中 `7.6.10` MSI；核验 Antigravity `2.35.1`（`hooks.md` 边界）/ Codex `26.1201` / ZCode `4.1.2`（`v2/setting.json`）/ WorkBuddy `5.12.3`（实机目录 `~/.workbuddy/`、148 沙箱规则、`enableModelOptimization=false`）/ Claude 静态前置；免管理员 NTFS Junction 零复制挂载 Skills 覆盖全 6 端 + 双 WSL2 发行版 |
 | **Phase 6** | Stage D：Windows/Linux 优势互补、双轨正式方案与实机验收 | `Done (M1)` | 方案 A2+B+C、`pallets/flask` 沙箱 494/494 验收、`/etc/ripgreprc`（W-09）、CC Switch 14/14 步实库入账与 Skill #3 全部闭环 |
-| **Phase 7** | Stage E（`ADR-006`）：可复现对比测试 × 可视化分析看板 × 成熟 GitHub 仓库 | `Active (M1+M2 Done)` | 本地落地 `schemas/`、`data/`、`bench/`（Tier 0 合成语料 + Tier 1 抽取器实跑通过）、零构建 ECharts 5 看板 `site/`、`.github/` CI/Pages 流水线与开源元数据；待用户批准后建仓推送 GitHub 并开展多机/配对 A/B 迭代 |
+| **Phase 7** | Stage E（[`ADR-007`](docs/decisions/ADR-007-agent-first-step-embedded-comparisons.md)）：Agent-First 结构 × 步骤内嵌对比 SVG × 真机 A/B Token 实证仓库 | `Done (v1.0.0 Local)` | 清理无关历史缓存陈列与花哨网页；新增 `llms.txt`、单入口引擎 `scripts/audit.py`、`scripts/render_visuals.py`、14 张纯中/纯英对比 SVG（`assets/charts/{zh,en}/`）、2 组真机 Codex (`gpt-6-luna`/`high`) 受控 A/B Token 实测及含中文翻译门禁的 CI 校验；待用户批准后建仓推送 `EarthSeek/windows-agent-optimization` |
 
 ---
 
@@ -97,6 +97,13 @@
 
 ### 2026-12-08 — Session 16（Project Lead: Antigravity — `v0.5.0` 多语言国际化、全六端同等深度补齐与一键自查提示词）
 - **多语言国际化（可扩展架构）**：新增 `site/i18n.js`（默认支持 `简体中文 / English` 顶部实时切换并预留日/韩等主流语言扩展槽）及完整英文入口 [`README.en.md`](README.en.md)（与 [`README.md`](README.md) 顶部互链）。
-- **全六端同等深度补齐（重点强化 DSH / WorkBuddy / Codex）**：新增 [`bench/extract_multi_harness_profile.py`](bench/extract_multi_harness_profile.py) 从本机 `cc-switch.db` 只读抽取 **11,694 次真实生产请求**的零 PII 六端观测遥测（按行修正 OpenAI Responses 含缓存口径，实证全六端 Prompt Cache 命中率达 **90.4%–98.9%**：DSH `98.9%`/TTFT `361 ms`、ZCode `98.0%`、Claude `96.9%`、WorkBuddy `96.6%`、Codex `95.7%`、Antigravity `90.4%`）；新增 19 项双语结构化优先级优化清单（[`data/playbooks/optimization-playbooks.json`](data/playbooks/optimization-playbooks.json)）。
-- **结果直达 & 一键发给本机 Agent 自查**：在看板首屏新增按 Harness 多选与 `P0→L1→L2→L3→P3` 筛选的清晰结果表与「一键复制发给本机 Agent 自查提示词」动态生成器，并配套独立双语 Markdown 入口 [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md)。
+- **全六端同等深度补齐（重点强化 DSH / WorkBuddy / Codex）**：新增 19 项双语结构化优先级优化清单（[`data/playbooks/optimization-playbooks.json`](data/playbooks/optimization-playbooks.json)）与独立双语提示词文档 [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md)（原 `v0.5.0` 的非对照历史观测缓存数据与花哨单页看板已于 `v1.0.0` 按 [`ADR-007`](docs/decisions/ADR-007-agent-first-step-embedded-comparisons.md) 清理并升级为严格「优化前 vs 优化后」真机对比体系）。
 - **远端规划记账（暂不推送）**：按用户决策记录未来公开仓库 **`EarthSeek/windows-agent-optimization`**（MIT 协议、归属 `EarthSeek` 组织），当前仍保持零远程仓库。
+
+### 2026-12-08 — Session 17（Project Lead: Antigravity — `v1.0.0` 高 Star Agent-First 架构重构、步骤内嵌纯双语对比图与 2 组真机 Codex A/B Token 实测）
+- **核心架构纠偏（[`ADR-007`](docs/decisions/ADR-007-agent-first-step-embedded-comparisons.md)）**：彻底删除无对照价值的历史缓存陈列数据（`six-harness-observational-profile.json`、`extract_multi_harness_profile.py`）及臃肿花哨的独立前端网页（`site/`、`build_site_data.py`、`pages.yml`），转向高 Star Agent-First 仓库形态：根 [`llms.txt`](llms.txt) + 100% 纯净中文 [`README.md`](README.md) / 纯英文 [`README.en.md`](README.en.md) + 零依赖单入口脚本 [`scripts/audit.py`](scripts/audit.py)（支持 `--phase baseline / step / summary`、自动识别六款 Harness、零唤醒保护休眠 WSL2 盘，每完成一步当场输出该步前后对比表/条形图/SVG，收尾输出极简离线 HTML 总结报告）。
+- **2 组真机 Codex（`gpt-6-luna` / `high`，真实 Windows `elevated` 沙箱，4/4 外部 `unittest` 通过）受控 A/B 实测（[`data/comparisons/codex-ab-token-runs.json`](data/comparisons/codex-ab-token-runs.json)）**：
+  - **重大副产品发现**：实机抓包发现 WinGet 每用户目录 `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` 下的 `rg`/`fd` 与 `%USERPROFILE%\.ripgreprc` 对 Codex `elevated` 沙箱账户不可读，直接导致沙箱内 `rg` 失败回退 `git grep` 倾倒 `752.5 KB` 压缩 JS 进上下文；已同步写入 `scripts/audit.py` 自动检测、`WIN-L1-01` 清单、`EV-T11` 证据台账与 preflight Skill。
+  - **AB-01（默认环境 → 沙箱可读 `rg`/`fd` + `.ripgreprc` + 5 行守则）**：耗时 `110.0s → 76.4s`（`-30.6%`）、新增输入 Token `32,905 → 16,948`（`-48.5%`）、缓存读 `-36.7%`、输出 `-15.6%`、Shell 输出噪音 `758.9 KB → 5.0 KB`（`-99.3%`）。
+  - **AB-02（均装沙箱可读 `rg`/`fd`，对比 380 行过时 `AGENTS.md` + 无截断 vs 5 行防毒化规则 + `.ripgreprc`）**：耗时 `110.7s → 76.5s`（`-30.9%`）、新增输入 Token `43,784 → 16,129`（`-63.2%`）、总输入 `-64.5%`、输出 `-56.4%`（推理 Token `630 → 68`，`-89.2%`）、Shell 噪音 `759.6 KB → 3.0 KB`（`-99.6%`）。
+- **步骤内嵌纯双语 SVG 与中文门禁**：生成 `assets/charts/zh/*.svg` 与 `assets/charts/en/*.svg` 各 7 张（1:1 对应、排版防重叠），并在 [`bench/validate_repo.py`](bench/validate_repo.py) 落地中文未翻译英文 UI 字段自动拦截门禁（`zh_leak_hits=0`）。

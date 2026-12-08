@@ -29,7 +29,7 @@ Perform a fast, strictly passive diagnostic of a Windows AI agent workstation an
 
 ### Step 1: Run the Passive Preflight Script
 
-Execute the bundled read-only script (works in both Windows PowerShell 5.1 and PowerShell 7+ without loading profiles):
+Execute either the unified repository auditor (`python -X utf8 scripts/audit.py --phase baseline --lang zh`, which also supports per-step Before/After visual proof via `--phase step` and final summary via `--phase summary`) or the bundled PowerShell preflight script:
 
 ```powershell
 powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<skill-dir>/scripts/preflight.ps1"
@@ -47,6 +47,7 @@ Evaluate the script output using these empirically verified checks:
 2. **PowerShell Edition & Packaging ACL**:
    - `<7.6.10` is affected by `CVE-2026-121675`.
    - On Win11 `<26100.9278` with Codex `elevated` sandbox, per-user MSIX `pwsh` (`WindowsApps\pwsh.exe`) fails with `CreateProcessAsUserW failed: 5 (Access Denied)`. Recommend **PowerShell `7.6.10` LTS (MSI)** at `C:\Program Files\PowerShell\7\pwsh.exe` (standard `BUILTIN\Users` RX ACL + DSH primary path), installed **before** removing old MSIX. (If keeping `7.7.0`, require MXC or a self-contained ZIP in a standard multi-user readable directory—never claim 7.6 starts faster than 7.7.)
+   - **Codex Elevated Sandbox `rg`/`fd` & `.ripgreprc` ACL Trap**: Per-user WinGet packages under `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` and `%USERPROFILE%\.ripgreprc` are unreadable to `CodexSandboxUsers`, causing sandboxed `rg` to fail and fall back to unbounded `git grep` (empirically verified: +752 KB noise & +94% fresh input tokens). For Codex elevated sandbox users, place `rg`/`fd` and `ripgreprc` in a sandbox-readable machine path (e.g. `C:\Tools\bin` and `C:\ProgramData\ripgrep\ripgreprc`).
 3. **Search & Packaging CLI**:
    - Missing `rg` or `fd` → L1 mandatory install (`winget install BurntSushi.ripgrep.MSVC sharkdp.fd`) plus `%USERPROFILE%\.ripgreprc` (`--max-columns=150`, `--max-columns-preview`, `--smart-case`) and User `RIPGREP_CONFIG_PATH`.
    - Multi-drive `uv` trap: if active repos live on `D:` (or another non-`C:` NTFS volume) while `uv cache dir` is on `C:`, cross-volume hardlinks fall back to full copy with warnings. Recommend setting User `UV_CACHE_DIR` on the primary workspace NTFS volume.

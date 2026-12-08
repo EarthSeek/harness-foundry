@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="444" viewBox="0 0 960 444" role="img" aria-label="全流程优化前后效果全景总结">
+  <defs>
+    <style>.t{font-family:'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif;} .m{font-family:'Cascadia Code', 'JetBrains Mono', Consolas, monospace;}</style>
+  </defs>
+  <rect x="1" y="1" width="958" height="442" rx="14" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+  <text x="28" y="34" class="t" font-size="17" font-weight="700" fill="#f8fafc">全流程优化前后效果全景总结</text>
+  <text x="28" y="57" class="t" font-size="12" fill="#94a3b8">严格控制变量优化前与优化后实测对照 · 零降模型 · 零降思考 · 零关沙箱</text>
+  <line x1="24" y1="78" x2="936" y2="78" stroke="#334155" stroke-width="1"/>
+  <text x="28" y="100" class="t" font-size="11.5" font-weight="700" fill="#94a3b8">对比维度</text>
+  <text x="306" y="100" class="t" font-size="11.5" font-weight="700" fill="#f43f5e">优化前</text>
+  <text x="540" y="100" class="t" font-size="11.5" font-weight="700" fill="#10b981">优化后</text>
+  <text x="848" y="100" text-anchor="middle" class="t" font-size="11.5" font-weight="700" fill="#38bdf8">优化效果</text>
+  <rect x="24" y="116" width="912" height="40" rx="7" fill="#162033" stroke="#334155" stroke-opacity="0.4" stroke-width="1"/>
+  <text x="36" y="141" class="t" font-size="12.5" font-weight="600" fill="#f8fafc">Shell 沙箱止血</text>
+  <text x="306" y="141" class="m" font-size="11.5" fill="#fda4af">MSIX 沙箱 0/5（Error 5）</text>
+  <text x="540" y="141" class="m" font-size="11.5" font-weight="700" fill="#6ee7b7">7.6.10 MSI 5/5 全通</text>
+  <rect x="762" y="124" width="172" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
+  <text x="848" y="140" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#10b981">阻断彻底消除</text>
+  <rect x="24" y="162" width="912" height="40" rx="7" fill="#121c2e" stroke="#334155" stroke-opacity="0.4" stroke-width="1"/>
+  <text x="36" y="187" class="t" font-size="12.5" font-weight="600" fill="#f8fafc">检索工具链替代</text>
+  <text x="306" y="187" class="m" font-size="11.5" fill="#fda4af">Select-String 815.7 毫秒</text>
+  <text x="540" y="187" class="m" font-size="11.5" font-weight="700" fill="#6ee7b7">rg 240.3 毫秒</text>
+  <rect x="762" y="170" width="172" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
+  <text x="848" y="186" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#10b981">提速 3.4×</text>
+  <rect x="24" y="208" width="912" height="40" rx="7" fill="#162033" stroke="#334155" stroke-opacity="0.4" stroke-width="1"/>
+  <text x="36" y="233" class="t" font-size="12.5" font-weight="600" fill="#f8fafc">Python 依赖同步与缓存</text>
+  <text x="306" y="233" class="m" font-size="11.5" fill="#fda4af">冷装 420 毫秒（pip 秒级）</text>
+  <text x="540" y="233" class="m" font-size="11.5" font-weight="700" fill="#6ee7b7">uv 暖缓存 37 毫秒</text>
+  <rect x="762" y="216" width="172" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
+  <text x="848" y="232" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#10b981">提速 11.4×</text>
+  <rect x="24" y="254" width="912" height="40" rx="7" fill="#121c2e" stroke="#334155" stroke-opacity="0.4" stroke-width="1"/>
+  <text x="36" y="279" class="t" font-size="12.5" font-weight="600" fill="#f8fafc">WSL2 边界治理</text>
+  <text x="306" y="279" class="m" font-size="11.5" fill="#fda4af">9P 4,921 毫秒 / PATH 247.8 毫秒</text>
+  <text x="540" y="279" class="m" font-size="11.5" font-weight="700" fill="#6ee7b7">ext4 46.5 毫秒 / PATH 6.67 毫秒</text>
+  <rect x="762" y="262" width="172" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
+  <text x="848" y="278" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#10b981">提速 37× ~ 106×</text>
+  <rect x="24" y="300" width="912" height="40" rx="7" fill="#162033" stroke="#334155" stroke-opacity="0.4" stroke-width="1"/>
+  <text x="36" y="325" class="t" font-size="12.5" font-weight="600" fill="#f8fafc">真机 A/B 1：工具链与沙箱可读配置</text>
+  <text x="306" y="325" class="m" font-size="11.5" fill="#fda4af">110.0 秒 / 32.9k 新增</text>
+  <text x="540" y="325" class="m" font-size="11.5" font-weight="700" fill="#6ee7b7">76.4 秒 / 16.9k 新增</text>
+  <rect x="762" y="308" width="172" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
+  <text x="848" y="324" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#10b981">耗时 -31% · Token -48%</text>
+  <rect x="24" y="346" width="912" height="40" rx="7" fill="#121c2e" stroke="#334155" stroke-opacity="0.4" stroke-width="1"/>
+  <text x="36" y="371" class="t" font-size="12.5" font-weight="600" fill="#f8fafc">真机 A/B 2：防毒化规则与长行截断</text>
+  <text x="306" y="371" class="m" font-size="11.5" fill="#fda4af">110.7 秒 / 43.8k 新增</text>
+  <text x="540" y="371" class="m" font-size="11.5" font-weight="700" fill="#6ee7b7">76.5 秒 / 16.1k 新增</text>
+  <rect x="762" y="354" width="172" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
+  <text x="848" y="370" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#10b981">耗时 -31% · Token -63%</text>
+  <text x="28" y="428" class="t" font-size="11" fill="#94a3b8">数据来源：data/comparisons/*.json（全部同机真实执行，可通过 bench/ 脚本一键复现）</text>
+</svg>

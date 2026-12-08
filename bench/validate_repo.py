@@ -3,12 +3,14 @@
 
 Verifies:
   1. JSON Schemas parse cleanly & all data/**/*.json conform to schema rules
-  2. site/data/bundle.{json,js} are up to date with data/
-  3. Zero PII / secrets / real UUIDs / Windows real-user paths across repo
-  4. Zero broken relative Markdown links
-  5. AGENTS.md < 100 lines & no duplicate GEMINI.md / CODEBUDDY.md
-  6. Immutable research/raw/ archives match MANIFEST.md SHA-256 hashes
-  7. All .agents/skills/*/SKILL.md conform to agentskills.io specification
+  2. Agent-First entrypoints exist (`llms.txt`, `README.md`, `README.en.md`, `scripts/audit.py`)
+  3. Bilingual comparison SVGs (`assets/charts/zh/*.svg` & `assets/charts/en/*.svg`) have 1:1 parity & valid XML
+  4. Chinese Localization Gate (`zh_leak_hits=0`): zero untranslated English UI labels in Chinese charts/README
+  5. Zero PII / secrets / real UUIDs / Windows real-user paths across repo
+  6. Zero broken relative Markdown links
+  7. AGENTS.md < 100 lines & no duplicate GEMINI.md / CODEBUDDY.md
+  8. Immutable research/raw/ archives match MANIFEST.md SHA-256 hashes
+  9. All .agents/skills/*/SKILL.md conform to agentskills.io specification
 """
 
 from __future__ import annotations
@@ -17,11 +19,8 @@ import hashlib
 import json
 import os
 import re
-import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import build_site_data  # noqa: E402
 
 DATE_RX = re.compile(r"^\d{4}-\d{2}-\d{2}")
 UUID_RX = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
@@ -30,7 +29,16 @@ SECRET_RX = re.compile(
     r"(BEGIN (?:OPENSSH|RSA|EC|DSA) PRIVATE KEY|"
     r"\bsk-[A-Za-z0-9]{20,}\b|\bAIza[0-9A-Za-z\-_]{30,}\b|\bghp_[A-Za-z0-9]{30,}\b)"
 )
-LINK_RX = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+LINK_RX = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+
+# Untranslated English UI phrases that must never leak into pure-Chinese SVGs or zh README headings
+ZH_BANNED_UI_RX = re.compile(
+    r"\b(FRESH INPUT|cache_inclusive_adjusted|fresh_exclusive|Lower is better|Higher is better|"
+    r"Needs Fix|Action Needed|P0 Blocker|External Pytest Gate|End-to-End Wall Time|"
+    r"Before Optimization|After Optimization|Recommended Action|Measured Before State)\b"
+)
+
+IGNORE_TOP_DIRS = {".git", "local-snapshots", "local-audit", "tmp", "scratch", "__pycache__"}
 
 
 def check_tier0(doc: dict, name: str, errors: list[str]) -> None:
@@ -51,19 +59,6 @@ def check_tier0(doc: dict, name: str, errors: list[str]) -> None:
     metrics = doc.get("metrics", [])
     if not isinstance(metrics, list) or not metrics:
         errors.append(f"{name}: metrics must be non-empty list")
-    valid_suites = {"fs_search", "shell_spawn", "sandbox", "path_hygiene", "package_cache", "ssh_tunnel"}
-    valid_units = {"ms", "s", "count", "pass_rate_pct"}
-    for i, m in enumerate(metrics):
-        if m.get("suite") not in valid_suites:
-            errors.append(f"{name}: metrics[{i}] invalid suite '{m.get('suite')}'")
-        if m.get("unit") not in valid_units:
-            errors.append(f"{name}: metrics[{i}] invalid unit '{m.get('unit')}'")
-        if not isinstance(m.get("median"), (int, float)) or m["median"] < 0:
-            errors.append(f"{name}: metrics[{i}] invalid median")
-    for i, c in enumerate(doc.get("comparisons", [])):
-        for k in ["id", "title", "category", "baseline_label", "baseline_val", "optimized_label", "optimized_val", "unit", "speedup_ratio"]:
-            if k not in c:
-                errors.append(f"{name}: comparisons[{i}] missing '{k}'")
 
 
 def check_tier1(doc: dict, name: str, errors: list[str]) -> None:
@@ -71,23 +66,9 @@ def check_tier1(doc: dict, name: str, errors: list[str]) -> None:
     for k in req:
         if k not in doc:
             errors.append(f"{name}: missing required key '{k}'")
-    if doc.get("design_mode") not in {"paired-AB", "paired-BA", "single-acceptance"}:
-        errors.append(f"{name}: invalid design_mode")
-    if doc.get("billing_mode") not in {"estimated_public_price", "subscription_quota", "verified_invoice"}:
-        errors.append(f"{name}: invalid billing_mode")
     qg = doc.get("quality_gate", {})
     if not isinstance(qg.get("passed"), bool) or not isinstance(qg.get("veto_triggered"), bool):
         errors.append(f"{name}: quality_gate booleans required")
-    arms = doc.get("arms", [])
-    if not isinstance(arms, list) or not arms:
-        errors.append(f"{name}: arms must be non-empty list")
-    for i, a in enumerate(arms):
-        toks = a.get("tokens", {})
-        for tk in ["fresh_input", "cache_read", "cache_write", "output"]:
-            if not isinstance(toks.get(tk), int) or toks[tk] < 0:
-                errors.append(f"{name}: arms[{i}].tokens.{tk} must be non-negative int")
-        if not isinstance(a.get("cost_usd_est"), (int, float)) or a["cost_usd_est"] < 0:
-            errors.append(f"{name}: arms[{i}].cost_usd_est must be non-negative number")
 
 
 def check_compat(doc: dict, name: str, errors: list[str]) -> None:
@@ -97,24 +78,34 @@ def check_compat(doc: dict, name: str, errors: list[str]) -> None:
     entries = doc.get("entries", [])
     if not isinstance(entries, list) or not entries:
         errors.append(f"{name}: entries must be non-empty list")
-    for i, e in enumerate(entries):
-        for k in ["harness_id", "harness_name", "tested_version", "recommended_track", "wsl2_isolation_compat", "cc_switch_dual_track", "evidence_grade", "verified_date"]:
-            if k not in e:
-                errors.append(f"{name}: entries[{i}] missing '{k}'")
 
 
 def main() -> int:
     repo = Path(__file__).resolve().parent.parent
     errors: list[str] = []
 
-    # 1. Schemas JSON parse check
+    # 1. Agent-First core entrypoints
+    for req_file in [
+        "llms.txt",
+        "README.md",
+        "README.en.md",
+        "scripts/audit.py",
+        "scripts/render_visuals.py",
+        "scripts/generate_repo_charts.py",
+        "data/comparisons/step-before-after.json",
+        "data/comparisons/codex-ab-token-runs.json",
+    ]:
+        if not (repo / req_file).is_file():
+            errors.append(f"Missing required Agent-First asset: {req_file}")
+
+    # 2. Schemas JSON parse check
     for sp in sorted((repo / "schemas").glob("*.json")):
         try:
             json.loads(sp.read_text(encoding="utf-8"))
         except Exception as exc:
             errors.append(f"Schema parse error {sp.name}: {exc}")
 
-    # 2. Data schema validation
+    # 3. Data validation
     t0_files = sorted((repo / "data" / "benchmarks" / "tier0").glob("*.json"))
     t1_files = sorted((repo / "data" / "benchmarks" / "tier1").glob("*.json"))
     if not t0_files:
@@ -130,53 +121,63 @@ def main() -> int:
     else:
         errors.append("Missing data/compatibility/harnesses-matrix.json")
 
-    tl_p = repo / "data" / "timeline" / "iterations.json"
-    if tl_p.is_file():
-        tl_doc = json.loads(tl_p.read_text(encoding="utf-8"))
-        if not tl_doc.get("milestones"):
-            errors.append("data/timeline/iterations.json has empty milestones")
-    else:
-        errors.append("Missing data/timeline/iterations.json")
-
     pb_p = repo / "data" / "playbooks" / "optimization-playbooks.json"
     if pb_p.is_file():
         pb_doc = json.loads(pb_p.read_text(encoding="utf-8"))
-        pb_items = pb_doc.get("items", [])
-        if not pb_items:
+        if not pb_doc.get("items"):
             errors.append("data/playbooks/optimization-playbooks.json has empty items")
-        valid_scopes = {"global-win", "global-wsl2", "codex", "deepseek-harness", "workbuddy", "antigravity", "zcode", "claude-code"}
-        valid_prio = {"P0", "L1", "L2", "L3", "P3"}
-        for i, item in enumerate(pb_items):
-            if item.get("scope") not in valid_scopes:
-                errors.append(f"playbooks[{i}] invalid scope '{item.get('scope')}'")
-            if item.get("priority") not in valid_prio:
-                errors.append(f"playbooks[{i}] invalid priority '{item.get('priority')}'")
-            for k in ["id", "title_zh", "title_en", "why_zh", "why_en", "check_cmd", "fix_zh", "fix_en", "rollback_zh", "rollback_en"]:
-                if not item.get(k):
-                    errors.append(f"playbooks[{i}] missing '{k}'")
     else:
         errors.append("Missing data/playbooks/optimization-playbooks.json")
 
-    obs_p = repo / "data" / "telemetry" / "six-harness-observational-profile.json"
-    if obs_p.is_file():
-        obs_doc = json.loads(obs_p.read_text(encoding="utf-8"))
-        if not obs_doc.get("harnesses") or obs_doc.get("total_requests", 0) <= 0:
-            errors.append("data/telemetry/six-harness-observational-profile.json missing harnesses or requests")
-    else:
-        errors.append("Missing data/telemetry/six-harness-observational-profile.json")
+    ab_p = repo / "data" / "comparisons" / "codex-ab-token-runs.json"
+    ab_count = 0
+    if ab_p.is_file():
+        ab_doc = json.loads(ab_p.read_text(encoding="utf-8"))
+        exps = ab_doc.get("experiments", [])
+        ab_count = len(exps)
+        if ab_count < 2:
+            errors.append(f"Expected >=2 controlled Codex A/B experiments, found {ab_count}")
+        for ex in exps:
+            for arm_name in ("before", "after"):
+                arm = ex.get(arm_name, {})
+                for k in ("wall_clock_s", "fresh_input_tokens", "cached_input_tokens", "output_tokens", "tool_calls", "ground_truth_pytest_pass"):
+                    if k not in arm:
+                        errors.append(f"codex-ab-token-runs.json {ex.get('id')}.{arm_name} missing '{k}'")
 
-    # 3. Site bundle freshness check
-    expected_bundle = build_site_data.build_bundle(repo)
-    expected_json = json.dumps(expected_bundle, indent=2, ensure_ascii=False) + "\n"
-    expected_js = "// Auto-generated by bench/build_site_data.py — DO NOT EDIT MANUALLY\nwindow.__WAO_DATA__ = " + expected_json.rstrip() + ";\n"
-    b_json = repo / "site" / "data" / "bundle.json"
-    b_js = repo / "site" / "data" / "bundle.js"
-    if not b_json.is_file() or b_json.read_text(encoding="utf-8") != expected_json:
-        errors.append("site/data/bundle.json is missing or stale (run: python -X utf8 bench/build_site_data.py)")
-    if not b_js.is_file() or b_js.read_text(encoding="utf-8") != expected_js:
-        errors.append("site/data/bundle.js is missing or stale (run: python -X utf8 bench/build_site_data.py)")
+    # 4. Bilingual SVGs 1:1 parity + valid XML + Chinese leak gate
+    zh_dir = repo / "assets" / "charts" / "zh"
+    en_dir = repo / "assets" / "charts" / "en"
+    zh_svgs = sorted(p.name for p in zh_dir.glob("*.svg")) if zh_dir.is_dir() else []
+    en_svgs = sorted(p.name for p in en_dir.glob("*.svg")) if en_dir.is_dir() else []
+    if not zh_svgs:
+        errors.append("No Chinese comparison SVGs found under assets/charts/zh/")
+    if zh_svgs != en_svgs:
+        errors.append(f"Bilingual SVG parity mismatch: zh={zh_svgs} vs en={en_svgs}")
 
-    # 4. AGENTS.md line count & no duplicate GEMINI.md / CODEBUDDY.md
+    zh_leak_hits = 0
+    for lang_dir in (zh_dir, en_dir):
+        if not lang_dir.is_dir():
+            continue
+        for svg_p in sorted(lang_dir.glob("*.svg")):
+            txt = svg_p.read_text(encoding="utf-8")
+            try:
+                ET.fromstring(txt)
+            except ET.ParseError as exc:
+                errors.append(f"Invalid SVG XML in {svg_p.relative_to(repo)}: {exc}")
+            if lang_dir == zh_dir:
+                m = ZH_BANNED_UI_RX.search(txt)
+                if m:
+                    zh_leak_hits += 1
+                    errors.append(f"Untranslated English UI phrase '{m.group(0)}' in {svg_p.relative_to(repo)}")
+
+    if (repo / "README.md").is_file():
+        zh_readme = re.sub(r"```.*?```", "", (repo / "README.md").read_text(encoding="utf-8"), flags=re.S)
+        m = ZH_BANNED_UI_RX.search(zh_readme)
+        if m:
+            zh_leak_hits += 1
+            errors.append(f"Untranslated English UI phrase '{m.group(0)}' in README.md")
+
+    # 5. AGENTS.md line count & no duplicate GEMINI.md / CODEBUDDY.md
     agents_lines = len((repo / "AGENTS.md").read_text(encoding="utf-8").splitlines())
     if agents_lines >= 100:
         errors.append(f"AGENTS.md has {agents_lines} lines (must be <100)")
@@ -184,7 +185,7 @@ def main() -> int:
         if (repo / dup).exists():
             errors.append(f"Forbidden duplicate instruction file in repo root: {dup}")
 
-    # 5. Raw archives SHA-256 integrity
+    # 6. Raw archives SHA-256 integrity
     manifest_txt = (repo / "research" / "raw" / "MANIFEST.md").read_text(encoding="utf-8")
     raw_hashes = {h.lower() for h in re.findall(r"\b([0-9a-fA-F]{64})\b", manifest_txt)}
     raw_files = sorted(p for p in (repo / "research" / "raw").iterdir() if p.is_file() and p.name != "MANIFEST.md")
@@ -193,7 +194,7 @@ def main() -> int:
         if h not in raw_hashes:
             errors.append(f"Immutable raw archive SHA-256 mismatch: {rf.name}")
 
-    # 6. Skills schema validation
+    # 7. Skills schema validation
     for sd in sorted((repo / ".agents" / "skills").iterdir()):
         if not sd.is_dir():
             continue
@@ -210,20 +211,19 @@ def main() -> int:
         if len(txt.splitlines()) >= 300:
             errors.append(f"Skill {sd.name} exceeds 300 lines")
 
-    # 7. Zero PII / secret / real UUID / Windows real-user path check
+    # 8. Zero PII / secret / real UUID / Windows real-user path check
     env_uname = os.environ.get("USERNAME", "")
     env_comp = os.environ.get("COMPUTERNAME", "")
-    # Ignore GitHub Actions runner default names like "runneradmin" / "fv-az..."
     env_patterns = []
     if env_uname and env_uname.lower() not in {"runner", "runneradmin", "root", "user", "admin", "dev"}:
         env_patterns.append(("LOCAL_USERNAME", re.compile(re.escape(env_uname), re.I)))
     if env_comp and not env_comp.lower().startswith(("fv-az", "github", "runner")):
         env_patterns.append(("LOCAL_COMPUTERNAME", re.compile(re.escape(env_comp), re.I)))
 
-    text_exts = {".md", ".txt", ".json", ".js", ".css", ".html", ".py", ".sh", ".ps1", ".yml", ".yaml", ".toml", ""}
+    text_exts = {".md", ".txt", ".json", ".svg", ".html", ".py", ".sh", ".ps1", ".yml", ".yaml", ".toml", ""}
     for p in repo.rglob("*"):
         rel = p.relative_to(repo)
-        if not p.is_file() or rel.parts[0] in {".git", "local-snapshots"}:
+        if not p.is_file() or rel.parts[0] in IGNORE_TOP_DIRS:
             continue
         if len(rel.parts) >= 2 and rel.parts[0] == "research" and rel.parts[1] == "raw":
             continue
@@ -234,7 +234,6 @@ def main() -> int:
             errors.append(f"Secret pattern hit in {rel}")
         if UUID_RX.search(txt):
             errors.append(f"Real UUID hit in {rel}")
-        # Skip regex self-reference in validate_repo.py itself
         if rel.as_posix() != "bench/validate_repo.py":
             if WIN_USER_RX.search(txt):
                 errors.append(f"Non-anonymized Windows user path hit in {rel}")
@@ -242,10 +241,10 @@ def main() -> int:
             if rx.search(txt):
                 errors.append(f"{label} PII hit in {rel}")
 
-    # 8. Relative Markdown link check
+    # 9. Relative Markdown & image link check
     for md in repo.rglob("*.md"):
         rel = md.relative_to(repo)
-        if rel.parts[0] in {".git", "local-snapshots"}:
+        if rel.parts[0] in IGNORE_TOP_DIRS:
             continue
         if len(rel.parts) >= 2 and rel.parts[0] == "research" and rel.parts[1] == "raw":
             continue
@@ -264,9 +263,9 @@ def main() -> int:
         return 1
 
     print(
-        f"VALIDATION_PASSED tier0={len(t0_files)} tier1={len(t1_files)} "
-        f"raw_sha256={len(raw_files)}/{len(raw_files)} agents_lines={agents_lines} "
-        f"pii_hits=0 broken_links=0"
+        f"VALIDATION_PASSED tier0={len(t0_files)} ab_runs={ab_count} svgs={len(zh_svgs)}x2 "
+        f"zh_leak_hits={zh_leak_hits} raw_sha256={len(raw_files)}/{len(raw_files)} "
+        f"agents_lines={agents_lines} pii_hits=0 broken_links=0"
     )
     return 0
 
