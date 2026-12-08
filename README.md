@@ -1,22 +1,34 @@
 # Windows AI Agent Execution Optimization
 
-> **EarthSeek 团队长期维护的 Windows AI Agent 兼容与实践薄层（Windows AI Agent Compatibility & Practices Layer）**
+> **面向 Windows + WSL2 的 AI Coding Agent 实证对比测试、可视化数据分析与持续迭代工程平台**
 
-本项目旨在系统提升 Windows 环境下多款 AI Agent Harness 的实际执行效率，减少 PowerShell 语法与编码试错、命令启动/沙箱失败、重复调用、无效 Token 消耗与人工干预，同时**严守三项底线：不降低模型能力、不牺牲任务质量、不削弱安全隔离边界**。
+本项目通过**标准化对比测试套件（`bench/`）× 脱敏结构化数据集（`data/`）× 零后端交互式可视化分析看板（`site/` + GitHub Pages）× 自动化 CI 门禁（`.github/`）× 可复用 Agent Skills（`.agents/skills/`）**，系统提升 Windows + WSL2 环境下 6 款主流 AI Agent Harness 的执行效率与可靠性，同时**严守三项底线：不降低模型能力、不牺牲任务质量、不削弱安全隔离边界**。
 
-- **项目定位**：实证驱动、持续迭代的团队工程实践、兼容性证据库与**可复用跨 Harness Agent Skills 沉淀库**（[`ADR-001`](docs/decisions/ADR-001-project-positioning-thin-layer.md)、[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)）。
-- **明确非目标**：不是一次性研究报告；不是自研通用 Agent 优化框架、Skill 包管理器或 Benchmark 平台（优先复用成熟开源项目与官方原生能力，见 [`research/UPSTREAM_REUSE.md`](research/UPSTREAM_REUSE.md)）。
-- **长期演进主线**：`Windows 全局优化（已完成）` → `WSL2 公共基础环境完善（已完成）` → `六款 Harness 针对性优化（已完成）` → `Windows 与 Linux 执行环境优势互补探索（持续演进）`；各阶段经过实证的高效执行经验将**渐进沉淀为 `.agents/skills/` 下的可复用 Agent Skills**（遵循 `agentskills.io` 开放标准，单一事实源、跨端复用、拒绝预造复杂体系）。
-- **当前阶段**：`Stage A（Windows 全局优化）、Stage B（WSL2 公共底座 + Linux uv 0.13.13）、Stage C（六款 Harness 深度审计与加固）及 Stage D 首批正式双轨方案（A2：Antigravity 回环 SSH → 强隔离 Ubuntu 26.04 + CC Switch 双轨统计闭环；B：Ubuntu-ZCode 只增不改 CLI 底座；C：Codex 稳守 Windows 原生轨）均已端到端实测验证，并已沉淀 3 项跨 Harness 可复用 Skills`（实时状态见 [`STATUS.md`](STATUS.md)）。
+- **项目定位（[`ADR-006`](docs/decisions/ADR-006-empirical-benchmark-analytics-repository.md)）**：在继承 [`ADR-001`](docs/decisions/ADR-001-project-positioning-thin-layer.md)“零重型后台、优先复用上游（[`research/UPSTREAM_REUSE.md`](research/UPSTREAM_REUSE.md)）”纪律的基础上，演进为可多机复现、可交互可视化对比、可通过 PR 与 CI 持续迭代的成熟开源工程仓库；Skills（[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)）是其中面向 AI Agent 的可执行入口之一。
+- **当前版本与状态**：**`v0.4.0`** — 已完成 Stage A/B/C/D 本机全量实证、`pallets/flask` Linux 沙箱真实验收、CC Switch `4.0.48` 双轨 14/14 步实库入账闭环，并已上线 `schemas/` + `data/` + `bench/` + `site/` ECharts 可视化看板与 `.github/` CI/Pages 流水线（实时状态见 [`STATUS.md`](STATUS.md)）。
+
+## 快速体验：30 秒跑对比基准 & 本地直开可视化看板
+
+```powershell
+# 1. 双击或浏览器打开本地交互式 ECharts 可视化看板（支持 file:// 离线直开与 GitHub Pages 托管）
+Start-Process .\site\index.html
+
+# 2. 在你的 Windows / WSL2 工作站复现 Tier 0 标准化 4,000 文件对比基准（零 API 成本，自动脱敏）
+python -X utf8 bench/run_tier0_env_bench.py --wsl-distro Ubuntu --wsl-user dev
+
+# 3. 刷新看板静态数据包并运行全套 CI 门禁校验（Schema / 零 PII / 死链 / 原档 SHA-256 / Skills）
+python -X utf8 bench/build_site_data.py
+python -X utf8 bench/validate_repo.py
+```
 
 ## 团队成员与 AI Agent 快速入口
 
-- **Windows 成员升级改造一站式手册（先自检 → L1 必做 / L2 可选 / L3 进阶 / P3 排雷）**：[`docs/TEAM_UPGRADE_GUIDE.md`](docs/TEAM_UPGRADE_GUIDE.md)
-- **WSL2 公共基础环境优化与 Windows / Linux 实证对照**：[`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)
-- **Windows 原生 GUI + WSL2 后端研究、A2+B+C 实机验收与 CC Switch 双轨统计**：[`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
-- **高效率、高质量、省 Token 的多 Agent 协作体系规范**：[`docs/AGENT_COLLABORATION_SYSTEM.md`](docs/AGENT_COLLABORATION_SYSTEM.md)
-- **跨 Harness 可复用 Agent Skills 指南与零复制复用矩阵**：[`docs/SKILLS.md`](docs/SKILLS.md) · [`windows-agent-preflight`](.agents/skills/windows-agent-preflight/SKILL.md) · [`wsl2-agent-preflight`](.agents/skills/wsl2-agent-preflight/SKILL.md) · [`windows-wsl-dual-track-routing`](.agents/skills/windows-wsl-dual-track-routing/SKILL.md)
-- **本机实测基线、落地回退记录与 Phase 3A/3B 实证报告**：[`docs/BASELINE_SNAPSHOT.md`](docs/BASELINE_SNAPSHOT.md) · [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md) · [`docs/PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)
+- **交互式可视化数据分析看板（本地离线 / GitHub Pages）**：[`site/index.html`](site/index.html) · 汇总数据 [`site/data/bundle.json`](site/data/bundle.json)
+- **可复现对比测试与 CI 校验脚本**：[`bench/run_tier0_env_bench.py`](bench/run_tier0_env_bench.py) · [`bench/extract_tier1_telemetry.py`](bench/extract_tier1_telemetry.py) · [`bench/validate_repo.py`](bench/validate_repo.py)
+- **结构化脱敏数据集与 JSON Schema**：[`data/`](data/compatibility/harnesses-matrix.json) · [`schemas/`](schemas/tier0-benchmark.schema.json) · [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- **Windows 成员升级改造手册 & 多 Agent 协作规范**：[`docs/TEAM_UPGRADE_GUIDE.md`](docs/TEAM_UPGRADE_GUIDE.md) · [`docs/AGENT_COLLABORATION_SYSTEM.md`](docs/AGENT_COLLABORATION_SYSTEM.md)
+- **WSL2 基础底座 & Windows GUI + WSL2 双轨实机验收**：[`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) · [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
+- **跨 Harness 可复用 Agent Skills（可执行入口）**：[`docs/SKILLS.md`](docs/SKILLS.md) · [`windows-agent-preflight`](.agents/skills/windows-agent-preflight/SKILL.md) · [`wsl2-agent-preflight`](.agents/skills/wsl2-agent-preflight/SKILL.md) · [`windows-wsl-dual-track-routing`](.agents/skills/windows-wsl-dual-track-routing/SKILL.md)
 
 ---
 
@@ -56,12 +68,28 @@
 
 ```text
 .
-├── README.md                    # 项目总览与导览（本文件）
-├── AGENTS.md                    # 跨 Agent 项目工作规范（<100 行，冷启动必读）
-├── CLAUDE.md                    # 极简 @AGENTS.md 桥接文件（适配 Claude Code）
-├── .gitattributes               # 保护 research/raw/** 免受 CRLF 转换破坏 SHA-256
+├── README.md                             # 项目总览、快速体验与导览（本文件）
+├── LICENSE / CONTRIBUTING.md / CHANGELOG.md # MIT 开源许可、贡献指南与版本变更记录
+├── AGENTS.md                             # 跨 Agent 项目工作规范（<100 行，冷启动必读）
+├── CLAUDE.md                             # 极简 @AGENTS.md 桥接文件（适配 Claude Code）
+├── .github/
+│   ├── workflows/                        # ci.yml（Schema/零 PII/死链/SHA-256 门禁）& pages.yml
+│   ├── ISSUE_TEMPLATE/                   # 多机基准提交、Harness 回归上报、A/B 实验提案表单
+│   └── PULL_REQUEST_TEMPLATE.md          # PR 脱敏与方法学核对清单
+├── schemas/                              # Draft 2020-12 JSON Schema（Tier 0 / Tier 1 / 兼容矩阵）
+├── data/
+│   ├── benchmarks/tier0/                 # 零 API 跨 OS/Shell/沙箱标准化基准 JSON
+│   ├── benchmarks/tier1/                 # 真实任务 A/B 与验收遥测 JSON（真实计费口径）
+│   ├── compatibility/                    # 六款 Harness 机器可读兼容性矩阵
+│   └── timeline/                         # 纵向里程碑与版本迭代时间线
+├── bench/
+│   ├── run_tier0_env_bench.py            # 纯标准库 4,000 文件合成语料跨 OS 对比基准
+│   ├── extract_tier1_telemetry.py        # CC Switch SQLite 只读零 PII 遥测抽取器
+│   ├── build_site_data.py                # 看板静态双模数据包生成器（bundle.json + bundle.js）
+│   └── validate_repo.py                  # 本地与 GitHub Actions 统一门禁校验器
+├── site/                                 # 纯静态零构建 ECharts 5 交互式可视化分析看板
 ├── .agents/
-│   └── skills/                           # 跨 Harness 可复用 Agent Skills 单一事实源（agentskills.io）
+│   └── skills/                           # 跨 Harness 可复用 Agent Skills（可执行入口）
 │       ├── windows-agent-preflight/      # 实证 Skill #1：Windows 零写入自检
 │       ├── wsl2-agent-preflight/         # 实证 Skill #2：WSL2 零写入自检
 │       └── windows-wsl-dual-track-routing/ # 实证 Skill #3：Windows/WSL2 双轨路由与 CC Switch 镜像

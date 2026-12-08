@@ -1,9 +1,9 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-08
-- **当前阶段**：`Stage A/B/C 及 Stage D 方案 A2+B+C、真实开源项目（pallets/flask）验收、/etc/ripgreprc 沙箱修复与 CC Switch 4.0.48 双轨 14/14 步实库入账已全部闭环验证`
+- **当前阶段**：**`v0.4.0` 平台化升级（M1 + M2）本地全量落地验收通过** — 已按 [`ADR-006`](docs/decisions/ADR-006-empirical-benchmark-analytics-repository.md) 完成 `schemas/`、`data/`、`bench/`（Tier 0 + Tier 1 实跑产出首份标准对比数据）、纯静态零构建 `site/` ECharts 5 可视化数据分析看板与 `.github/` CI/Pages/贡献模板
 - **当前负责人**：Antigravity（Project Lead）
-- **下一接力角色**：日常双轨实战使用（Antigravity `This Computer` 与 `SSH: wsl-ubuntu26` 并行，CC Switch 自动汇总双轨用量）；按需推进团队多机验证或批准远端 GitHub 建仓
+- **下一接力角色**：用户打开 [`site/index.html`](site/index.html) 体验本地可视化看板；按需开展多机 Tier 0 提交、配对 AB/BA Tier 1 实验（`EXP-01..05`），并在确定仓库名与公开/私有策略后批准创建并推送 GitHub 启用 Pages 在线发布
 - **宿主机与 Git 状态**：
   - Windows 全局与 Harness 配置（P2-01～P2-19）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`UV_CACHE_DIR=D:\.uv-cache`、`DSH_PERMISSION_MODE=workspace-write`、`Host wsl-ubuntu26` 回环 SSH `ProxyCommand`、真实目录 `.gemini\antigravity-acp` + 反向联接 `AI-Usage\Agy-WSL` 的 CC Switch 双轨 14/14 步入账闭环，以及 3 项实证 Skill 跨 5 处用户全局目录免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
   - WSL2 公共底座与后端（W-01～W-09）：① `Ubuntu-24.04`（`earthseek`）100% 保护原隔离态并具备全套 CLI/`uv 0.13.13`；② `Ubuntu`（26.04）完成 A2 强隔离（`dev` 无 `sudo`、`automount=false, interop=false, appendWindowsPath=false`、屏蔽 `ssh.socket` 仅绑 `127.0.0.1:2224` + `wsl-ssh-proxy`，冷启 `4,977.2 ms`/热连 `462.6 ms`/`SOCKS5_OK`）、`/etc/ripgreprc` 沙箱可见性修复（W-09）及 `pallets/flask` 真实项目默认沙箱全量 `pytest 494 passed in 3.14s` 验收；③ `Ubuntu-ZCode`（`glm`）在零改动 `/etc/wsl.conf` 与 `.zcode/` 前提下补齐 `rg`/`fd`/`jq`/`sqlite3`/`.ripgreprc`/Git，详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) & [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
@@ -25,7 +25,8 @@
 | **Phase 3A/3B** | 本机零 API 成本实证基准与 `7.6.10 MSI` 兼容性闭环验证 | `Done` | [`docs/PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)：Codex `elevated` 沙箱 `7.7.0` MSIX `Error 5` → 切 `7.6.10 LTS MSI` 后 **5/5 ExitCode `0`**（含裸 `pwsh.exe` 与沙箱 UTF-8 无损，记录 `ConstrainedLanguage`） |
 | **Phase 4** | Stage B：WSL2 公共基础环境优化、双盘 Linux `uv` 与跨 OS 实证 | `Done` | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)、[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)、[`docs/SKILLS.md`](docs/SKILLS.md)：① `Ubuntu-24.04` 与 `Ubuntu` 26.04 公共底座全部落地（W-01～W-06，含 SHA-256 校验 `uv 0.13.13` 与关闭 `Ubuntu` `appendWindowsPath` 实测快 `37.2×`）；② 4,050 文件同语料实测 `ext4` 比 Win NTFS 快 **7.2×/10.3×**、比 `/mnt/d` 9P 快 **42.0×/106.0×**，`bwrap` 仅 `16.93ms`；③ 沉淀并双端实测验证 2 项跨 Harness Skill |
 | **Phase 5** | Stage C：六款 Harness 针对性深度优化与跨端 Skills 复用 | `Done` | [`docs/harnesses/README.md`](docs/harnesses/README.md) 及六端档案：DSH 设 `DSH_PERMISSION_MODE=workspace-write` 闭环默认全权限缺口并实证 `resolvePwshPath()` 命中 `7.6.10` MSI；核验 Antigravity `2.35.1`（`hooks.md` 边界）/ Codex `26.1201` / ZCode `4.1.2`（`v2/setting.json`）/ WorkBuddy `5.12.3`（实机目录 `~/.workbuddy/`、148 沙箱规则、`enableModelOptimization=false`）/ Claude 静态前置；免管理员 NTFS Junction 零复制挂载 Skills 覆盖全 6 端 + 双 WSL2 发行版 |
-| **Phase 6** | Stage D：Windows/Linux 优势互补、双轨正式方案、团队多机矩阵与远端发布 | `Active / Milestone 1 Done` | 方案 A2+B+C、CC Switch Antigravity 双轨统计闭环与 Skill #3（`windows-wsl-dual-track-routing`）已实机验收并本地提交；远端建仓推送与付费 API 实验（EXP-02/04）待用户按需批准 |
+| **Phase 6** | Stage D：Windows/Linux 优势互补、双轨正式方案与实机验收 | `Done (M1)` | 方案 A2+B+C、`pallets/flask` 沙箱 494/494 验收、`/etc/ripgreprc`（W-09）、CC Switch 14/14 步实库入账与 Skill #3 全部闭环 |
+| **Phase 7** | Stage E（`ADR-006`）：可复现对比测试 × 可视化分析看板 × 成熟 GitHub 仓库 | `Active (M1+M2 Done)` | 本地落地 `schemas/`、`data/`、`bench/`（Tier 0 合成语料 + Tier 1 抽取器实跑通过）、零构建 ECharts 5 看板 `site/`、`.github/` CI/Pages 流水线与开源元数据；待用户批准后建仓推送 GitHub 并开展多机/配对 A/B 迭代 |
 
 ---
 
@@ -87,3 +88,9 @@
 - **Linux 沙箱挂载边界修复（W-09）**：实测发现 Antigravity 沙箱对 `$HOME` 使用选择性 `tmpfs`，不挂载 `~/.ripgreprc`（导致 `rg` 报 `os error 2`）与 Skill 附属 `scripts/`；已在 `Ubuntu` 26.04 新增只读 `/etc/ripgreprc`（`0644`）并更新 `/etc/profile.d/earthseek-agent-env.sh` 与 `/home/dev/.bashrc`，经 `--tmpfs /home/dev` 沙箱模拟实测 `RC=0`、`SANDBOX_RG_ERR=False`、`SANDBOX_MAX_COLUMNS_ACTIVE=True`。
 - **CC Switch `4.0.48` 双轨统计实库入账闭环（P2-18 修正）**：实证定时任务 `\CCSwitch-UsageSync` 停机零唤醒并在测试后自动同步 `transcripts=1 dbs=1`；查明 Windows 下 `.gemini\antigravity-acp` 为 NTFS Junction（`0x410`）时会被 CC Switch 静默跳过，改为**真实目录（`0x10`）**（反向联接 `AI-Usage\Agy-WSL → .gemini\antigravity-acp`）并调整 `sync_usage.py` 后，CC Switch 立即自动扫描入库（`session_log_sync` `37→38`，`v5:...:1212416:0:0`），精确入账远端全部 **`14/14` 步**（`gemini-4-neon-high`，`62,304 in / 19,050 out / 470,008 cache_read`），本机 `.gemini\antigravity` 零触碰。
 - **文档与 Skill #3 迭代**：同步更新 Skill #3（并刷新 `Ubuntu` 26.04 副本）及 `WINDOWS_GUI_WSL2_BACKEND_STUDY.md`、`wsl2-foundation/README.md`、`PHASE2_ROLLOUT_LOG.md`、`harnesses/antigravity.md`、`EVIDENCE_LEDGER.md`、`STATUS.md`。
+
+### 2026-12-08 — Session 15（Project Lead: Antigravity — `v0.4.0` 平台化升级 M1+M2：对比测试套件、可视化分析看板与 CI/Pages 流水线）
+- **架构与治理升级**：新增 [`ADR-006`](docs/decisions/ADR-006-empirical-benchmark-analytics-repository.md)，明确从“纯文档 + Skills”升级为 5 层“可复现对比测试 × 结构化脱敏数据 × 零后端可视化分析看板 × CI 持续迭代 × Skills 可执行入口”的成熟 GitHub 仓库；新增 `LICENSE`（MIT）、`CONTRIBUTING.md`、`CHANGELOG.md` 并同步 `README.md` 与 `ROADMAP.md`。
+- **契约与纯标准库基准套件**：新增 3 套 Draft 2020-12 JSON Schema（`schemas/`）与 4 个纯标准库 Python 3.10+ 脚本（`bench/`）：`run_tier0_env_bench.py`、`extract_tier1_telemetry.py`、`build_site_data.py`、`validate_repo.py`。
+- **实跑数据入库**：沉淀历史实测 `2026-12-07_win11-26100-4652_historical-audit.json`、六端兼容矩阵与纵向时间线，并现场实跑产出首份 4,000 文件确定性合成语料基准 `2026-12-08_win11-26100-4652-20ac0f_std-corpus.json`（`fd` `3.84×`、`rg` `27.57×`、`/bin/bash` `2.40 ms` vs `pwsh` `1,800.89 ms`）与 CC Switch 零 PII Tier 1 遥测 `2026-12-08_flask-wsl2-acceptance.json`（`14` 步、`\$0.5432`、`494/494 pytest`）。
+- **纯静态零构建可视化看板与 CI 门禁**：落地 `site/{index.html,styles.css,app.js}` + 自动生成的 `site/data/bundle.{json,js}`（离线 `file://` 双击与 GitHub Pages 双模直开，支持暗/亮切换、对数/线性刻度、数据集切换、六端兼容实时筛选与真实计费 Token/TTFT 图表）；落地 `.github/workflows/{ci,pages}.yml` 与 Issue/PR 表单；运行 `bench/validate_repo.py` 全绿并完成可视化渲染验收。

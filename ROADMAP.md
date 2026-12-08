@@ -1,13 +1,16 @@
 # 项目演进路线图（Roadmap）
 
-本项目是 EarthSeek 团队长期维护、实证驱动的 Windows AI Agent 兼容与实践薄层，最终既产出面向成员的升级与协作手册，也将经实证验证的高效执行经验**渐进沉淀为跨 Harness 可复用的 Agent Skills**（遵循 `agentskills.io` 开放标准，见 [`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md) 与 [`docs/SKILLS.md`](docs/SKILLS.md)）。
+本项目已于 [`ADR-006`](docs/decisions/ADR-006-empirical-benchmark-analytics-repository.md) 正式演进为**实证驱动、可复现对比测试、交互式可视化数据分析与自动化 CI 门禁持续迭代的成熟 GitHub 工程仓库**；文档指南与 `.agents/skills/` 跨 Harness 可复用 Agent Skills（[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)）作为面向团队成员与 AI Agent 的消费入口，与底层结构化数据集（`data/`）同步演进。
 
-## 长期推进主线（四段递进 + 渐进沉淀 Skills）
+## 长期推进主线（五段递进：从环境实证到可视化开源迭代平台）
 
-1. **Stage A — Windows 全局执行环境优化**：完成跨 Harness 公共底座（PowerShell 7.6.10 LTS MSI、UTF-8、`rg`/`fd`/`.ripgreprc`、Git 缓存与长路径/中文路径、同卷 `uv` 缓存、CC Switch 排雷、极简跨端守则）与零 API 实证；沉淀首个自检 Skill。
-2. **Stage B — WSL2 公共基础环境完善**：对本机 WSL2 发行版、`.wslconfig`、ext4 工作区、POSIX 工具链（`rg`/`fd`/`uv`/`git`/`bwrap`/`socat`）、`inotify` 上限与 Windows PATH 互操作开销做实证体检与可逆优化，建立与 Windows 原生环境的同题对照数据。
-3. **Stage C — 六款 Harness 针对性专项优化**：在稳固的 Windows + WSL2 公共底座上，逐端深化 Codex、Antigravity、Claude Code、DSH、ZCode、WorkBuddy 的原生能力（沙箱、LSP、Worktree、PTC/Code Mode、MCP 延迟加载与防冲突配置），按需沉淀轻量适配说明或专项 Skill。
-4. **Stage D — Windows 与 Linux 执行环境优势互补探索 & 团队化复用**：基于实测收益清晰划定“Windows 原生高效率场景 vs WSL2/Linux ext4 高效率场景”的任务路由与无缝衔接模式，汇总 EarthSeek 多机兼容矩阵，持续迭代可复用 Agent Skills（绝不预造复杂体系，始终以实际收益与可靠证据为唯一准入标准）。
+1. **Stage A — Windows 全局执行环境优化（已完成）**：完成跨 Harness 公共底座（PowerShell 7.6.10 LTS MSI、UTF-8、`rg`/`fd`/`.ripgreprc`、Git 缓存与长路径/中文路径、同卷 `uv` 缓存、CC Switch 排雷、极简跨端守则）与零 API 实证；沉淀首个自检 Skill。
+2. **Stage B — WSL2 公共基础环境完善（已完成）**：完成本机 WSL2 发行版体检与可逆优化（`rg`/`fd`/`uv`/`git`/`bwrap`/`socat`/`inotify=512`/关闭 `appendWindowsPath`），建立 4,050 份同语料 Windows NTFS vs WSL2 `ext4` vs `/mnt/d` 9P 对照基线。
+3. **Stage C — 六款 Harness 针对性专项优化（已完成）**：逐端完成 Codex、Antigravity、Claude Code、DSH、ZCode、WorkBuddy 实机深度审计、安全加固与免管理员 NTFS Junction 跨端 Skills 复用。
+4. **Stage D — Windows GUI + WSL2 原生后端双轨实战闭环（首个里程碑已完成）**：落地 Antigravity 回环 SSH → 强隔离 `Ubuntu` 26.04（`wsl-ubuntu26`）、完成 `pallets/flask` 默认 Linux 沙箱 494/494 单测验收与 `/etc/ripgreprc` 修复、打通 CC Switch `4.0.48` 双轨 14/14 步实库入账闭环并沉淀 Skill #3。
+5. **Stage E — 对比测试平台、可视化数据分析看板与 GitHub 开源持续迭代（当前主线，v0.4.0 本地 MVP 已落地）**：
+   - **M1+M2（已完成本地落地）**：`ADR-006` + `schemas/` + `data/`（历史实证 + 首份 4,000 文件标准合成语料实测 + `pallets/flask` Tier 1 遥测 + 六端兼容矩阵）+ `bench/`（零依赖 Tier 0/Tier 1/构建/校验脚本）+ `site/`（纯静态零构建 ECharts 5 看板）+ `.github/`（CI 门禁、GitHub Pages 自动发布、Issue/PR 模板）；
+   - **M3（待用户批准推进）**：由用户指定仓库名与公开/私有策略后创建并推送 GitHub、启用 GitHub Pages 在线看板，持续吸纳多机 Tier 0 提交与配对 AB/BA Tier 1 实验（`EXP-01..05`）并按版本追踪回归。
 
 ---
 

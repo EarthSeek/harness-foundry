@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "milestones": [
+    {
+      "version": "v0.1.0",
+      "date": "2026-12-07",
+      "stage": "Phase 0 / 0.5 / 1",
+      "title": "Research Baseline, Codex Independent Review & Passive Snapshot",
+      "highlights": [
+        "Archived 4 immutable deep research reports (R1–R4) with SHA-256 manifest",
+        "Closed all Codex independent review blockers (B-01/B-02, CH-01..05)",
+        "Completed zero-write passive baseline snapshot on Win11 26100.4652"
+      ],
+      "key_metric": "4/4 raw SHA-256 verified · 0 PII"
+    },
+    {
+      "version": "v0.2.0",
+      "date": "2026-12-07",
+      "stage": "Stage A / B / C",
+      "title": "Windows Global, WSL2 Foundation, Six-Harness Hardening & Skills #1/#2",
+      "highlights": [
+        "Replaced PS 7.7.0 MSIX with PS 7.6.10 LTS MSI: Codex elevated sandbox Error 5 -> 5/5 ExitCode 0",
+        "Measured identical 4,050-file corpus: WSL2 ext4 7.2x/10.3x over Win NTFS and 42x/106x over 9P",
+        "Disabled Ubuntu 26.04 appendWindowsPath (37.2x faster lookup), fixed uv cross-volume cache (1.52x), hardened DSH workspace-write",
+        "Mounted Skills #1/#2 across all 6 Harnesses via non-admin NTFS Junctions"
+      ],
+      "key_metric": "106x rg ext4 vs 9P · 37.2x PATH cleanup · 5/5 Codex sandbox"
+    },
+    {
+      "version": "v0.3.0",
+      "date": "2026-12-08",
+      "stage": "Stage D (A2 + B + C)",
+      "title": "Antigravity Loopback SSH, Flask Sandbox Acceptance & CC Switch 14/14 Closure",
+      "highlights": [
+        "Hardened Ubuntu 26.04 loopback SSH (masked ssh.socket, ProxyCommand cold boot 4.98s / warm 463ms, SOCKS5 verified)",
+        "Live pallets/flask acceptance in default Linux sandbox without Win11 update: pytest 494 passed in 3.14s, uv sync 37ms",
+        "Fixed Linux sandbox /etc/ripgreprc visibility (W-09) and proved CC Switch 4.0.48 requires real dir (not Junction) at ~/.gemini/antigravity-acp (14/14 steps + native latency ingested)",
+        "Distilled Skill #3 (windows-wsl-dual-track-routing)"
+      ],
+      "key_metric": "494/494 pytest in 3.14s · 14/14 CC Switch dual-track steps"
+    },
+    {
+      "version": "v0.4.0",
+      "date": "2026-12-08",
+      "stage": "Platform Upgrade (ADR-006)",
+      "title": "Reproducible Benchmark Suite, Visual Analytics Dashboard & CI/Pages Loop",
+      "highlights": [
+        "Adopted ADR-006: 5-layer architecture (schemas / data / bench / site / .github + skills)",
+        "Shipped stdlib-only Tier 0 synthetic corpus runner & Tier 1 CC Switch zero-PII telemetry extractor",
+        "Built zero-build interactive ECharts 5 dashboard (offline file:// + GitHub Pages dual-mode)",
+        "Added automated GitHub Actions CI gate (Schema, PII/UUID, broken links, raw SHA-256) & Pages deploy"
+      ],
+      "key_metric": "Stdlib-only bench · Zero-build ECharts dashboard · Full CI gate"
+    }
+  ]
+}

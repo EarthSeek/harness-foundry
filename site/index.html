@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Windows AI Agent Execution Optimization — Empirical Benchmark & Analytics</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"
+          onerror="this.onerror=null;var s=document.createElement('script');s.src='https://unpkg.com/echarts@5.6.0/dist/echarts.min.js';document.head.appendChild(s);"></script>
+  <script src="data/bundle.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <div>
+          <h1>Windows AI Agent Optimization</h1>
+          <p class="subtitle">Empirical Comparative Benchmarks · Visual Analytics · Continuous Iteration</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="data-freshness" class="pill pill-accent">Loading data...</span>
+        <button id="theme-toggle" class="btn-ghost" type="button" title="Toggle Dark / Light Theme">☀ Light</button>
+      </div>
+    </div>
+    <nav class="subnav">
+      <div class="container subnav-inner">
+        <a href="#overview">Overview KPIs</a>
+        <a href="#fs-bench">Cross-OS Filesystem</a>
+        <a href="#speedups">Optimization Speedups</a>
+        <a href="#shell-sandbox">Shell &amp; Sandbox</a>
+        <a href="#tier1-telemetry">Tier 1 Token &amp; Latency</a>
+        <a href="#compat-matrix">6-Harness Matrix</a>
+        <a href="#timeline">Iteration &amp; Contribute</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container main-content">
+    <section id="overview" class="section">
+      <div class="section-head">
+        <div>
+          <h2>Executive Empirical Snapshot</h2>
+          <p class="muted">Zero fabricated numbers · Derived dynamically from schema-validated <code>data/*.json</code> · No model/reasoning downgrade</p>
+        </div>
+        <div class="badges-inline">
+          <span class="badge badge-pass">Zero Backend</span>
+          <span class="badge badge-info">Zero-PII CI Gate</span>
+          <span class="badge badge-warn">True-Billing Semantics</span>
+        </div>
+      </div>
+      <div id="kpi-grid" class="kpi-grid"></div>
+    </section>
+
+    <section id="fs-bench" class="section">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Cross-OS File Discovery (<code>fd</code>) &amp; Full-Text Search (<code>rg</code>)</h3>
+            <p class="muted" id="fs-corpus-desc">Windows Native NTFS vs WSL2 Linux ext4 vs Cross-9P (/mnt/d)</p>
+          </div>
+          <div class="controls">
+            <select id="tier0-run-select" class="select-input" aria-label="Select Tier 0 Run"></select>
+            <div class="segmented" role="group" aria-label="Axis Scale">
+              <button type="button" class="seg-btn active" data-scale="log">Log Scale</button>
+              <button type="button" class="seg-btn" data-scale="value">Linear</button>
+            </div>
+          </div>
+        </div>
+        <div id="chart-fs" class="chart-box"></div>
+        <div id="fs-table-wrap" class="table-wrap compact"></div>
+      </div>
+    </section>
+
+    <section id="speedups" class="section grid-2">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Before vs After Optimization Speedups</h3>
+            <p class="muted">Measured median speedup ratios (higher = faster)</p>
+          </div>
+          <select id="speedup-cat-filter" class="select-input" aria-label="Category Filter">
+            <option value="all">All Categories</option>
+            <option value="filesystem">Filesystem</option>
+            <option value="path_hygiene">PATH Hygiene</option>
+            <option value="shell">Shell Spawn</option>
+            <option value="package_cache">Package Cache</option>
+          </select>
+        </div>
+        <div id="chart-speedups" class="chart-box"></div>
+      </div>
+
+      <div id="shell-sandbox" class="card">
+        <div class="card-head">
+          <div>
+            <h3>Shell Spawn, Sandbox &amp; SSH Tunnel Latency</h3>
+            <p class="muted">Median milliseconds across native Windows, WSL2, bwrap &amp; ProxyCommand SSH</p>
+          </div>
+        </div>
+        <div id="chart-shell" class="chart-box"></div>
+      </div>
+    </section>
+
+    <section id="tier1-telemetry" class="section">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Tier 1 Real-Task Telemetry: True-Billing Tokens, Cost &amp; Latency</h3>
+            <p class="muted">Extracted read-only from CC Switch SQLite — strictly separating <code>fresh_input</code>, <code>cache_read</code>, <code>cache_write</code>, and <code>output</code></p>
+          </div>
+          <select id="tier1-run-select" class="select-input" aria-label="Select Tier 1 Experiment"></select>
+        </div>
+        <div id="tier1-meta-strip" class="meta-strip"></div>
+        <div class="grid-2 inner-grid">
+          <div>
+            <h4 class="subchart-title">True-Billing Token Composition</h4>
+            <div id="chart-tier1-tokens" class="chart-box chart-sm"></div>
+          </div>
+          <div>
+            <h4 class="subchart-title">Step Latency &amp; TTFT Distribution (ms)</h4>
+            <div id="chart-tier1-latency" class="chart-box chart-sm"></div>
+          </div>
+        </div>
+        <div id="tier1-arms-table" class="table-wrap compact"></div>
+      </div>
+    </section>
+
+    <section id="compat-matrix" class="section">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Six-Harness Windows + WSL2 Compatibility Matrix</h3>
+            <p class="muted" id="compat-subtitle">Verified on Windows 11 24H2 (26100.4652) + PowerShell 7.6.10 LTS MSI + WSL2</p>
+          </div>
+          <div class="controls">
+            <input id="compat-search" class="text-input" type="search" placeholder="Filter harness, sandbox, caveat...">
+            <select id="compat-filter" class="select-input" aria-label="Filter Compatibility">
+              <option value="all">All Harnesses (6)</option>
+              <option value="full">automount=false Full Compat</option>
+              <option value="mirror-verified">CC Switch Dual-Track Verified</option>
+              <option value="windows-native">Windows Native Recommended</option>
+            </select>
+          </div>
+        </div>
+        <div id="compat-table-wrap" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <section id="timeline" class="section grid-2">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Longitudinal Iteration Timeline</h3>
+            <p class="muted">From Phase 0 research baseline to continuous empirical platform</p>
+          </div>
+        </div>
+        <div id="timeline-list" class="timeline-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Reusable Agent Skills &amp; How to Contribute</h3>
+            <p class="muted">Skills are executable entrypoints synchronized with verified datasets</p>
+          </div>
+        </div>
+        <div id="skills-list" class="skills-list"></div>
+        <div class="contrib-box">
+          <h4>Submit Your Machine's Benchmark PR (3 Commands, Zero API)</h4>
+          <pre><code>python -X utf8 bench/run_tier0_env_bench.py --wsl-distro Ubuntu --wsl-user dev
+python -X utf8 bench/build_site_data.py
+python -X utf8 bench/validate_repo.py</code></pre>
+          <p class="muted small">All submissions pass automated Schema + Zero-PII/UUID + Broken-Link + Immutable Raw SHA-256 CI validation.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>EarthSeek · Windows AI Agent Execution Optimization · MIT License</span>
+      <span>Static Zero-Build Analytics (Offline <code>file://</code> &amp; GitHub Pages Compatible)</span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

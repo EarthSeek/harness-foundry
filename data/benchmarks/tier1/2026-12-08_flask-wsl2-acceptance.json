@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "run_id": "2026-12-08_flask-wsl2-acceptance",
+  "experiment_id": "FLASK-WSL2-ACCEPTANCE",
+  "recorded_at": "2026-12-08T11:05:59Z",
+  "design_mode": "single-acceptance",
+  "verdict": "acceptance-passed",
+  "task_summary": "End-to-end acceptance on pallets/flask (3.2.0.dev): clone, fd/rg search, uv venv/sync, AST->jq->SQLite WAL pipeline, and full pytest suite inside default Linux namespace sandbox",
+  "repo_under_test": "pallets/flask@49943b5a (3.2.0.dev)",
+  "billing_mode": "estimated_public_price",
+  "evidence_grade": "C+",
+  "quality_gate": {
+    "passed": true,
+    "tests_passed": 494,
+    "tests_total": 494,
+    "test_duration_s": 3.14,
+    "veto_triggered": false,
+    "notes": "494/494 pytest passed in 3.14s with zero warnings inside default Linux sandbox (Win11 26100.4652 not updated); outbound DNS and host conversations/ blocked by sandbox."
+  },
+  "arms": [
+    {
+      "arm_id": "wsl2-ubuntu26-ssh",
+      "label": "Antigravity SSH -> WSL2 Ubuntu 26.04 ext4 (Linux Sandbox)",
+      "harness": "Google Antigravity",
+      "harness_version": "2.35.1",
+      "exec_env": "WSL2 Ubuntu 26.04 ext4 (automount=false, interop=false)",
+      "sandbox_mode": "Linux Namespace Sandbox (default)",
+      "model": "gemini-4-neon-high",
+      "reasoning_effort": "high",
+      "steps": 14,
+      "wall_time_s": 291.0,
+      "latency_ms_min": 9407.0,
+      "latency_ms_median": 15498.5,
+      "latency_ms_max": 32856.0,
+      "ttft_ms_median": 6034.0,
+      "tokens": {
+        "fresh_input": 62304,
+        "cache_read": 470008,
+        "cache_write": 0,
+        "output": 19050
+      },
+      "cost_usd_est": 0.5432,
+      "command_failures": 0,
+      "manual_interventions": 0,
+      "telemetry_source": "cc-switch-sqlite-readonly"
+    }
+  ]
+}

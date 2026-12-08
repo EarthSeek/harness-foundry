@@ -1,0 +1,19 @@
+name: Propose Tier 1 Paired A/B Experiment
+description: Propose a controlled AB/BA real-task experiment following docs/VALIDATION_PLAN.md
+title: "[EXP] <Hypothesis Title>"
+labels: ["experiment", "tier-1"]
+body:
+  - type: textarea
+    id: hypothesis
+    attributes:
+      label: Isolated Variable & Hypothesis
+      placeholder: "State the single changed variable (A vs B) and why existing evidence is inconclusive."
+    validations:
+      required: true
+  - type: textarea
+    id: protocol
+    attributes:
+      label: Quality Gate & Billing Semantics Plan
+      placeholder: "Specify fixed repo commit, automated test suite, AB/BA alternation, and supplier token billing fields."
+    validations:
+      required: true

@@ -1,0 +1,37 @@
+# Changelog
+
+All notable empirical milestones, architectural decisions, and repository releases are documented in this file.
+
+## [0.4.0] - 2026-12-08 — Empirical Benchmark, Visual Analytics & Continuous Iteration Platform
+
+### Added
+- **Architecture Upgrade ([`ADR-006`](docs/decisions/ADR-006-empirical-benchmark-analytics-repository.md))**: Evolved the repository into a five-layer empirical benchmark, visual analytics, practices, and skills platform while keeping zero backend server and zero frontend build dependencies.
+- **JSON Schemas (`schemas/`)**: Added Draft 2020-12 schemas for Tier 0 environment benchmarks, Tier 1 real-task A/B & acceptance telemetry, and the 6-Harness compatibility matrix.
+- **Structured Sanitized Datasets (`data/`)**: Migrated verified Stage A–D benchmarks, live `pallets/flask` acceptance telemetry, 6-Harness compatibility matrix, and longitudinal iteration timeline into machine-readable JSON.
+- **Reproducible Stdlib-Only Benchmark Toolkit (`bench/`)**:
+  - `bench/run_tier0_env_bench.py`: Deterministic 4,000-file synthetic corpus & cross-OS Win NTFS / WSL2 `ext4` / Shell / `bwrap` / PATH benchmark runner.
+  - `bench/extract_tier1_telemetry.py`: Read-only zero-PII CC Switch SQLite telemetry extractor with true-billing breakdown and quality gate fields.
+  - `bench/build_site_data.py` & `bench/validate_repo.py`: Dual `bundle.json` + `bundle.js` static aggregator and unified local/CI gate.
+- **Zero-Build Interactive Visual Analytics Dashboard (`site/`)**: Offline (`file://`) and GitHub Pages-ready ECharts 5 dashboard with KPI cards, cross-OS filesystem/search charts (log/linear toggle & dataset switch), before/after optimization speedups, Tier 1 true-billing token/latency analytics, filterable 6-Harness compatibility matrix, and iteration timeline.
+- **Open-Source GitHub Engineering (`.github/`, `LICENSE`, `CONTRIBUTING.md`)**: Added CI validation workflow, GitHub Pages auto-deploy workflow, PR checklist, and structured Issue forms.
+
+## [0.3.0] - 2026-12-08 — Stage D Dual-Track Verification, Real Flask Acceptance & CC Switch Closure
+
+### Added & Verified
+- Hardened `Ubuntu` 26.04 loopback SSH backend (`wsl-ubuntu26`) for Antigravity `2.35.1` (`ProxyCommand` cold boot `4,977.2 ms`, warm `462.6 ms`, `ssh -T -D` SOCKS5 verified, Ubuntu `ssh.socket` masked).
+- Verified `pallets/flask` end-to-end inside Antigravity default Linux Namespace sandbox without Win11 OS update (`fd`/`rg` `0.02–0.03s`, `uv sync` 14 pkgs `37ms`, `pytest 494 passed in 3.14s`).
+- Fixed Linux sandbox `ripgrep` config visibility via `/etc/ripgreprc` (`W-09`) and added `Ubuntu-ZCode` non-invasive CLI foundation (`W-08`).
+- Closed CC Switch `4.0.48` Antigravity dual-track tracking via real-directory `%USERPROFILE%\.gemini\antigravity-acp` + WAL-folded `sqlite3.backup()` zero-wakeup sync (`14/14` steps + native latency/TTFT ingested).
+- Distilled Skill #3: `windows-wsl-dual-track-routing`.
+
+## [0.2.0] - 2026-12-07 — Stage A/B/C Windows + WSL2 + Six-Harness Baseline & Skills #1/#2
+
+### Added & Verified
+- Stage A Windows global rollout (`P2-01..P2-14`, `PowerShell 7.6.10 LTS MSI` fixing Codex `elevated` sandbox `Error 5 → 5/5 ExitCode 0`, same-volume `UV_CACHE_DIR` `1.52×`).
+- Stage B WSL2 common foundation (`W-01..W-06`, `appendWindowsPath=false` `37.2×`, 4,050-file identical corpus benchmark showing `ext4` `7.2×–10.3×` over Win NTFS and `42×–106×` over 9P).
+- Stage C six-harness audits (`DSH_PERMISSION_MODE=workspace-write`, non-admin NTFS Junction mounting across all 6 Harnesses) and Skills #1 (`windows-agent-preflight`) & #2 (`wsl2-agent-preflight`).
+
+## [0.1.0] - 2026-12-07 — Phase 0/0.5/1 Research Baseline & Codex Independent Review
+
+### Added
+- Archived 4 immutable deep research reports (`research/raw/`) with SHA-256 manifest, Evidence Ledger, Upstream Reuse Registry, ADRs `001..004`, Codex independent review closure, and Phase 1 passive baseline snapshot.

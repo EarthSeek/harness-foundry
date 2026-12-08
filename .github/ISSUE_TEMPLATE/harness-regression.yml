@@ -1,0 +1,33 @@
+name: Report Harness Version Regression or Compatibility Change
+description: Report a new bug, upstream fix, or OS/sandbox compatibility change for one of the 6 tracked Harnesses
+title: "[Compat] <Harness> <Version> — <Short Summary>"
+labels: ["compatibility", "regression"]
+body:
+  - type: dropdown
+    id: harness
+    attributes:
+      label: Affected Harness
+      options:
+        - Google Antigravity
+        - OpenAI Codex
+        - Anthropic Claude Code
+        - DeepSeek Harness (DSH)
+        - Zhipu ZCode
+        - Tencent WorkBuddy
+        - CC Switch / Cross-Harness
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Observed Versions (Harness, OS Build, PowerShell, WSL2)
+      placeholder: "e.g., Codex 26.1201, Win11 26100.9278, PS 7.6.10 MSI"
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Reproducible Evidence & Upstream Issue/PR Links (Zero PII)
+      placeholder: "Include exact exit codes, error messages (redacted), and upstream links."
+    validations:
+      required: true
