@@ -138,6 +138,33 @@ def main() -> int:
     else:
         errors.append("Missing data/timeline/iterations.json")
 
+    pb_p = repo / "data" / "playbooks" / "optimization-playbooks.json"
+    if pb_p.is_file():
+        pb_doc = json.loads(pb_p.read_text(encoding="utf-8"))
+        pb_items = pb_doc.get("items", [])
+        if not pb_items:
+            errors.append("data/playbooks/optimization-playbooks.json has empty items")
+        valid_scopes = {"global-win", "global-wsl2", "codex", "deepseek-harness", "workbuddy", "antigravity", "zcode", "claude-code"}
+        valid_prio = {"P0", "L1", "L2", "L3", "P3"}
+        for i, item in enumerate(pb_items):
+            if item.get("scope") not in valid_scopes:
+                errors.append(f"playbooks[{i}] invalid scope '{item.get('scope')}'")
+            if item.get("priority") not in valid_prio:
+                errors.append(f"playbooks[{i}] invalid priority '{item.get('priority')}'")
+            for k in ["id", "title_zh", "title_en", "why_zh", "why_en", "check_cmd", "fix_zh", "fix_en", "rollback_zh", "rollback_en"]:
+                if not item.get(k):
+                    errors.append(f"playbooks[{i}] missing '{k}'")
+    else:
+        errors.append("Missing data/playbooks/optimization-playbooks.json")
+
+    obs_p = repo / "data" / "telemetry" / "six-harness-observational-profile.json"
+    if obs_p.is_file():
+        obs_doc = json.loads(obs_p.read_text(encoding="utf-8"))
+        if not obs_doc.get("harnesses") or obs_doc.get("total_requests", 0) <= 0:
+            errors.append("data/telemetry/six-harness-observational-profile.json missing harnesses or requests")
+    else:
+        errors.append("Missing data/telemetry/six-harness-observational-profile.json")
+
     # 3. Site bundle freshness check
     expected_bundle = build_site_data.build_bundle(repo)
     expected_json = json.dumps(expected_bundle, indent=2, ensure_ascii=False) + "\n"

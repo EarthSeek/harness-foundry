@@ -119,6 +119,49 @@ code, pre {
 }
 .btn-ghost:hover { border-color: var(--accent); }
 
+.btn-primary {
+  background: var(--accent); color: #fff; border: 1px solid transparent;
+  border-radius: 8px; padding: 6px 14px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
+  transition: opacity 0.15s, transform 0.1s;
+}
+.btn-primary:hover { opacity: 0.92; }
+.btn-primary.copied { background: var(--emerald); }
+
+.card-highlight {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.scope-chips {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
+}
+.chip-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
+  cursor: pointer; user-select: none; transition: all 0.15s;
+}
+.chip-toggle.active {
+  background: var(--accent-soft); color: var(--text); border-color: var(--accent);
+}
+
+.prompt-panel {
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 14px; margin-bottom: 14px;
+}
+.prompt-panel-head {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;
+  font-size: 0.86rem;
+}
+.prompt-textarea {
+  width: 100%; resize: vertical; background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+  font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace; font-size: 0.78rem; line-height: 1.5;
+}
+.cmd-inline {
+  display: inline-block; max-width: 260px; overflow-x: auto; white-space: nowrap;
+  padding: 2px 6px; border-radius: 5px; background: var(--bg); border: 1px solid var(--border); font-size: 0.75rem;
+}
+
 .badges-inline { display: flex; gap: 8px; flex-wrap: wrap; }
 .badge {
   display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 6px;
@@ -143,7 +186,7 @@ code, pre {
 }
 .kpi-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .kpi-value { font-size: 1.65rem; font-weight: 700; margin: 6px 0 4px 0; letter-spacing: -0.02em; }
-.kpi-sub { font-size: 0.8rem; color: var(--muted); }
+.kpi-sub { font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
 .kpi-accent-emerald .kpi-value { color: var(--emerald); }
 .kpi-accent-sky .kpi-value { color: var(--sky); }
 .kpi-accent-amber .kpi-value { color: var(--amber); }

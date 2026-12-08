@@ -2,6 +2,14 @@
 
 All notable empirical milestones, architectural decisions, and repository releases are documented in this file.
 
+## [0.5.0] - 2026-12-08 — Multilingual (zh-CN/en), Equal-Depth 6-Harness Telemetry & One-Click Agent Self-Audit
+
+### Added
+- **Multilingual Support (`site/i18n.js` + `README.en.md`)**: Added extensible zero-dependency `简体中文 / English` switcher to the visual dashboard (persisted in `localStorage`, auto-detecting locale) and a full English [`README.en.md`](README.en.md) linked from [`README.md`](README.md).
+- **Equal-Depth Six-Harness Playbooks (`data/playbooks/optimization-playbooks.json` + `schemas/playbooks.schema.json`)**: Structured 19 bilingual prioritized actions (`P0 → L1 → L2 → L3 → P3`) with read-only check commands and exact rollback steps covering Global Windows, Global WSL2, **DeepSeek Harness (DSH)**, **Tencent WorkBuddy**, **OpenAI Codex**, **Google Antigravity**, **Zhipu ZCode**, and **Anthropic Claude Code**.
+- **One-Click Copy-to-Agent Self-Audit Generator**: Interactive Harness-checkbox prompt generator inside `site/index.html` plus standalone bilingual copy-paste guide [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md).
+- **Six-Harness Observational Telemetry (`bench/extract_multi_harness_profile.py` → `data/telemetry/six-harness-observational-profile.json`)**: Zero-PII 30-day aggregate profile across **11,694 real production requests** (per-row adjusted for cache-inclusive OpenAI Responses inputs), visualizing 90.4%–98.9% Prompt Cache dominance and median latency/TTFT across all 6 Harnesses.
+
 ## [0.4.0] - 2026-12-08 — Empirical Benchmark, Visual Analytics & Continuous Iteration Platform
 
 ### Added

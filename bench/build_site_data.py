@@ -69,6 +69,12 @@ def build_bundle(repo_root: Path) -> dict[str, Any]:
     tl_path = data_dir / "timeline" / "iterations.json"
     timeline = json.loads(tl_path.read_text(encoding="utf-8")) if tl_path.is_file() else {"milestones": []}
 
+    pb_path = data_dir / "playbooks" / "optimization-playbooks.json"
+    playbooks = json.loads(pb_path.read_text(encoding="utf-8")) if pb_path.is_file() else {"items": []}
+
+    obs_path = data_dir / "telemetry" / "six-harness-observational-profile.json"
+    observational = json.loads(obs_path.read_text(encoding="utf-8")) if obs_path.is_file() else {"harnesses": [], "total_requests": 0}
+
     skills = parse_skills(repo_root)
 
     # Derive deterministic summary KPIs from real data (no fabricated constants)
@@ -86,24 +92,28 @@ def build_bundle(repo_root: Path) -> dict[str, Any]:
 
     latest_date = max(
         [r.get("recorded_at", "")[:10] for r in tier0_runs + tier1_runs]
-        + [compatibility.get("updated_at", "")[:10]],
+        + [compatibility.get("updated_at", "")[:10], playbooks.get("updated_at", "")[:10]],
         default="",
     )
 
     return {
-        "bundle_version": "1.0",
+        "bundle_version": "1.1",
         "latest_data_date": latest_date,
         "summary": {
             "tier0_run_count": len(tier0_runs),
             "tier1_run_count": len(tier1_runs),
             "unique_machines": len(machines),
             "harnesses_tracked": len(compatibility.get("entries", [])),
+            "playbook_items": len(playbooks.get("items", [])),
+            "observational_requests": int(observational.get("total_requests", 0)),
             "skills_published": len(skills),
             "max_fs_speedup_x": round(max_search_speedup, 1),
             "max_path_speedup_x": round(max_path_speedup, 1),
         },
         "tier0_runs": tier0_runs,
         "tier1_runs": tier1_runs,
+        "observational_telemetry": observational,
+        "playbooks": playbooks,
         "compatibility": compatibility,
         "timeline": timeline,
         "skills": skills,

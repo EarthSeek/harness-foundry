@@ -9,8 +9,8 @@
 3. **Stage C — 六款 Harness 针对性专项优化（已完成）**：逐端完成 Codex、Antigravity、Claude Code、DSH、ZCode、WorkBuddy 实机深度审计、安全加固与免管理员 NTFS Junction 跨端 Skills 复用。
 4. **Stage D — Windows GUI + WSL2 原生后端双轨实战闭环（首个里程碑已完成）**：落地 Antigravity 回环 SSH → 强隔离 `Ubuntu` 26.04（`wsl-ubuntu26`）、完成 `pallets/flask` 默认 Linux 沙箱 494/494 单测验收与 `/etc/ripgreprc` 修复、打通 CC Switch `4.0.48` 双轨 14/14 步实库入账闭环并沉淀 Skill #3。
 5. **Stage E — 对比测试平台、可视化数据分析看板与 GitHub 开源持续迭代（当前主线，v0.4.0 本地 MVP 已落地）**：
-   - **M1+M2（已完成本地落地）**：`ADR-006` + `schemas/` + `data/`（历史实证 + 首份 4,000 文件标准合成语料实测 + `pallets/flask` Tier 1 遥测 + 六端兼容矩阵）+ `bench/`（零依赖 Tier 0/Tier 1/构建/校验脚本）+ `site/`（纯静态零构建 ECharts 5 看板）+ `.github/`（CI 门禁、GitHub Pages 自动发布、Issue/PR 模板）；
-   - **M3（待用户批准推进）**：由用户指定仓库名与公开/私有策略后创建并推送 GitHub、启用 GitHub Pages 在线看板，持续吸纳多机 Tier 0 提交与配对 AB/BA Tier 1 实验（`EXP-01..05`）并按版本追踪回归。
+   - **M1+M2（已完成本地落地，升级至 `v0.5.0`）**：`ADR-006` + `schemas/` + `data/`（历史实证 + 首份 4,000 文件标准合成语料实测 + `pallets/flask` Tier 1 遥测 + 全六端 11,694 次请求观测遥测 + 19 项六端优先级优化清单 + 六端兼容矩阵）+ `bench/`（零依赖 Tier 0/Tier 1/六端聚合/构建/校验脚本）+ `site/`（中英双语可扩展 ECharts 5 看板与一键发给本机 Agent 自查生成器）+ `README.en.md` / `docs/AGENT_SELF_AUDIT_PROMPT.md` + `.github/` CI/Pages/模板；
+   - **M3（待用户批准后推进）**：在 **`EarthSeek`** 组织下创建公开仓库 **`EarthSeek/windows-agent-optimization`**（MIT 协议）并推送启用 GitHub Pages 在线看板，持续吸纳多机 Tier 0 提交、配对 AB/BA Tier 1 实验（`EXP-01..05`）以及多语言（如日/韩）贡献。
 
 ---
 

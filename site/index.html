@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Windows AI Agent Execution Optimization — Empirical Benchmark & Analytics</title>
+  <title>Windows AI Agent Execution Optimization — Empirical Benchmarks & Visual Analytics</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"
           onerror="this.onerror=null;var s=document.createElement('script');s.src='https://unpkg.com/echarts@5.6.0/dist/echarts.min.js';document.head.appendChild(s);"></script>
+  <script src="i18n.js"></script>
   <script src="data/bundle.js"></script>
 </head>
 <body>
@@ -15,24 +16,29 @@
       <div class="brand">
         <div class="brand-dot"></div>
         <div>
-          <h1>Windows AI Agent Optimization</h1>
-          <p class="subtitle">Empirical Comparative Benchmarks · Visual Analytics · Continuous Iteration</p>
+          <h1 data-i18n="brandTitle">Windows AI Agent 执行优化</h1>
+          <p class="subtitle" data-i18n="brandSubtitle">可复现对比测试 · 可视化数据分析 · 六端优先级自查与持续迭代</p>
         </div>
       </div>
       <div class="topbar-actions">
-        <span id="data-freshness" class="pill pill-accent">Loading data...</span>
-        <button id="theme-toggle" class="btn-ghost" type="button" title="Toggle Dark / Light Theme">☀ Light</button>
+        <span id="data-freshness" class="pill pill-accent">Loading...</span>
+        <select id="lang-select" class="select-input" aria-label="Language">
+          <option value="zh-CN">🌐 简体中文</option>
+          <option value="en">🌐 English</option>
+        </select>
+        <button id="theme-toggle" class="btn-ghost" type="button">☀ Light</button>
       </div>
     </div>
     <nav class="subnav">
       <div class="container subnav-inner">
-        <a href="#overview">Overview KPIs</a>
-        <a href="#fs-bench">Cross-OS Filesystem</a>
-        <a href="#speedups">Optimization Speedups</a>
-        <a href="#shell-sandbox">Shell &amp; Sandbox</a>
-        <a href="#tier1-telemetry">Tier 1 Token &amp; Latency</a>
-        <a href="#compat-matrix">6-Harness Matrix</a>
-        <a href="#timeline">Iteration &amp; Contribute</a>
+        <a href="#overview" data-i18n="navOverview">核心结论 KPI</a>
+        <a href="#playbooks" data-i18n="navPlaybook">优先级清单 &amp; 一键自查</a>
+        <a href="#six-harness-telemetry" data-i18n="navSixHarness">六端真实遥测</a>
+        <a href="#fs-bench" data-i18n="navFs">跨 OS 文件与检索</a>
+        <a href="#speedups" data-i18n="navSpeedups">优化倍率与 Shell</a>
+        <a href="#tier1-telemetry" data-i18n="navTier1">Tier 1 真实任务</a>
+        <a href="#compat-matrix" data-i18n="navCompat">六端兼容矩阵</a>
+        <a href="#timeline" data-i18n="navTimeline">演进与贡献</a>
       </div>
     </nav>
   </header>
@@ -41,30 +47,81 @@
     <section id="overview" class="section">
       <div class="section-head">
         <div>
-          <h2>Executive Empirical Snapshot</h2>
-          <p class="muted">Zero fabricated numbers · Derived dynamically from schema-validated <code>data/*.json</code> · No model/reasoning downgrade</p>
+          <h2 data-i18n="overviewTitle">核心实证总览</h2>
+          <p class="muted" data-i18n="overviewSub"></p>
         </div>
         <div class="badges-inline">
-          <span class="badge badge-pass">Zero Backend</span>
-          <span class="badge badge-info">Zero-PII CI Gate</span>
-          <span class="badge badge-warn">True-Billing Semantics</span>
+          <span class="badge badge-pass" data-i18n="badgeZeroBackend">Zero Backend</span>
+          <span class="badge badge-info" data-i18n="badgeZeroPii">Zero-PII CI Gate</span>
+          <span class="badge badge-warn" data-i18n="badgeTrueBilling">True-Billing Semantics</span>
         </div>
       </div>
       <div id="kpi-grid" class="kpi-grid"></div>
+    </section>
+
+    <section id="playbooks" class="section">
+      <div class="card card-highlight">
+        <div class="card-head">
+          <div>
+            <h3 data-i18n="playbookTitle">清晰结论：按优先级优化清单 &amp; 一键发给本机 Agent 自查</h3>
+            <p class="muted" data-i18n="playbookSub"></p>
+          </div>
+          <select id="playbook-prio-filter" class="select-input" aria-label="Priority Filter">
+            <option value="all" data-i18n="prioAll">All Priorities</option>
+            <option value="P0" data-i18n="prioP0">P0</option>
+            <option value="L1" data-i18n="prioL1">L1</option>
+            <option value="L2" data-i18n="prioL2">L2</option>
+            <option value="L3" data-i18n="prioL3">L3</option>
+            <option value="P3" data-i18n="prioP3">P3</option>
+          </select>
+        </div>
+        <div id="scope-chips" class="scope-chips"></div>
+        <div class="prompt-panel">
+          <div class="prompt-panel-head">
+            <strong data-i18n="promptBoxTitle">一键复制发给本机 Agent</strong>
+            <button id="copy-prompt-btn" class="btn-primary" type="button" data-i18n="copyPromptBtn">📋 复制自查提示词</button>
+          </div>
+          <textarea id="agent-prompt-preview" class="prompt-textarea" rows="6" readonly></textarea>
+        </div>
+        <div id="playbook-table-wrap" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <section id="six-harness-telemetry" class="section">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 data-i18n="sixTitle">全六端真实生产观测遥测：Prompt Cache 命中率与步骤延迟全景</h3>
+            <p class="muted" id="six-harness-note" data-i18n="sixSub"></p>
+          </div>
+          <span class="badge badge-warn" data-i18n="sixBadgeObs">Observational Profile (Non-A/B)</span>
+        </div>
+        <div class="grid-2 inner-grid">
+          <div>
+            <h4 class="subchart-title" data-i18n="sixCacheTitle"></h4>
+            <div id="chart-six-cache" class="chart-box chart-sm"></div>
+          </div>
+          <div>
+            <h4 class="subchart-title" data-i18n="sixLatTitle"></h4>
+            <div id="chart-six-latency" class="chart-box chart-sm"></div>
+          </div>
+        </div>
+        <div id="six-harness-table" class="table-wrap compact"></div>
+      </div>
     </section>
 
     <section id="fs-bench" class="section">
       <div class="card">
         <div class="card-head">
           <div>
-            <h3>Cross-OS File Discovery (<code>fd</code>) &amp; Full-Text Search (<code>rg</code>)</h3>
-            <p class="muted" id="fs-corpus-desc">Windows Native NTFS vs WSL2 Linux ext4 vs Cross-9P (/mnt/d)</p>
+            <h3 data-i18n="fsTitle">跨 OS 文件发现 (fd) 与全文检索 (rg) 对比基准</h3>
+            <p class="muted" id="fs-corpus-desc"></p>
           </div>
           <div class="controls">
             <select id="tier0-run-select" class="select-input" aria-label="Select Tier 0 Run"></select>
             <div class="segmented" role="group" aria-label="Axis Scale">
-              <button type="button" class="seg-btn active" data-scale="log">Log Scale</button>
-              <button type="button" class="seg-btn" data-scale="value">Linear</button>
+              <button type="button" class="seg-btn active" data-scale="log" data-i18n="fsScaleLog">Log</button>
+              <button type="button" class="seg-btn" data-scale="value" data-i18n="fsScaleLinear">Linear</button>
             </div>
           </div>
         </div>
@@ -77,15 +134,15 @@
       <div class="card">
         <div class="card-head">
           <div>
-            <h3>Before vs After Optimization Speedups</h3>
-            <p class="muted">Measured median speedup ratios (higher = faster)</p>
+            <h3 data-i18n="speedupsTitle">优化前后实测提速倍率</h3>
+            <p class="muted" data-i18n="speedupsSub"></p>
           </div>
           <select id="speedup-cat-filter" class="select-input" aria-label="Category Filter">
-            <option value="all">All Categories</option>
-            <option value="filesystem">Filesystem</option>
-            <option value="path_hygiene">PATH Hygiene</option>
-            <option value="shell">Shell Spawn</option>
-            <option value="package_cache">Package Cache</option>
+            <option value="all" data-i18n="catAll">All</option>
+            <option value="filesystem" data-i18n="catFs">Filesystem</option>
+            <option value="path_hygiene" data-i18n="catPath">PATH Hygiene</option>
+            <option value="shell" data-i18n="catShell">Shell</option>
+            <option value="package_cache" data-i18n="catCache">Package Cache</option>
           </select>
         </div>
         <div id="chart-speedups" class="chart-box"></div>
@@ -94,8 +151,8 @@
       <div id="shell-sandbox" class="card">
         <div class="card-head">
           <div>
-            <h3>Shell Spawn, Sandbox &amp; SSH Tunnel Latency</h3>
-            <p class="muted">Median milliseconds across native Windows, WSL2, bwrap &amp; ProxyCommand SSH</p>
+            <h3 data-i18n="shellTitle">Shell 派生、OS 沙箱与回环 SSH 延迟</h3>
+            <p class="muted" data-i18n="shellSub"></p>
           </div>
         </div>
         <div id="chart-shell" class="chart-box"></div>
@@ -106,19 +163,19 @@
       <div class="card">
         <div class="card-head">
           <div>
-            <h3>Tier 1 Real-Task Telemetry: True-Billing Tokens, Cost &amp; Latency</h3>
-            <p class="muted">Extracted read-only from CC Switch SQLite — strictly separating <code>fresh_input</code>, <code>cache_read</code>, <code>cache_write</code>, and <code>output</code></p>
+            <h3 data-i18n="tier1Title">Tier 1 真实开源项目验收遥测</h3>
+            <p class="muted" data-i18n="tier1Sub"></p>
           </div>
           <select id="tier1-run-select" class="select-input" aria-label="Select Tier 1 Experiment"></select>
         </div>
         <div id="tier1-meta-strip" class="meta-strip"></div>
         <div class="grid-2 inner-grid">
           <div>
-            <h4 class="subchart-title">True-Billing Token Composition</h4>
+            <h4 class="subchart-title" data-i18n="tier1TokTitle"></h4>
             <div id="chart-tier1-tokens" class="chart-box chart-sm"></div>
           </div>
           <div>
-            <h4 class="subchart-title">Step Latency &amp; TTFT Distribution (ms)</h4>
+            <h4 class="subchart-title" data-i18n="tier1LatTitle"></h4>
             <div id="chart-tier1-latency" class="chart-box chart-sm"></div>
           </div>
         </div>
@@ -130,16 +187,16 @@
       <div class="card">
         <div class="card-head">
           <div>
-            <h3>Six-Harness Windows + WSL2 Compatibility Matrix</h3>
-            <p class="muted" id="compat-subtitle">Verified on Windows 11 24H2 (26100.4652) + PowerShell 7.6.10 LTS MSI + WSL2</p>
+            <h3 data-i18n="compatTitle">六款 Harness Windows + WSL2 兼容性矩阵</h3>
+            <p class="muted" id="compat-subtitle"></p>
           </div>
           <div class="controls">
-            <input id="compat-search" class="text-input" type="search" placeholder="Filter harness, sandbox, caveat...">
+            <input id="compat-search" class="text-input" type="search">
             <select id="compat-filter" class="select-input" aria-label="Filter Compatibility">
-              <option value="all">All Harnesses (6)</option>
-              <option value="full">automount=false Full Compat</option>
-              <option value="mirror-verified">CC Switch Dual-Track Verified</option>
-              <option value="windows-native">Windows Native Recommended</option>
+              <option value="all" data-i18n="compatAll">All</option>
+              <option value="full" data-i18n="compatFull">Full</option>
+              <option value="mirror-verified" data-i18n="compatMirror">Mirror Verified</option>
+              <option value="windows-native" data-i18n="compatWinNative">Win Native</option>
             </select>
           </div>
         </div>
@@ -151,8 +208,8 @@
       <div class="card">
         <div class="card-head">
           <div>
-            <h3>Longitudinal Iteration Timeline</h3>
-            <p class="muted">From Phase 0 research baseline to continuous empirical platform</p>
+            <h3 data-i18n="timelineTitle">纵向演进时间线</h3>
+            <p class="muted" data-i18n="timelineSub"></p>
           </div>
         </div>
         <div id="timeline-list" class="timeline-list"></div>
@@ -161,17 +218,18 @@
       <div class="card">
         <div class="card-head">
           <div>
-            <h3>Reusable Agent Skills &amp; How to Contribute</h3>
-            <p class="muted">Skills are executable entrypoints synchronized with verified datasets</p>
+            <h3 data-i18n="skillsTitle">面向 AI Agent 的可执行 Skills 与贡献</h3>
+            <p class="muted" data-i18n="skillsSub"></p>
           </div>
         </div>
         <div id="skills-list" class="skills-list"></div>
         <div class="contrib-box">
-          <h4>Submit Your Machine's Benchmark PR (3 Commands, Zero API)</h4>
+          <h4 data-i18n="contribTitle"></h4>
           <pre><code>python -X utf8 bench/run_tier0_env_bench.py --wsl-distro Ubuntu --wsl-user dev
+python -X utf8 bench/extract_multi_harness_profile.py
 python -X utf8 bench/build_site_data.py
 python -X utf8 bench/validate_repo.py</code></pre>
-          <p class="muted small">All submissions pass automated Schema + Zero-PII/UUID + Broken-Link + Immutable Raw SHA-256 CI validation.</p>
+          <p class="muted small" data-i18n="contribNote"></p>
         </div>
       </div>
     </section>
@@ -179,8 +237,8 @@ python -X utf8 bench/validate_repo.py</code></pre>
 
   <footer class="footer">
     <div class="container footer-inner">
-      <span>EarthSeek · Windows AI Agent Execution Optimization · MIT License</span>
-      <span>Static Zero-Build Analytics (Offline <code>file://</code> &amp; GitHub Pages Compatible)</span>
+      <span data-i18n="footerLeft"></span>
+      <span data-i18n="footerRight"></span>
     </div>
   </footer>
 

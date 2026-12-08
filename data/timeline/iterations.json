@@ -51,6 +51,18 @@
         "Added automated GitHub Actions CI gate (Schema, PII/UUID, broken links, raw SHA-256) & Pages deploy"
       ],
       "key_metric": "Stdlib-only bench · Zero-build ECharts dashboard · Full CI gate"
+    },
+    {
+      "version": "v0.5.0",
+      "date": "2026-12-08",
+      "stage": "i18n + 6-Harness Parity & Actionable Self-Audit",
+      "title": "Bilingual (zh-CN/en) Dashboard, 11,694-Request 6-Harness Telemetry & Copy-to-Agent Playbooks",
+      "highlights": [
+        "Added extensible i18n (zh-CN / en switcher in site/i18n.js + README.en.md) for international & Chinese teams",
+        "Extracted zero-PII 6-Harness observational telemetry (N=11,694 requests): proved 90.4%-98.9% Prompt Cache dominance across DSH, ZCode, Claude, WorkBuddy, Codex (semantics-adjusted), and Antigravity",
+        "Authored 19 prioritized bilingual playbooks (P0/L1/L2/L3/P3) bringing DSH, WorkBuddy, and Codex to full equal depth with one-click tailored copy-paste Agent self-audit prompt generator"
+      ],
+      "key_metric": "6/6 Harnesses 90.4%-98.9% cache hit · 19 playbooks · zh-CN/en i18n"
     }
   ]
 }

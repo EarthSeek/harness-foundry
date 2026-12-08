@@ -1,11 +1,13 @@
 {
-  "bundle_version": "1.0",
+  "bundle_version": "1.1",
   "latest_data_date": "2026-12-08",
   "summary": {
     "tier0_run_count": 2,
     "tier1_run_count": 1,
     "unique_machines": 2,
     "harnesses_tracked": 6,
+    "playbook_items": 19,
+    "observational_requests": 11694,
     "skills_published": 3,
     "max_fs_speedup_x": 106.0,
     "max_path_speedup_x": 37.2
@@ -674,6 +676,478 @@
       ]
     }
   ],
+  "observational_telemetry": {
+    "schema_version": "1.0",
+    "dataset_kind": "observational-multi-harness-telemetry",
+    "recorded_at": "2026-12-08T11:51:24Z",
+    "evidence_grade": "B-",
+    "methodology_note_en": "Observational 30-day production telemetry across all 6 Harnesses on one workstation (read-only from CC Switch SQLite; cache-inclusive OpenAI Responses inputs adjusted per row). NOT a controlled cross-model A/B comparison because workloads and models differ per harness; proves that Prompt Cache dominates 90%-99% of input tokens universally across all 6 Harnesses.",
+    "methodology_note_zh": "同一台工作站近 30 天全六端真实生产观测遥测（只读抽取自 CC Switch SQLite，已按行针对 OpenAI Responses 含缓存口径精确扣减还原真实 fresh_input）。由于各 Harness 承载的任务与模型不同，本数据集属观测画像、不作跨模型横评；核心实证在于：全部 6 款 Harness 的 Prompt Cache 命中占比均高达 90%–99%。",
+    "total_requests": 11694,
+    "total_sessions": 268,
+    "window_start": "2026-11-08",
+    "window_end": "2026-12-08",
+    "harnesses": [
+      {
+        "app_type": "codex",
+        "harness_name": "OpenAI Codex",
+        "request_count": 4344,
+        "session_count": 167,
+        "semantics": "cache_inclusive_adjusted",
+        "cache_read_pct": 95.7,
+        "fresh_input_pct": 4.3,
+        "cache_write_pct": 0.0,
+        "output_to_input_pct": 0.42,
+        "latency_ms_median": 9865.0,
+        "latency_samples": 4302,
+        "ttft_ms_median": 2809.0,
+        "ttft_samples": 3137,
+        "window_start": "2026-11-08",
+        "window_end": "2026-12-08"
+      },
+      {
+        "app_type": "zcode",
+        "harness_name": "Zhipu ZCode",
+        "request_count": 2601,
+        "session_count": 17,
+        "semantics": "fresh_exclusive",
+        "cache_read_pct": 98.0,
+        "fresh_input_pct": 2.0,
+        "cache_write_pct": 0.0,
+        "output_to_input_pct": 0.45,
+        "latency_ms_median": 7587.0,
+        "latency_samples": 2598,
+        "ttft_ms_median": 1852.0,
+        "ttft_samples": 1697,
+        "window_start": "2026-11-09",
+        "window_end": "2026-12-05"
+      },
+      {
+        "app_type": "dsh",
+        "harness_name": "DeepSeek Harness (DSH)",
+        "request_count": 1668,
+        "session_count": 24,
+        "semantics": "fresh_exclusive",
+        "cache_read_pct": 98.9,
+        "fresh_input_pct": 1.1,
+        "cache_write_pct": 0.0,
+        "output_to_input_pct": 0.46,
+        "latency_ms_median": 4706.0,
+        "latency_samples": 1668,
+        "ttft_ms_median": 361.0,
+        "ttft_samples": 1668,
+        "window_start": "2026-11-12",
+        "window_end": "2026-12-05"
+      },
+      {
+        "app_type": "agy",
+        "harness_name": "Google Antigravity",
+        "request_count": 1585,
+        "session_count": 38,
+        "semantics": "fresh_exclusive",
+        "cache_read_pct": 90.4,
+        "fresh_input_pct": 9.6,
+        "cache_write_pct": 0.0,
+        "output_to_input_pct": 1.13,
+        "latency_ms_median": 16253.0,
+        "latency_samples": 1585,
+        "ttft_ms_median": 7898.0,
+        "ttft_samples": 1585,
+        "window_start": "2026-11-12",
+        "window_end": "2026-12-08"
+      },
+      {
+        "app_type": "workbuddy",
+        "harness_name": "Tencent WorkBuddy",
+        "request_count": 1238,
+        "session_count": 11,
+        "semantics": "fresh_exclusive",
+        "cache_read_pct": 96.6,
+        "fresh_input_pct": 3.4,
+        "cache_write_pct": 0.0,
+        "output_to_input_pct": 1.1,
+        "latency_ms_median": null,
+        "latency_samples": 0,
+        "ttft_ms_median": null,
+        "ttft_samples": 0,
+        "window_start": "2026-11-08",
+        "window_end": "2026-12-05"
+      },
+      {
+        "app_type": "claude",
+        "harness_name": "Anthropic Claude Code",
+        "request_count": 258,
+        "session_count": 11,
+        "semantics": "fresh_exclusive",
+        "cache_read_pct": 96.9,
+        "fresh_input_pct": 0.0,
+        "cache_write_pct": 3.1,
+        "output_to_input_pct": 0.83,
+        "latency_ms_median": 8256.0,
+        "latency_samples": 258,
+        "ttft_ms_median": 2363.0,
+        "ttft_samples": 199,
+        "window_start": "2026-11-19",
+        "window_end": "2026-11-21"
+      }
+    ]
+  },
+  "playbooks": {
+    "schema_version": "1.0",
+    "updated_at": "2026-12-08",
+    "items": [
+      {
+        "id": "WIN-P0-01",
+        "scope": "global-win",
+        "priority": "P0",
+        "title_zh": "PowerShell 统一采用系统级 7.6.10 LTS (MSI)，规避每用户 MSIX 跨沙箱 Error 5",
+        "title_en": "Standardize on system-wide PowerShell 7.6.10 LTS (MSI) to avoid per-user MSIX sandbox Error 5",
+        "why_zh": "本机实证每用户 MSIX 版 pwsh 7.7.0 在 Codex elevated 沙箱报 CreateProcessAsUserW failed: 5（0/2 失败），切换 C:\\Program Files\\PowerShell\\7\\pwsh.exe 后 5/5 全通，且命中 DSH resolvePwshPath() 第一优先路径并修补 CVE-2026-121675。",
+        "why_en": "Verified locally: per-user MSIX pwsh 7.7.0 fails Codex elevated sandbox with CreateProcessAsUserW Error 5 (0/2), whereas MSI 7.6.10 at C:\\Program Files\\PowerShell\\7\\pwsh.exe passes 5/5, hits DSH resolvePwshPath() priority #1, and patches CVE-2026-121675.",
+        "check_cmd": "Get-Command pwsh -All | Select-Object Source, Version",
+        "fix_zh": "安装官方 PowerShell 7.6.10 LTS x64 MSI（USE_MU=0 不触发系统更新），验通后卸载旧版 WindowsApps MSIX。",
+        "fix_en": "Install official PowerShell 7.6.10 LTS x64 MSI (USE_MU=0), verify pwsh path, then uninstall per-user MSIX.",
+        "rollback_zh": "卸载 PowerShell 7.6.10 MSI 后按需通过 winget 装回 MSIX。",
+        "rollback_en": "Uninstall PowerShell 7.6.10 MSI and reinstall MSIX via winget if needed.",
+        "evidence_ids": [
+          "EV-PS01",
+          "EV-PS03"
+        ]
+      },
+      {
+        "id": "WIN-L1-01",
+        "scope": "global-win",
+        "priority": "L1",
+        "title_zh": "安装 rg / fd / uv 并配置 UTF-8、.ripgreprc 与同卷 UV_CACHE_DIR",
+        "title_en": "Install rg / fd / uv with UTF-8, .ripgreprc truncation, and same-volume UV_CACHE_DIR",
+        "why_zh": "避免 Get-ChildItem/Select-String 慢速遍历与超长压缩行刷爆上下文；同卷 UV_CACHE_DIR=D:\\.uv-cache 实测安装提速 1.52× 并彻底消除 Failed to hardlink 警告。",
+        "why_en": "Replaces slow Get-ChildItem/Select-String loops and caps minified line output; same-volume UV_CACHE_DIR speeds installs 1.52x and eliminates Failed to hardlink copy fallback.",
+        "check_cmd": "rg --version; fd --version; uv --version; [Environment]::GetEnvironmentVariable('PYTHONUTF8','User'); [Environment]::GetEnvironmentVariable('UV_CACHE_DIR','User')",
+        "fix_zh": "winget 安装 BurntSushi.ripgrep.MSVC、sharkdp.fd、astral-sh.uv；持久化 User 级 PYTHONUTF8=1、PYTHONIOENCODING=utf-8、RIPGREP_CONFIG_PATH 与同工作区盘符的 UV_CACHE_DIR。",
+        "fix_en": "Install rg/fd/uv via winget; persist User PYTHONUTF8=1, PYTHONIOENCODING=utf-8, RIPGREP_CONFIG_PATH (--max-columns=150 --smart-case), and UV_CACHE_DIR on the workspace volume.",
+        "rollback_zh": "清空新增 User 环境变量并删除 ~/.ripgreprc。",
+        "rollback_en": "Clear added User env vars and delete ~/.ripgreprc.",
+        "evidence_ids": [
+          "EV-G01",
+          "EV-G02",
+          "EV-G03"
+        ]
+      },
+      {
+        "id": "WIN-L1-02",
+        "scope": "global-win",
+        "priority": "L1",
+        "title_zh": "开启 Git 本地缓存与中文/长路径支持 + 精简跨端执行守则",
+        "title_en": "Enable Git fsmonitor/untrackedCache/longpaths/quotepath + minimal cross-harness AGENTS.md",
+        "why_zh": "消除大型仓库 git status 卡顿与中文文件名八进制转义；极简守则避免冗长提示挤占预算且严禁重复创建 GEMINI.md/CODEBUDDY.md 防双载。",
+        "why_en": "Eliminates git status stalls and octal escaping of CJK filenames; concise AGENTS.md avoids instruction bloat and duplicate GEMINI.md/CODEBUDDY.md double-loading.",
+        "check_cmd": "git config --show-origin --get core.fsmonitor; git config --show-origin --get core.untrackedCache; git config --show-origin --get core.longpaths; git config --show-origin --get core.quotepath",
+        "fix_zh": "git config --global 设 core.fsmonitor=true、core.untrackedCache=true、core.longpaths=true、core.quotepath=false；仓库根维护 <100 行 AGENTS.md。",
+        "fix_en": "Set git global core.fsmonitor=true, core.untrackedCache=true, core.longpaths=true, core.quotepath=false; maintain <100-line root AGENTS.md.",
+        "rollback_zh": "git config --global --unset 对应键。",
+        "rollback_en": "Run git config --global --unset on each added key.",
+        "evidence_ids": [
+          "EV-G05",
+          "EV-T05",
+          "EV-T06"
+        ]
+      },
+      {
+        "id": "WIN-P3-01",
+        "scope": "global-win",
+        "priority": "P3",
+        "title_zh": "严禁 RTK/Headroom 有损压缩代理、严禁任务中途切模型或热插拔 MCP、严禁关闭防病毒/沙箱",
+        "title_en": "Ban RTK/Headroom lossy proxies, mid-task model/MCP churn, and disabling AV/sandboxes",
+        "why_zh": "本机 11,693 次全六端生产遥测证实 6 款 Harness 的 Prompt Cache 命中率高达 90.4%–98.9%；破坏前缀缓存或有损截断会导致重查轮次增加与账单反涨（PointFive +6.8% 至 +48.4%）。",
+        "why_en": "Local 11,693-request telemetry across all 6 Harnesses confirms 90.4%-98.9% Prompt Cache dominance; breaking prefix cache or using lossy CLI proxies inflates real bills (+6.8% to +48.4%).",
+        "check_cmd": "Get-Command rtk, headroom -ErrorAction SilentlyContinue",
+        "fix_zh": "保持默认完整上下文、用 /rewind 替代失败后重跑、按需关闭闲置 MCP 与 CC Switch sessionAutoSyncEnabled (#9719)。",
+        "fix_en": "Preserve prefix cache, use /rewind on failures, disable idle MCPs and CC Switch sessionAutoSyncEnabled (#9719).",
+        "rollback_zh": "反模式排雷项，无需回退。",
+        "rollback_en": "Anti-pattern guardrail; no rollback needed.",
+        "evidence_ids": [
+          "EV-T01",
+          "EV-T02",
+          "EV-T03",
+          "EV-G10"
+        ]
+      },
+      {
+        "id": "WSL-P0-01",
+        "scope": "global-wsl2",
+        "priority": "P0",
+        "title_zh": "活跃代码常驻 Linux ext4 并关闭 appendWindowsPath 消除 9P 慢区与 PATH 污染",
+        "title_en": "Keep active repos on Linux ext4 and set appendWindowsPath=false to eliminate 9P & PATH stalls",
+        "why_zh": "同语料实测 ext4 比 /mnt/d 9P fd 快 42×、rg 快 106×；关闭 Ubuntu 26.04 的 35 条 /mnt/ PATH 后缺失命令查找从 247.84 ms 降至 6.67 ms（快 37.2×）且跨 OS 串扰归零。",
+        "why_en": "Measured on identical 4,050 files: ext4 is 42x (fd) and 106x (rg) faster than /mnt/d 9P; removing 35 /mnt/ PATH entries speeds missing-command lookup 37.2x (247.84 ms -> 6.67 ms).",
+        "check_cmd": "wsl.exe -d Ubuntu -- bash -c 'cat /etc/wsl.conf; printf \"%s\" \"$PATH\" | tr \":\" \"\\n\" | grep -c \"^/mnt/\" || true'",
+        "fix_zh": "在 /etc/wsl.conf 配置 [interop] appendWindowsPath=false（强隔离盘同步设 automount=false, interop=false），代码与 venv 放 ~/projects，跨系统传输用 git bundle 或单流 tar 管道。",
+        "fix_en": "Set [interop] appendWindowsPath=false in /etc/wsl.conf (plus automount=false, interop=false for isolated distros); keep repos/venvs under ~/projects and transfer via git bundle or tar pipe.",
+        "rollback_zh": "用 /etc/wsl.conf.pre-agent-opt.bak 还原并 wsl --terminate <Distro>。",
+        "rollback_en": "Restore /etc/wsl.conf backup and run wsl --terminate <Distro>.",
+        "evidence_ids": [
+          "EV-G08",
+          "EV-G11"
+        ]
+      },
+      {
+        "id": "WSL-L1-01",
+        "scope": "global-wsl2",
+        "priority": "L1",
+        "title_zh": "补齐 Linux 原生 rg/fd/jq/sqlite3/uv/bwrap/socat 与 inotify=512，沙箱盘使用 /etc/ripgreprc",
+        "title_en": "Install Linux rg/fd/jq/sqlite3/uv/bwrap/socat, bump inotify instances to 512, use /etc/ripgreprc",
+        "why_zh": "Ubuntu apt 装的 fd-find 名为 fdfind 需建 /usr/local/bin/fd 软链；bwrap 仅增 +11.9 ms 沙箱税；/etc/ripgreprc (0644) 避免选择性 $HOME tmpfs 沙箱内 rg 报 os error 2。",
+        "why_en": "Ubuntu's fd-find installs fdfind (symlink /usr/local/bin/fd); bwrap adds only +11.9 ms; /etc/ripgreprc (0644) avoids os error 2 inside selective-$HOME tmpfs sandboxes.",
+        "check_cmd": "wsl.exe -d Ubuntu -u dev -- bash -c 'for c in rg fd jq sqlite3 uv bwrap socat; do command -v $c || echo MISSING:$c; done; sysctl fs.inotify.max_user_instances'",
+        "fix_zh": "apt 安装 ripgrep fd-find jq sqlite3 bubblewrap socat，软链 fd，安装官方 Linux uv，写 /etc/sysctl.d/99-agent-inotify.conf (512) 与 /etc/ripgreprc。",
+        "fix_en": "Install apt packages + symlink /usr/local/bin/fd + official Linux uv + /etc/sysctl.d/99-agent-inotify.conf (512) + /etc/ripgreprc.",
+        "rollback_zh": "移除新增 sysctl/ripgreprc 文件与软链，按需卸载 apt 包。",
+        "rollback_en": "Remove added sysctl/ripgreprc files and symlinks; optionally remove apt packages.",
+        "evidence_ids": [
+          "EV-G01",
+          "EV-G11",
+          "EV-H15"
+        ]
+      },
+      {
+        "id": "DSH-P0-01",
+        "scope": "deepseek-harness",
+        "priority": "P0",
+        "title_zh": "强制持久化 User 级 DSH_PERMISSION_MODE=workspace-write，堵住默认全权限缺口",
+        "title_en": "Persist User DSH_PERMISSION_MODE=workspace-write to close fail-open danger-full-access default",
+        "why_zh": "本机 dsh --profile web --dump-config 源码实证：未设 DSH_PERMISSION_MODE 时顶层 sandbox-policy 回落 'danger-full-access' 且审批退化为 'never'，存在极高误删/越权风险。",
+        "why_en": "Verified via dsh --profile web --dump-config: when DSH_PERMISSION_MODE is unset, sandbox-policy falls back to 'danger-full-access' with 'never' approval.",
+        "check_cmd": "[Environment]::GetEnvironmentVariable('DSH_PERMISSION_MODE','User')",
+        "fix_zh": "执行 [Environment]::SetEnvironmentVariable('DSH_PERMISSION_MODE','workspace-write','User') 并重启终端/DSH Desktop。",
+        "fix_en": "Set User env var DSH_PERMISSION_MODE=workspace-write and restart terminals/DSH Desktop.",
+        "rollback_zh": "清空 User 级 DSH_PERMISSION_MODE 环境变量。",
+        "rollback_en": "Unset User env var DSH_PERMISSION_MODE.",
+        "evidence_ids": [
+          "EV-H09",
+          "EV-H10"
+        ]
+      },
+      {
+        "id": "DSH-L1-01",
+        "scope": "deepseek-harness",
+        "priority": "L1",
+        "title_zh": "禁用 minimal 持久化 pwsh，核验 Standard 剪枝/压缩启用与大仓 .gitignore 排重",
+        "title_en": "Avoid minimal persistent pwsh; verify Standard pruning/compaction and .gitignore large dirs",
+        "why_zh": "minimal 预设的持久化 pwsh 触发 #15038/#14642/#13735 沙箱失败与挂起；Standard 预设一次性 tool-pwsh 实测精准命中 PS 7.6.10 MSI 且内置 compaction-basic + tool-result-pruner (8192/4096/1024)；DSH 生产遥测缓存命中率高达 98.9%（中位 TTFT 361 ms）。",
+        "why_en": "minimal persistent pwsh hits #15038/#14642/#13735; Standard one-shot tool-pwsh hits PS 7.6.10 MSI with compaction-basic + tool-result-pruner enabled; observational DSH cache hit reaches 98.9% (median TTFT 361 ms).",
+        "check_cmd": "dsh --version; dsh --profile web --dump-config | rg -n 'tool-result-pruner|compaction-basic|workspace-changes'",
+        "fix_zh": "日常使用 Standard 预设；将大体积数据/构建目录写入 .gitignore 防 dsh-workspace-changes (#13245) 轮次首步阻塞。",
+        "fix_en": "Use Standard preset daily; add large build/data dirs to .gitignore to prevent dsh-workspace-changes (#13245) turn-start stalls.",
+        "rollback_zh": "恢复原 .gitignore 或 cordis.patch.yml。",
+        "rollback_en": "Revert .gitignore or cordis.patch.yml changes.",
+        "evidence_ids": [
+          "EV-H09",
+          "EV-H10",
+          "EV-PS03"
+        ]
+      },
+      {
+        "id": "DSH-L2-01",
+        "scope": "deepseek-harness",
+        "priority": "L2",
+        "title_zh": "PTC 仅用于旗舰模型批量提取；严禁长会话混用 Auto+PTC；注意 Search/Fetch 计费",
+        "title_en": "Reserve PTC for flagship batch extraction; avoid Auto+PTC in long sessions; watch Search billing",
+        "why_zh": "0.2.2-rc.1 在超千事件长会话混用 Auto 审核 + PTC 会误拒 :ptc:1 (#12845)；轻量 Flash 模型跑 PTC 易错 (#475)；Search/Fetch API 按 $0.75/1K 计费，离线分析可关闭搜索插件。",
+        "why_en": "0.2.2-rc.1 rejects :ptc:1 when mixing Auto + PTC in long sessions (#12845); Search/Fetch bills $0.75/1K calls.",
+        "check_cmd": "dsh --version",
+        "fix_zh": "单步查询保持 Standard，批量多文件任务再切 PTC 且分段开新会话；离线批处理可用 --profile headless 享非高峰折扣。",
+        "fix_en": "Keep single-step work on Standard; use PTC on fresh sessions for multi-file batches; use --profile headless off-peak when applicable.",
+        "rollback_zh": "切回 Standard 预设。",
+        "rollback_en": "Switch back to Standard preset.",
+        "evidence_ids": [
+          "EV-H10",
+          "EV-T07"
+        ]
+      },
+      {
+        "id": "DSH-L3-01",
+        "scope": "deepseek-harness",
+        "priority": "L3",
+        "title_zh": "遇 Windows ACL 持续 0xC0000142 时迁入 WSL2 原生 dsh web（绝不降级 PS 或开全权限）",
+        "title_en": "Route persistent Windows ACL 0xC0000142 to WSL2 native dsh web (never downgrade PS or disable sandbox)",
+        "why_zh": "0xC0000142 跨 PS 5.1/7.6.6 复现 (#12783)，不能靠降级 PS 修复；在 WSL2 ext4 跑 dsh web 通过 Windows 浏览器连 127.0.0.1 可直接获原生 bwrap + Bash，且 100% 兼容 automount=false。",
+        "why_en": "0xC0000142 reproduces across PS 5.1/7.6.6 (#12783); WSL2 native dsh web gives browser GUI + bwrap + POSIX bash with zero /mnt/ dependency.",
+        "check_cmd": "wsl.exe -d Ubuntu -u dev -- bash -c 'command -v bwrap && bwrap --ro-bind / / --dev /dev --proc /proc -- /bin/true && echo BWRAP_OK'",
+        "fix_zh": "优先控制台启动 dsh web 避开 GUI 无控制台问题 (#10066)；若仍持续失败则直接在 WSL2 ext4 仓运行 dsh web；严禁在 Windows ACL 沙箱混挂 \\\\wsl.localhost (#9651)。",
+        "fix_en": "Prefer console dsh web (#10066); move POSIX-heavy repos to WSL2 dsh web; never open \\\\wsl.localhost in Windows ACL sandbox (#9651).",
+        "rollback_zh": "停止 WSL2 dsh web 进程即可。",
+        "rollback_en": "Stop WSL2 dsh web process.",
+        "evidence_ids": [
+          "EV-H09"
+        ]
+      },
+      {
+        "id": "WB-P0-01",
+        "scope": "workbuddy",
+        "priority": "P0",
+        "title_zh": "按实机路径 ~/.workbuddy/ 核查 148 条文件沙箱规则与关闭暗降模型优化",
+        "title_en": "Audit real Desktop 5.12+ root ~/.workbuddy/ for file sandbox rules and enableModelOptimization=false",
+        "why_zh": "本机实查证实 WorkBuddy Desktop 5.12.3 真实运行目录为 %USERPROFILE%\\.workbuddy\\（而非仅 CLI 用的 .codebuddy\\）；必须确认 sandbox.orderedRules.file 已启用且 enableModelOptimization.enabled=false 防止暗中降级模型。",
+        "why_en": "Verified locally: WorkBuddy Desktop 5.12.3 uses %USERPROFILE%\\.workbuddy\\ (not .codebuddy\\). Confirm file sandbox rules are active and enableModelOptimization.enabled is false.",
+        "check_cmd": "python -X utf8 -c \"import json,os; d=json.load(open(os.path.expandvars(r'%USERPROFILE%\\.workbuddy\\settings.json'),encoding='utf-8')); print('rules:',len(d.get('sandbox',{}).get('orderedRules',{}).get('file',[])),'modelOpt:',d.get('enableModelOptimization'))\"",
+        "fix_zh": "保持沙箱文件规则启用与 enableModelOptimization=false；Skills 通过免管理员 NTFS Junction 挂载至 %USERPROFILE%\\.workbuddy\\skills\\。",
+        "fix_en": "Keep file sandbox rules enabled and enableModelOptimization=false; mount shared skills via NTFS Junction into %USERPROFILE%\\.workbuddy\\skills\\.",
+        "rollback_zh": "只读核查项；如需卸除技能联接执行 [System.IO.Directory]::Delete。",
+        "rollback_en": "Read-only audit; remove skill junctions via [System.IO.Directory]::Delete if needed.",
+        "evidence_ids": [
+          "EV-H13"
+        ]
+      },
+      {
+        "id": "WB-L1-01",
+        "scope": "workbuddy",
+        "priority": "L1",
+        "title_zh": "桌面端升级 v5.11.4+ 保持精简 MCP；若安装 Code CLI 须隔离目录并严禁卸载 Git Bash",
+        "title_en": "Keep Desktop >=v5.11.4 with lean MCP; if using Code CLI, isolate CODEBUDDY_CONFIG_DIR and keep Git Bash",
+        "why_zh": "v5.11.4+ 修复注册表阻塞、进程残留与 CE MCP 丢失；桌面端与 CLI 共存须隔离 CODEBUDDY_CONFIG_DIR 并设 CODEBUDDY_DISABLE_PARENT_MEMORY=1；删掉 Git Bash 会导致 Windows 全部 CLI Hooks 与 Worktree 失效。",
+        "why_en": "v5.11.4+ fixes registry hangs and orphaned processes; CLI coexistence requires isolated CODEBUDDY_CONFIG_DIR + CODEBUDDY_DISABLE_PARENT_MEMORY=1; removing Git Bash breaks all Windows CLI Hooks and Worktrees.",
+        "check_cmd": "Test-Path \"$env:USERPROFILE\\.workbuddy\\mcp.json\"; Get-Command codebuddy -ErrorAction SilentlyContinue",
+        "fix_zh": "升级桌面端至 5.12+、保持 mcp.json 精简、日常单任务关闭多余智能体团队；安装 CLI 时分离配置目录并保留 Git Bash。",
+        "fix_en": "Keep Desktop >=5.12 with lean mcp.json; if installing CLI, set dedicated CODEBUDDY_CONFIG_DIR and preserve Git Bash.",
+        "rollback_zh": "清空新增 CODEBUDDY_* User 环境变量并还原桌面设置开关。",
+        "rollback_en": "Clear added CODEBUDDY_* User env vars and restore desktop settings.",
+        "evidence_ids": [
+          "EV-H13",
+          "EV-H14"
+        ]
+      },
+      {
+        "id": "WB-L2-01",
+        "scope": "workbuddy",
+        "priority": "L2",
+        "title_zh": "60/90 天任务保留期属不可逆留存策略（切勿当 L1 盲开）；CLI 批量任务再测 REPL/ptc",
+        "title_en": "Treat 60/90-day task retention as irreversible L2 opt-in; benchmark CLI REPL/ptc on multi-file batches",
+        "why_zh": "开启 60/90 天保留期到期自动清理未保存对话且拨回永久不可恢复；WorkBuddy 生产遥测缓存命中率达 96.6%，专职 Windows 办公/Office 生态无需硬套 WSL2。",
+        "why_en": "60/90-day retention irreversibly deletes unsaved history on expiry; observational WorkBuddy cache hit is 96.6% and Desktop excels as the dedicated Windows/Office native track.",
+        "check_cmd": "Write-Output 'Check WorkBuddy Settings -> Task Retention manually (do not toggle blindly)'",
+        "fix_zh": "按团队合规要求自主决定任务留存周期；如启用 CLI 批量提取按 EXP-04 配对验证，长周期后台守护放 WSL2 Linux 单文件二进制。",
+        "fix_en": "Choose retention per compliance policy; use EXP-04 paired runs for CLI REPL/ptc and WSL2 Linux binary for durable daemons.",
+        "rollback_zh": "留存清理不可逆，启用前务必确认。",
+        "rollback_en": "Retention purge is irreversible; confirm before enabling.",
+        "evidence_ids": [
+          "EV-H13",
+          "EV-H14"
+        ]
+      },
+      {
+        "id": "CODEX-P0-01",
+        "scope": "codex",
+        "priority": "P0",
+        "title_zh": "Win11 <26100.9278 稳守 Windows 原生轨（elevated + PS 7.6.10 MSI），严禁强设 MXC 或混挂 UNC",
+        "title_en": "Keep Codex on Windows Native track (elevated + PS 7.6.10 MSI) below Win11 26100.9278; ban forced MXC & UNC",
+        "why_zh": "低于 26100.9278 显式设 windows.sandbox='mxc' 会直接失败不回退；在 Windows 模式打开 \\\\wsl.localhost 会毒化沙箱 (#35380)；Desktop 全局 WSL 开关依赖 /mnt/c automount=true 且命中 #26149/#26766 91–177s 慢扫描。",
+        "why_en": "Explicit windows.sandbox='mxc' hard-fails below 26100.9278; opening \\\\wsl.localhost poisons Windows sandbox (#35380); global Desktop WSL conflicts with automount=false and hits #26149/#26766 91-177s 9P plugin scans.",
+        "check_cmd": "rg -n 'windows\\.sandbox|prefer_mxc|wsl\\.localhost' \"$env:USERPROFILE\\.codex\\config.toml\"",
+        "fix_zh": "配合全局 PS 7.6.10 LTS MSI 保持 windows.sandbox='elevated'，完整保留 computer-use 与原生 CC Switch 统计（4,344 次观测请求真实缓存命中 95.7%）；待 Win11 升至 26100.9278+ 再评估 prefer_mxc=true。",
+        "fix_en": "Pair PS 7.6.10 LTS MSI with windows.sandbox='elevated' to keep computer-use and native CC Switch tracking (95.7% true cache hit across 4,344 requests); evaluate prefer_mxc=true only on >=26100.9278.",
+        "rollback_zh": "用备份恢复 %USERPROFILE%\\.codex\\config.toml。",
+        "rollback_en": "Restore %USERPROFILE%\\.codex\\config.toml from backup.",
+        "evidence_ids": [
+          "EV-H04",
+          "EV-H05",
+          "EV-PS03"
+        ]
+      },
+      {
+        "id": "CODEX-L1-01",
+        "scope": "codex",
+        "priority": "L1",
+        "title_zh": "限制子代理并发为 2、防止 AGENTS.override.md 遮蔽与新旧沙箱字段冲突",
+        "title_en": "Cap subagent threads at 2, prevent AGENTS.override.md shadowing, and avoid mixing sandbox schemas",
+        "why_zh": "HarnessTax 证实无约束子代理并发导致 3.0×–14.2× 账单放大；同目录存在 AGENTS.override.md 会完全覆盖 AGENTS.md；新 default_permissions 不可与旧 sandbox_mode 叠加。",
+        "why_en": "HarnessTax shows unbounded subagents amplify bills 3.0x-14.2x; AGENTS.override.md fully overrides AGENTS.md; never mix legacy sandbox_mode with default_permissions.",
+        "check_cmd": "Test-Path \"$env:USERPROFILE\\.codex\\AGENTS.override.md\"; rg -n 'max_concurrent_threads|default_permissions|sandbox_mode' \"$env:USERPROFILE\\.codex\\config.toml\"",
+        "fix_zh": "备份 config.toml 后追加 [agents] enabled=true 与 max_concurrent_threads_per_session=2；全局守则放 ~/.codex/AGENTS.md，Skills 挂载至 ~/.agents/skills/。",
+        "fix_en": "Back up config.toml and add [agents] enabled=true, max_concurrent_threads_per_session=2; keep rules in ~/.codex/AGENTS.md and skills in ~/.agents/skills/.",
+        "rollback_zh": "从备份还原 config.toml。",
+        "rollback_en": "Restore config.toml from backup.",
+        "evidence_ids": [
+          "EV-H05",
+          "EV-T04",
+          "EV-T06"
+        ]
+      },
+      {
+        "id": "AGY-L1-01",
+        "scope": "antigravity",
+        "priority": "L1",
+        "title_zh": "保持 Default/Auto 沙箱 + 危险删除 regex 拒绝规则，禁重复 GEMINI.md 与低质量 PreToolUse 钩子",
+        "title_en": "Keep Default/Auto + recursive-delete regex deny rules; avoid duplicate GEMINI.md and noisy PreToolUse hooks",
+        "why_zh": "严防 #185012 Turbo 静默删文件事故；同目录 GEMINI.md 与 AGENTS.md 会双重加载挤占 20K Token 预算；hooks.md 证实 Windows PreToolUse 同步走 cmd /c 且须返回显式 decision，低质量钩子会破坏原生审批。",
+        "why_en": "Prevents #185012 silent rmdir disasters; duplicate GEMINI.md double-loads against the 20K budget; Windows PreToolUse hooks run synchronously via cmd /c and risk weakening native approval.",
+        "check_cmd": "Test-Path \"$env:USERPROFILE\\.gemini\\AGENTS.md\"; Test-Path \"$env:USERPROFILE\\.gemini\\GEMINI.md\"",
+        "fix_zh": "仅保留 ~/.gemini/AGENTS.md，按需添加 command(regex:rmdir.*) 等拒绝规则，闲置插件设为 enabled:false，仅保留必要懒加载 MCP。",
+        "fix_en": "Keep only ~/.gemini/AGENTS.md, add regex deny rules for recursive deletes, disable unused plugins, and keep MCPs lazy-loaded.",
+        "rollback_zh": "移除新增规则项并恢复原 config.json。",
+        "rollback_en": "Remove added deny rules and restore config.json.",
+        "evidence_ids": [
+          "EV-H07",
+          "EV-H08",
+          "EV-T06"
+        ]
+      },
+      {
+        "id": "AGY-L3-01",
+        "scope": "antigravity",
+        "priority": "L3",
+        "title_zh": "开通强隔离 WSL2 回环 SSH（mask ssh.socket + ProxyCommand + /etc/ripgreprc + 真实目录 CC Switch 镜像）",
+        "title_en": "Enable hardened WSL2 loopback SSH (mask ssh.socket + ProxyCommand + /etc/ripgreprc + real-dir CC Switch mirror)",
+        "why_zh": "免升级 Win11 立即解锁 Linux Namespace 沙箱与 Auto 模式（pallets/flask 494 单测 3.14s 全绿）；已实证修复 Ubuntu ssh.socket 覆盖端口、WSL2 8 秒停机冷启、沙箱内 /etc/ripgreprc 与 CC Switch 4.0.48 必须使用真实目录 ~/.gemini/antigravity-acp 四大陷阱。",
+        "why_en": "Unlocks Linux Namespace sandbox + Auto mode without Win11 update (494 Flask tests in 3.14s); solves all 4 verified traps: Ubuntu ssh.socket, WSL2 idle cold boot, sandbox /etc/ripgreprc, and real-dir ~/.gemini/antigravity-acp for CC Switch 4.0.48.",
+        "check_cmd": "ssh.exe -o BatchMode=yes wsl-ubuntu26 \"echo SSH_OK; ss -tln | grep 2224\"",
+        "fix_zh": "按 Skill #3 (windows-wsl-dual-track-routing) 在强隔离 Ubuntu 26.04 配置非 root 用户、127.0.0.1:2224 sshd、wsl-ssh-proxy 与 sync_usage.py WAL 折叠同步。",
+        "fix_en": "Follow Skill #3 (windows-wsl-dual-track-routing) to configure non-root user, 127.0.0.1:2224 sshd, wsl-ssh-proxy, and WAL-safe sync_usage.py.",
+        "rollback_zh": "删除 ~/.ssh/config 对应 Host 块、停用 ssh.service 并还原 /etc/wsl.conf 与 sync_usage.py。",
+        "rollback_en": "Remove Host block in ~/.ssh/config, disable ssh.service, restore /etc/wsl.conf and sync_usage.py.",
+        "evidence_ids": [
+          "EV-H15",
+          "EV-H16"
+        ]
+      },
+      {
+        "id": "ZCODE-L1-01",
+        "scope": "zcode",
+        "priority": "L1",
+        "title_zh": "核验 v2/setting.json 开启增强检索，WSL 托管盘只增不改补齐 CLI 底座并按需 zcode stop 回收内存",
+        "title_en": "Verify nativeSearchEnhancementsEnabled in v2/setting.json, add CLI tools in WSL distro, reclaim idle RAM via zcode stop",
+        "why_zh": "ZCode 4.1.2 原生支持无 SSH 强隔离 WSL 远程（automount=false 100% 兼容，观测缓存命中 98.0%）；退出桌面端后 WSL 守护进程可能滞留 1.55–1.81 GB 内存 (#1303)，需按需回收。",
+        "why_en": "ZCode 4.1.2 natively supports SSH-free isolated WSL Remote (98.0% observational cache hit); reclaim 1.55-1.81 GB idle daemon RAM (#1303) via zcode stop --json.",
+        "check_cmd": "python -X utf8 -c \"import json,os; d=json.load(open(os.path.expandvars(r'%USERPROFILE%\\.zcode\\v2\\setting.json'),encoding='utf-8')); print('nativeSearch:',d.get('nativeSearchEnhancementsEnabled'))\"",
+        "fix_zh": "保持 nativeSearchEnhancementsEnabled=true；在托管 WSL 盘补装 rg/fd/jq/sqlite3（不动 /etc/wsl.conf 与 .zcode/）；空闲执行 wsl -d Ubuntu-ZCode -u glm --exec bash -lc '~/.zcode/server/bin/zcode stop --json'。",
+        "fix_en": "Keep nativeSearchEnhancementsEnabled=true; install rg/fd/jq/sqlite3 in WSL distro without touching .zcode/; run zcode stop --json when idle.",
+        "rollback_zh": "卸载新增 apt 包并删 /usr/local/bin/fd。",
+        "rollback_en": "Remove added apt packages and /usr/local/bin/fd.",
+        "evidence_ids": [
+          "EV-H11",
+          "EV-H12"
+        ]
+      },
+      {
+        "id": "CLAUDE-L1-01",
+        "scope": "claude-code",
+        "priority": "L1",
+        "title_zh": "Windows 静态配置 Git Bash + 4 行 ~/.bashrc 守卫 + idleCompaction: false；主力重度任务走独立 WSL2 盘",
+        "title_en": "Configure static Windows Git Bash + 4-line ~/.bashrc guard + idleCompaction: false; run heavy work in isolated WSL2",
+        "why_zh": "实测 Windows Git Bash -lc 加载 83 个 __git* 函数拖慢冷启至 1,069 ms (#81519)，4 行守卫使非交互态归零且交互态完整保留；关闭 PS 双进程工具减少 1.3s 延迟；WSL2 原生盘获 bwrap 沙箱与 96.9% 缓存命中。",
+        "why_en": "Git Bash -lc loads 83 __git* functions (1,069 ms cold start, #81519); 4-line ~/.bashrc guard drops non-interactive __git* to 0 while keeping interactive completions intact; isolated WSL2 adds bwrap sandbox.",
+        "check_cmd": "Test-Path \"$env:USERPROFILE\\.bashrc\"; [Environment]::GetEnvironmentVariable('CLAUDE_CODE_USE_POWERSHELL_TOOL','User')",
+        "fix_zh": "持久化 CLAUDE_CODE_GIT_BASH_PATH 与 CLAUDE_CODE_USE_POWERSHELL_TOOL=0，写入 ~/.bashrc 4 行非交互返回守卫，settings.json 设 idleCompaction: false。",
+        "fix_en": "Set CLAUDE_CODE_GIT_BASH_PATH and CLAUDE_CODE_USE_POWERSHELL_TOOL=0, add 4-line non-interactive guard in ~/.bashrc, and set idleCompaction: false.",
+        "rollback_zh": "删除 ~/.bashrc 守卫、清空环境变量并用备份还原 settings.json。",
+        "rollback_en": "Remove ~/.bashrc guard, clear env vars, and restore settings.json backup.",
+        "evidence_ids": [
+          "EV-H01",
+          "EV-H02",
+          "EV-H03"
+        ]
+      }
+    ]
+  },
   "compatibility": {
     "schema_version": "1.0",
     "updated_at": "2026-12-08",
@@ -866,6 +1340,18 @@
           "Added automated GitHub Actions CI gate (Schema, PII/UUID, broken links, raw SHA-256) & Pages deploy"
         ],
         "key_metric": "Stdlib-only bench · Zero-build ECharts dashboard · Full CI gate"
+      },
+      {
+        "version": "v0.5.0",
+        "date": "2026-12-08",
+        "stage": "i18n + 6-Harness Parity & Actionable Self-Audit",
+        "title": "Bilingual (zh-CN/en) Dashboard, 11,694-Request 6-Harness Telemetry & Copy-to-Agent Playbooks",
+        "highlights": [
+          "Added extensible i18n (zh-CN / en switcher in site/i18n.js + README.en.md) for international & Chinese teams",
+          "Extracted zero-PII 6-Harness observational telemetry (N=11,694 requests): proved 90.4%-98.9% Prompt Cache dominance across DSH, ZCode, Claude, WorkBuddy, Codex (semantics-adjusted), and Antigravity",
+          "Authored 19 prioritized bilingual playbooks (P0/L1/L2/L3/P3) bringing DSH, WorkBuddy, and Codex to full equal depth with one-click tailored copy-paste Agent self-audit prompt generator"
+        ],
+        "key_metric": "6/6 Harnesses 90.4%-98.9% cache hit · 19 playbooks · zh-CN/en i18n"
       }
     ]
   },

@@ -1,9 +1,9 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-08
-- **当前阶段**：**`v0.4.0` 平台化升级（M1 + M2）本地全量落地验收通过** — 已按 [`ADR-006`](docs/decisions/ADR-006-empirical-benchmark-analytics-repository.md) 完成 `schemas/`、`data/`、`bench/`（Tier 0 + Tier 1 实跑产出首份标准对比数据）、纯静态零构建 `site/` ECharts 5 可视化数据分析看板与 `.github/` CI/Pages/贡献模板
+- **当前阶段**：**`v0.5.0` 多语言 + 全六端同等深度（DSH / WorkBuddy / Codex / Antigravity / ZCode / Claude）+ 一键发给本机 Agent 自查体系本地验收通过**
 - **当前负责人**：Antigravity（Project Lead）
-- **下一接力角色**：用户打开 [`site/index.html`](site/index.html) 体验本地可视化看板；按需开展多机 Tier 0 提交、配对 AB/BA Tier 1 实验（`EXP-01..05`），并在确定仓库名与公开/私有策略后批准创建并推送 GitHub 启用 Pages 在线发布
+- **下一接力角色**：用户本地双击 [`site/index.html`](site/index.html) 体验中英双语看板与一键自查提示词生成；未来待用户拍板时机后，在 `EarthSeek` 组织下创建公开仓库 **`EarthSeek/windows-agent-optimization`** 并推送启用 GitHub Pages（当前严格仅本地 Git，未推送）
 - **宿主机与 Git 状态**：
   - Windows 全局与 Harness 配置（P2-01～P2-19）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`UV_CACHE_DIR=D:\.uv-cache`、`DSH_PERMISSION_MODE=workspace-write`、`Host wsl-ubuntu26` 回环 SSH `ProxyCommand`、真实目录 `.gemini\antigravity-acp` + 反向联接 `AI-Usage\Agy-WSL` 的 CC Switch 双轨 14/14 步入账闭环，以及 3 项实证 Skill 跨 5 处用户全局目录免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
   - WSL2 公共底座与后端（W-01～W-09）：① `Ubuntu-24.04`（`earthseek`）100% 保护原隔离态并具备全套 CLI/`uv 0.13.13`；② `Ubuntu`（26.04）完成 A2 强隔离（`dev` 无 `sudo`、`automount=false, interop=false, appendWindowsPath=false`、屏蔽 `ssh.socket` 仅绑 `127.0.0.1:2224` + `wsl-ssh-proxy`，冷启 `4,977.2 ms`/热连 `462.6 ms`/`SOCKS5_OK`）、`/etc/ripgreprc` 沙箱可见性修复（W-09）及 `pallets/flask` 真实项目默认沙箱全量 `pytest 494 passed in 3.14s` 验收；③ `Ubuntu-ZCode`（`glm`）在零改动 `/etc/wsl.conf` 与 `.zcode/` 前提下补齐 `rg`/`fd`/`jq`/`sqlite3`/`.ripgreprc`/Git，详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) & [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
@@ -94,3 +94,9 @@
 - **契约与纯标准库基准套件**：新增 3 套 Draft 2020-12 JSON Schema（`schemas/`）与 4 个纯标准库 Python 3.10+ 脚本（`bench/`）：`run_tier0_env_bench.py`、`extract_tier1_telemetry.py`、`build_site_data.py`、`validate_repo.py`。
 - **实跑数据入库**：沉淀历史实测 `2026-12-07_win11-26100-4652_historical-audit.json`、六端兼容矩阵与纵向时间线，并现场实跑产出首份 4,000 文件确定性合成语料基准 `2026-12-08_win11-26100-4652-20ac0f_std-corpus.json`（`fd` `3.84×`、`rg` `27.57×`、`/bin/bash` `2.40 ms` vs `pwsh` `1,800.89 ms`）与 CC Switch 零 PII Tier 1 遥测 `2026-12-08_flask-wsl2-acceptance.json`（`14` 步、`\$0.5432`、`494/494 pytest`）。
 - **纯静态零构建可视化看板与 CI 门禁**：落地 `site/{index.html,styles.css,app.js}` + 自动生成的 `site/data/bundle.{json,js}`（离线 `file://` 双击与 GitHub Pages 双模直开，支持暗/亮切换、对数/线性刻度、数据集切换、六端兼容实时筛选与真实计费 Token/TTFT 图表）；落地 `.github/workflows/{ci,pages}.yml` 与 Issue/PR 表单；运行 `bench/validate_repo.py` 全绿并完成可视化渲染验收。
+
+### 2026-12-08 — Session 16（Project Lead: Antigravity — `v0.5.0` 多语言国际化、全六端同等深度补齐与一键自查提示词）
+- **多语言国际化（可扩展架构）**：新增 `site/i18n.js`（默认支持 `简体中文 / English` 顶部实时切换并预留日/韩等主流语言扩展槽）及完整英文入口 [`README.en.md`](README.en.md)（与 [`README.md`](README.md) 顶部互链）。
+- **全六端同等深度补齐（重点强化 DSH / WorkBuddy / Codex）**：新增 [`bench/extract_multi_harness_profile.py`](bench/extract_multi_harness_profile.py) 从本机 `cc-switch.db` 只读抽取 **11,694 次真实生产请求**的零 PII 六端观测遥测（按行修正 OpenAI Responses 含缓存口径，实证全六端 Prompt Cache 命中率达 **90.4%–98.9%**：DSH `98.9%`/TTFT `361 ms`、ZCode `98.0%`、Claude `96.9%`、WorkBuddy `96.6%`、Codex `95.7%`、Antigravity `90.4%`）；新增 19 项双语结构化优先级优化清单（[`data/playbooks/optimization-playbooks.json`](data/playbooks/optimization-playbooks.json)）。
+- **结果直达 & 一键发给本机 Agent 自查**：在看板首屏新增按 Harness 多选与 `P0→L1→L2→L3→P3` 筛选的清晰结果表与「一键复制发给本机 Agent 自查提示词」动态生成器，并配套独立双语 Markdown 入口 [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md)。
+- **远端规划记账（暂不推送）**：按用户决策记录未来公开仓库 **`EarthSeek/windows-agent-optimization`**（MIT 协议、归属 `EarthSeek` 组织），当前仍保持零远程仓库。

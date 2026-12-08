@@ -1,16 +1,25 @@
+<div align="right">
+
+**简体中文** | [English](README.en.md)
+
+</div>
+
 # Windows AI Agent Execution Optimization
 
-> **面向 Windows + WSL2 的 AI Coding Agent 实证对比测试、可视化数据分析与持续迭代工程平台**
+> **面向 Windows + WSL2 的 AI Coding Agent 实证对比测试、可视化数据分析、六端优先级自查与持续迭代工程平台**
 
-本项目通过**标准化对比测试套件（`bench/`）× 脱敏结构化数据集（`data/`）× 零后端交互式可视化分析看板（`site/` + GitHub Pages）× 自动化 CI 门禁（`.github/`）× 可复用 Agent Skills（`.agents/skills/`）**，系统提升 Windows + WSL2 环境下 6 款主流 AI Agent Harness 的执行效率与可靠性，同时**严守三项底线：不降低模型能力、不牺牲任务质量、不削弱安全隔离边界**。
+本项目通过**标准化对比测试套件（`bench/`）× 脱敏结构化数据集（`data/`）× 零后端多语言交互式可视化看板（`site/`，`简体中文 / English` 可扩展主流语言）× 一键发给本机 Agent 自查提示词 × 自动化 CI 门禁（`.github/`）× 可复用 Agent Skills（`.agents/skills/`）**，系统提升 Windows + WSL2 环境下 **6 款主流 AI Agent Harness（OpenAI Codex、DeepSeek Harness (DSH)、腾讯 WorkBuddy、Google Antigravity、智谱 ZCode、Anthropic Claude Code）** 的执行效率与可靠性，同时**严守三项底线：不降低模型能力、不牺牲任务质量、不削弱安全隔离边界**。
 
-- **项目定位（[`ADR-006`](docs/decisions/ADR-006-empirical-benchmark-analytics-repository.md)）**：在继承 [`ADR-001`](docs/decisions/ADR-001-project-positioning-thin-layer.md)“零重型后台、优先复用上游（[`research/UPSTREAM_REUSE.md`](research/UPSTREAM_REUSE.md)）”纪律的基础上，演进为可多机复现、可交互可视化对比、可通过 PR 与 CI 持续迭代的成熟开源工程仓库；Skills（[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)）是其中面向 AI Agent 的可执行入口之一。
-- **当前版本与状态**：**`v0.4.0`** — 已完成 Stage A/B/C/D 本机全量实证、`pallets/flask` Linux 沙箱真实验收、CC Switch `4.0.48` 双轨 14/14 步实库入账闭环，并已上线 `schemas/` + `data/` + `bench/` + `site/` ECharts 可视化看板与 `.github/` CI/Pages 流水线（实时状态见 [`STATUS.md`](STATUS.md)）。
+- **项目定位（[`ADR-006`](docs/decisions/ADR-006-empirical-benchmark-analytics-repository.md)）**：规划公开归属于 **`EarthSeek/windows-agent-optimization`**（MIT 协议，当前本地验收演进、暂未推送远端）；在继承 [`ADR-001`](docs/decisions/ADR-001-project-positioning-thin-layer.md)“零重型后台、优先复用上游（[`research/UPSTREAM_REUSE.md`](research/UPSTREAM_REUSE.md)）”纪律的基础上，让**数据支撑过程、结果清晰直达、他人可直接发给本机 Agent 按优先级自查优化**；Skills（[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)）作为面向 AI Agent 的可执行入口之一随数据集同步迭代。
+- **当前版本与状态**：**`v0.5.0`** — 已补齐 DSH / WorkBuddy / Codex 等全六端同等深度优先级优化清单（19 项 `P0→L1→L2→L3→P3`）与近 30 天 **11,694 次请求**全六端真实缓存命中/延迟遥测，上线中英双语可视化看板与一键自查提示词生成器（实时状态见 [`STATUS.md`](STATUS.md)）。
 
-## 快速体验：30 秒跑对比基准 & 本地直开可视化看板
+## 快速体验：1 分钟让本机 Agent 自查优化 & 本地直开多语言可视化看板
+
+- **方式 A（最快直达结果）**：直接打开 [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md) 复制中/英文自查提示词发给你本机的 Codex / DSH / WorkBuddy / Antigravity / ZCode / Claude Code，它会先做**严格零写入、零凭据泄露的只读体检**，再按 **`P0 → L1 → L2 → L3 → P3`** 给出清晰待办与回退命令。
+- **方式 B（可视化看板按本机 Harness 动态勾选生成提示词 & 查看对比图表）**：
 
 ```powershell
-# 1. 双击或浏览器打开本地交互式 ECharts 可视化看板（支持 file:// 离线直开与 GitHub Pages 托管）
+# 1. 双击或浏览器打开多语言 ECharts 可视化看板（支持 file:// 离线直开与 GitHub Pages，顶部可切 简体中文 / English）
 Start-Process .\site\index.html
 
 # 2. 在你的 Windows / WSL2 工作站复现 Tier 0 标准化 4,000 文件对比基准（零 API 成本，自动脱敏）
@@ -23,9 +32,10 @@ python -X utf8 bench/validate_repo.py
 
 ## 团队成员与 AI Agent 快速入口
 
-- **交互式可视化数据分析看板（本地离线 / GitHub Pages）**：[`site/index.html`](site/index.html) · 汇总数据 [`site/data/bundle.json`](site/data/bundle.json)
-- **可复现对比测试与 CI 校验脚本**：[`bench/run_tier0_env_bench.py`](bench/run_tier0_env_bench.py) · [`bench/extract_tier1_telemetry.py`](bench/extract_tier1_telemetry.py) · [`bench/validate_repo.py`](bench/validate_repo.py)
-- **结构化脱敏数据集与 JSON Schema**：[`data/`](data/compatibility/harnesses-matrix.json) · [`schemas/`](schemas/tier0-benchmark.schema.json) · [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- **一键发给本机 Agent 自查提示词（中英双语）**：[`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md) · 结构化 19 项清单 [`data/playbooks/optimization-playbooks.json`](data/playbooks/optimization-playbooks.json)
+- **多语言交互式可视化数据分析看板（本地离线 / GitHub Pages）**：[`site/index.html`](site/index.html) · 汇总数据 [`site/data/bundle.json`](site/data/bundle.json)
+- **可复现对比测试、六端遥测与 CI 校验脚本**：[`bench/run_tier0_env_bench.py`](bench/run_tier0_env_bench.py) · [`bench/extract_multi_harness_profile.py`](bench/extract_multi_harness_profile.py) · [`bench/extract_tier1_telemetry.py`](bench/extract_tier1_telemetry.py) · [`bench/validate_repo.py`](bench/validate_repo.py)
+- **结构化脱敏数据集与 JSON Schema**：[`data/telemetry/six-harness-observational-profile.json`](data/telemetry/six-harness-observational-profile.json) · [`data/compatibility/harnesses-matrix.json`](data/compatibility/harnesses-matrix.json) · [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - **Windows 成员升级改造手册 & 多 Agent 协作规范**：[`docs/TEAM_UPGRADE_GUIDE.md`](docs/TEAM_UPGRADE_GUIDE.md) · [`docs/AGENT_COLLABORATION_SYSTEM.md`](docs/AGENT_COLLABORATION_SYSTEM.md)
 - **WSL2 基础底座 & Windows GUI + WSL2 双轨实机验收**：[`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) · [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
 - **跨 Harness 可复用 Agent Skills（可执行入口）**：[`docs/SKILLS.md`](docs/SKILLS.md) · [`windows-agent-preflight`](.agents/skills/windows-agent-preflight/SKILL.md) · [`wsl2-agent-preflight`](.agents/skills/wsl2-agent-preflight/SKILL.md) · [`windows-wsl-dual-track-routing`](.agents/skills/windows-wsl-dual-track-routing/SKILL.md)
