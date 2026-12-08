@@ -1,11 +1,11 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-08
-- **当前阶段**：**`v1.0.0` 高 Star Agent-First 架构重构、步骤内嵌纯双语对比 SVG 与 2 组真机 Codex 受控 A/B Token 对比实测本地验收通过**
+- **当前阶段**：**`v1.0.1` Agent-First 架构 + Antigravity `2.38.0` 升级排障（`wslrelay` OAuth 撞车根治与并行预热）+ WSL2 远程三项外部能力真实调用验收完成**
 - **当前负责人**：Antigravity（Project Lead）
-- **下一接力角色**：用户随时审阅 [`README.md`](README.md) / [`README.en.md`](README.en.md) / [`llms.txt`](llms.txt) 与真机实测结果；待用户拍板发布时机后，在 `EarthSeek` 组织下创建公开仓库 **`EarthSeek/windows-agent-optimization`** 并推送（当前严格仅本地 Git，未推送）
+- **下一接力角色**：用户可在 `(SSH: wsl-ubuntu26)` 长期开展课程复习与学习（Notion MCP / Google Drive & Docs / 原生 `search_web` 均已实测打通）；待用户拍板发布时机后，在 `EarthSeek` 组织下创建公开仓库 **`EarthSeek/windows-agent-optimization`** 并推送（当前严格仅本地 Git，未推送）
 - **宿主机与 Git 状态**：
-  - Windows 全局与 Harness 配置（P2-01～P2-19）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`UV_CACHE_DIR=D:\.uv-cache`、`DSH_PERMISSION_MODE=workspace-write`、`Host wsl-ubuntu26` 回环 SSH `ProxyCommand`、真实目录 `.gemini\antigravity-acp` + 反向联接 `AI-Usage\Agy-WSL` 的 CC Switch 双轨 14/14 步入账闭环，以及 3 项实证 Skill 跨 5 处用户全局目录免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
+  - Windows 全局与 Harness 配置（P2-01～P2-20）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`UV_CACHE_DIR=D:\.uv-cache`、`DSH_PERMISSION_MODE=workspace-write`、`Host wsl-ubuntu26` 回环 SSH `ProxyCommand`、`%USERPROFILE%\.wslconfig` 永久 `localhostForwarding=false`（P2-20，备份 `.wslconfig.pre-oauth-relay.bak`）、真实目录 `.gemini\antigravity-acp` + 反向联接 `AI-Usage\Agy-WSL` 的 CC Switch 双轨 14/14 步入账闭环，以及 3 项实证 Skill 跨 5 处用户全局目录免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
   - WSL2 公共底座与后端（W-01～W-09）：① `Ubuntu-24.04`（`earthseek`）100% 保护原隔离态并具备全套 CLI/`uv 0.13.13`；② `Ubuntu`（26.04）完成 A2 强隔离（`dev` 无 `sudo`、`automount=false, interop=false, appendWindowsPath=false`、屏蔽 `ssh.socket` 仅绑 `127.0.0.1:2224` + `wsl-ssh-proxy`，冷启 `4,977.2 ms`/热连 `462.6 ms`/`SOCKS5_OK`）、`/etc/ripgreprc` 沙箱可见性修复（W-09）及 `pallets/flask` 真实项目默认沙箱全量 `pytest 494 passed in 3.14s` 验收；③ `Ubuntu-ZCode`（`glm`）在零改动 `/etc/wsl.conf` 与 `.zcode/` 前提下补齐 `rg`/`fd`/`jq`/`sqlite3`/`.ripgreprc`/Git，详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) & [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
   - Claude Code 启动禁令：`严格遵守`（全程未启动 Windows/Linux `claude` 进程）
   - Windows 系统更新：`未执行`（OS 保持 `26100.4652`）
@@ -107,3 +107,8 @@
   - **AB-01（默认环境 → 沙箱可读 `rg`/`fd` + `.ripgreprc` + 5 行守则）**：耗时 `110.0s → 76.4s`（`-30.6%`）、新增输入 Token `32,905 → 16,948`（`-48.5%`）、缓存读 `-36.7%`、输出 `-15.6%`、Shell 输出噪音 `758.9 KB → 5.0 KB`（`-99.3%`）。
   - **AB-02（均装沙箱可读 `rg`/`fd`，对比 380 行过时 `AGENTS.md` + 无截断 vs 5 行防毒化规则 + `.ripgreprc`）**：耗时 `110.7s → 76.5s`（`-30.9%`）、新增输入 Token `43,784 → 16,129`（`-63.2%`）、总输入 `-64.5%`、输出 `-56.4%`（推理 Token `630 → 68`，`-89.2%`）、Shell 噪音 `759.6 KB → 3.0 KB`（`-99.6%`）。
 - **步骤内嵌纯双语 SVG 与中文门禁**：生成 `assets/charts/zh/*.svg` 与 `assets/charts/en/*.svg` 各 7 张（1:1 对应、排版防重叠），并在 [`bench/validate_repo.py`](bench/validate_repo.py) 落地中文未翻译英文 UI 字段自动拦截门禁（`zh_leak_hits=0`）。
+
+### 2026-12-08 — Session 18（Project Lead: Antigravity — `v1.0.1` Antigravity `2.38.0` SSH 升级超时与 `wslrelay` OAuth 端口撞车根治 + 远程三项外部能力真实调用验收）
+- **升级超时与插件转圈根治（[`scripts/wsl_agy_prewarm.py`](scripts/wsl_agy_prewarm.py)）**：定位 Antigravity `2.35.1 → 2.38.0` 后连 `wsl-ubuntu26` 超时及 `gdrive`/`gdocs` Marketplace 无限转圈的共同根因为 `storage.googleapis.com` 单流限速 `0.09 MiB/s`（`230.7 MiB` 服务端与 `39.3/40.3 MiB` `plugin_bin/` 摘要二进制被拖死并占锁 `install.lock.d`）；通过多线程 `Range` 并行预热（最高 `2.97 MiB/s` 提速 **33×**、完整 ELF & `binaries.json` SHA-256 校验）彻底恢复并沉淀为通用预热工具。
+- **WSL2 `localhostForwarding` 与 SSH OAuth Relay 端口撞车永久根治（P2-20）**：实证抓包证实 `wslrelay.exe` 抢占 Linux `language_server` 绑定的 OAuth 回调端口（`127.0.0.1:42719`）致 `listen EADDRINUSE`；经用户授权于 `%USERPROFILE%\.wslconfig` 永久设置 `localhostForwarding=false`（备份 `.wslconfig.pre-oauth-relay.bak`），复测 `ProxyCommand` 冷启 `7,322 ms`、`WIN_PORT_2224_HIJACKED=NO`。
+- **远程工作区三项外部能力真实调用验收（[`EV-H17`](research/EVIDENCE_LEDGER.md)）**：确认 SSH 远程不自动继承 Windows 插件/OAuth，通过官方 Marketplace + SSH OAuth Relay 在 `(SSH: wsl-ubuntu26)` 实测验通 **Notion MCP**（`notion-get-self` `~18 s`）、**Google Drive / Docs**（双插件 OAuth2 就绪、Linux 沙箱内 `gdocs --version` `~3 s`、`gdrive readonly recent` `~4 s` 穿透沙箱抵达上游 API 并记录共享项目 `1071006060591` 偶发 `403 RATE_LIMIT_EXCEEDED` 重试要点）与**原生联网搜索 `search_web`**（`~6 s` 穿透终端沙箱）；同步更新 Skill #3（含 `Ubuntu` 26.04 副本）与全仓台账。

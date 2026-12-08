@@ -2,6 +2,13 @@
 
 All notable empirical milestones, architectural decisions, and repository releases are documented in this file.
 
+## [1.0.1] - 2026-12-08 — Antigravity 2.38.0 SSH Upgrade & WSL2 OAuth Relay Collision Fix + Remote MCP/WebSearch Verification
+
+### Added & Verified
+- **Reusable Parallel Pre-Warmer ([`scripts/wsl_agy_prewarm.py`](scripts/wsl_agy_prewarm.py))**: Solves single-stream `storage.googleapis.com` throttling (`~0.09 MiB/s`) that caused Antigravity `2.38.0` SSH connect timeouts (`230.7 MiB` `language_server-linux-x64` holding `install.lock.d`) and `plugin_bin/` Marketplace spinners (`gdrive` `39.3 MiB` / `gdocs` `40.3 MiB` `context canceled`), achieving up to `2.97 MiB/s` (`33×` faster) with exact ELF & `binaries.json` SHA-256 verification.
+- **WSL2 `wslrelay.exe` vs SSH OAuth Relay `EADDRINUSE` Root Fix (`P2-20`)**: Empirically verified that default WSL2 `localhostForwarding=true` lets `wslrelay.exe` hijack Linux `language_server` loopback OAuth callback ports (`127.0.0.1:42719`), breaking Google plugin Sign-in while Notion's hosted HTTPS callback succeeds; setting `localhostForwarding=false` in `%USERPROFILE%\.wslconfig` eliminates collisions permanently without breaking `ProxyCommand + socat` SSH.
+- **Live Remote Capability Verification (`EV-H17`)**: Verified inside `(SSH: wsl-ubuntu26)` that remote SSH workspaces do not inherit Windows plugins/OAuth, and verified all 3 external capabilities live via official Marketplace + SSH OAuth Relay: Notion MCP (`~18s`), Google Drive/Docs OAuth + Linux sandbox proxy (`gdocs cl/999922155` & upstream `drive.googleapis.com` reachability, documenting shared project `1071006060591` transient `403 RATE_LIMIT_EXCEEDED`), and native `search_web` (`~6s` outside `bwrap`). Updated `windows-wsl-dual-track-routing` Skill & [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md).
+
 ## [1.0.0] - 2026-12-08 — High-Star Agent-First Overhaul, Step-Embedded Bilingual SVGs & Real Codex A/B Token Proof
 
 ### Added

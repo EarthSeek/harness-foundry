@@ -75,6 +75,18 @@
         "Discovered WinGet per-user %LOCALAPPDATA% rg/fd ACL invisibility inside Codex Windows elevated sandbox and added automated detection + Chinese UI leak gate (zh_leak_hits=0) in CI"
       ],
       "key_metric": "Real A/B -48.5% to -63.2% fresh tok · -30.9% time · 14 pure zh/en SVGs"
+    },
+    {
+      "version": "v1.0.1",
+      "date": "2026-12-08",
+      "stage": "Antigravity 2.38.0 SSH Upgrade & Remote MCP/OAuth Empirical Closure",
+      "title": "Solved WSL2 wslrelay OAuth EADDRINUSE, 33x Parallel Pre-Warm & Live Remote Notion/Drive/Search Proof",
+      "highlights": [
+        "Diagnosed & solved Antigravity 2.38.0 SSH timeout and gdrive/gdocs plugin_bin spinner (0.09 MiB/s single-stream storage.googleapis.com throttling) via reusable parallel pre-warmer scripts/wsl_agy_prewarm.py (2.97 MiB/s, 33x faster, SHA-256 verified)",
+        "Diagnosed & permanently fixed WSL2 localhostForwarding=true (wslrelay.exe) vs SSH OAuth Relay EADDRINUSE port collision via localhostForwarding=false while preserving ProxyCommand cold boot",
+        "Verified real live calls inside (SSH: wsl-ubuntu26) for Notion MCP (~18s), Google Drive/Docs OAuth + Linux sandbox proxy, and native search_web (~6s) and distilled findings into Skill #3 & EV-H17"
+      ],
+      "key_metric": "33x faster server pre-warm · Zero OAuth port collisions · 3/3 remote capabilities verified"
     }
   ]
 }

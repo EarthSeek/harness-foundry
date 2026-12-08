@@ -177,3 +177,27 @@
   - 生产定时任务实跑（`Ubuntu` 空闲期与真实任务后）：空闲期 `01:55` 输出 `Ubuntu stopped; skipped`（零唤醒）；真实 `pallets/flask` 验收完成后 `02:25` 自动同步 `transcripts=1 dbs=1 total_sessions=1`（`success=True`，`1.1s`）；
   - **CC Switch `4.0.48` 实库入账验证**：将 `.gemini\antigravity-acp` 改为真实目录后，CC Switch 自动完成扫描入库，`session_log_sync` 由 `37 → 38` 条（新增 `agy:%USERPROFILE%\.gemini\antigravity-acp\brain\<uuid>\.system_generated/logs/transcript_full.jsonl`，状态 `v5:...:1212416:0:0` 证实 WAL 折叠库与转录双命中），`proxy_request_logs`（`app_type='agy'`）精确入账远端全部 **`14/14` 步**（`gemini-4-neon-high`，`input=62,304` / `output=19,050` / `cache_read=470,008` / `\$0.5432`），与本机 Windows Native Antigravity 会话完全并行无碰撞，且既有 Claude / ZCode 统计链路 100% 完好。
 - **精确回退**：执行 `[System.IO.Directory]::Delete("$env:USERPROFILE\AI-Usage\Agy-WSL")` 拆除反向联接、移除 `%USERPROFILE%\.gemini\antigravity-acp`，并用 `sync_usage.py.bak` 还原 `%USERPROFILE%\AI-Usage\sync_usage.py`。
+
+---
+
+## 九、Antigravity `2.38.0` 升级排障与 SSH 远程外部能力（Notion / Google Drive / 原生联网搜索）实证（2026-12-08）
+
+在将 `(SSH: wsl-ubuntu26)` 投入长期课程复习与学习工作流时，恰逢 Antigravity 桌面端由 `2.35.1` 升级至 **`2.38.0.0`**，端到端实测暴露并根治了三项高发机制性陷阱，同时完成了三项外部能力的真实调用验收：
+
+### 1. 三项升级与远程插件机制性故障根因及闭环修复
+
+| 症状 | 实证根因（日志与实测证据） | 根治方案与提速结果 |
+|---|---|---|
+| **Antigravity 升级 `2.38.0` 后连 `wsl-ubuntu26` 报 `CONNECTION_FAILED: Timed out`** | 终端 `ssh wsl-ubuntu26` 实测 `1.52 s` 正常；真正阻塞在远端 `agy_download` 用单连接 `curl` 拉取 `230.7 MiB` 的 `2.38.0` `language_server-linux-x64` 时遭遇 `storage.googleapis.com` 单连接限速 **`0.09 MiB/s`**（需约 42 分钟），同时占着 `install.lock.d` 锁导致重试均超时。 | 复用 [`scripts/wsl_agy_prewarm.py`](../scripts/wsl_agy_prewarm.py) 24 路官方分片 `Range` 下载（**`2.97 MiB/s`、提速 33×、`77.7 s`**），校验完整字节、SHA-256、ELF x64 与 `ldd` 后原子写入 `~/.antigravity-hub-server/bin/2.38.0-x64/language_server` 并清锁，复测 `ssh` **`997 ms`** 秒通。 |
+| **Marketplace 安装 Google Drive / Google Docs 一直转圈（Notion 却秒装）** | `Notion` 为纯远程 HTTPS MCP 插件无二进制；`2.38.0` 的 `gdrive` / `gdocs` 改用 `binaries.json` 摘要校验机制，安装时 `plugin_binaries.go` 单连接下载 `39.3 MiB` / `40.3 MiB` 二进制至 `~/.gemini/antigravity/plugin_bin/` 同样受限速拖垮并报 `context canceled`。 | 通过 [`scripts/wsl_agy_prewarm.py`](../scripts/wsl_agy_prewarm.py) 20 路分片并行预置（`gdrive` `23.6 s` / `1.66 MiB/s`、`gdocs` `50.6 s` / `0.80 MiB/s`），100% 匹配 `binaries.json` 官方 SHA-256，重启远端 SSH Server 后再次点击 `+` 秒级完成安装。 |
+| **点击 Google Drive / Docs Sign in 报 `listen EADDRINUSE 127.0.0.1:42719`** | **WSL2 默认 `localhostForwarding=true` 与 SSH OAuth Relay 撞车**：Linux 侧 `language_server` 刚绑定 `127.0.0.1:42719`，Windows 侧 **`wslrelay.exe`** 瞬间抢占同一端口；Antigravity 随后建 SSH 回调转发监听 `127.0.0.1:42719` 撞上 `wslrelay.exe` 直接失败。（Notion 走公网 `https://antigravity.google/oauth-callback` 故不受影响。） | 经用户授权在 `%USERPROFILE%\.wslconfig` `[wsl2]` 永久写入 **`localhostForwarding=false`**（备份 `.wslconfig.pre-oauth-relay.bak`）并 `wsl --shutdown`；因 `wsl-ubuntu26` 走 `ProxyCommand + socat` 回环通道不依赖 `localhostForwarding`，复测冷启 **`7,322 ms`**、`WIN_PORT_2224_HIJACKED=NO`，`gdrive` / `gdocs` 立即经官方 SSH OAuth Relay 弹出 Windows 浏览器完成授权并持久化至 `/home/dev/.config/antigravity/plugin-secrets.json`。 |
+
+### 2. 三项外部能力在 SSH 远程工作区的继承核查与真实调用验收
+
+依据官方 `ssh.md` 规范与 `Ubuntu` 26.04 实测：**SSH 远程工作区仅加载 Linux 宿主 `~/.gemini/`，不自动继承 Windows 本地插件/MCP/OAuth 授权，优先通过远程窗口 Marketplace + 官方 SSH OAuth Relay 独立授权**（避免跨 OS 搬运令牌与二进制不兼容）：
+
+| 外部能力 | 是否继承 Windows | `(SSH: wsl-ubuntu26)` 真实调用验证结果 | 长期使用注意事项 |
+|---|---|---|---|
+| **Notion MCP**（`notion@antigravity-plugins-partners`） | ❌ 否（远程官方安装 + SSH OAuth Relay） | ✅ **实通**：`notion_notion/notion-get-self` 返回认证工作空间与用户身份（耗时 **`~18 s`**） | 走公网 HTTPS OAuth 回调，不受 `wslrelay` 影响 |
+| **Google Drive / Google Docs**（`gdrive` / `gdocs` 官方插件） | ❌ 否（Linux 独立二进制 + 独立 OAuth） | ✅ **认证与 Linux 沙箱代理链路实通**：`list_plugin_accounts` 确认双插件 OAuth2 就绪（`~1 s`）；Linux 终端沙箱内 `gdocs --version` 返 `cl/999922155`（`~3 s`）；沙箱内 `gdrive readonly recent --max 2`（`~4 s`）成功穿透沙箱抵达 `drive.googleapis.com` 并返回真实上游响应 | 实测在 Windows 与 WSL2 均观察到 Google 官方共享 OAuth 客户端（`project_number:1071006060591`，全网共享 `12,000 req/min`）偶发瞬时 `403 RATE_LIMIT_EXCEEDED`，间隔数秒重试即恢复正常（非配置或授权故障） |
+| **原生联网搜索（`search_web`）** | ✅ 开箱即用（随远端 Google 登录生效） | ✅ **实通**：查询 `"Antigravity Connect over SSH official docs"`（耗时 **`~6 s`**）返回完整摘要与 7 条官方/社区来源链接 | 由远端 `language_server` 在终端 `bwrap` 沙箱之外直连 Google 后端，不受 Linux 终端沙箱断网限制 |
