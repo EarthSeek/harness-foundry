@@ -166,7 +166,7 @@ python -X utf8 scripts/sentinel.py --once
 
 ---
 
-## 高 Star Agent-First 仓库结构（不重复造轮子）
+## Agent-First 仓库结构
 
 参考 [`anthropics/skills`](https://github.com/anthropics/skills)、[`obra/superpowers`](https://github.com/obra/superpowers) 与 [`llms.txt`](https://llmstxt.org/) 规范设计，同时直接复用 [`ripgrep`](https://github.com/BurntSushi/ripgrep)、[`fd`](https://github.com/sharkdp/fd)、[`uv`](https://github.com/astral-sh/uv) 与 [`agentskills.io`](https://agentskills.io) 开放标准（详见 [`research/UPSTREAM_REUSE.md`](research/UPSTREAM_REUSE.md)）：
 
