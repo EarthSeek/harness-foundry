@@ -44,6 +44,9 @@ After all approved steps finish:
 - [README.md](README.md): Simplified Chinese primary guide (Executive Summary + Step-Embedded Before/After SVGs + 6-Harness guide).
 - [README.en.md](README.en.md): Pure English primary guide (identical structure with pure-English SVGs).
 - [scripts/audit.py](scripts/audit.py): Single-entry zero-dependency Python auditor & step-by-step Before/After visualizer.
+- [scripts/reconcile.py](scripts/reconcile.py): Declarative desired-state reconciler (`--mode plan | verify | apply-user`) with live negative non-elevated write-refusal testing against `spec/desired-state.json`.
+- [scripts/sentinel.py](scripts/sentinel.py): Zero-wakeup background self-healing sentinel (auto-prewarms Antigravity WSL server only on version bump, reclaims idle ZCode WSL daemon RAM, records drift status).
+- [spec/desired-state.json](spec/desired-state.json): Single declarative desired-state manifest (schema-validated by `schemas/desired-state.schema.json`).
 - [scripts/render_visuals.py](scripts/render_visuals.py): Pure-stdlib bilingual (`zh` / `en`) SVG, terminal bar, and minimal HTML summary renderer.
 - [data/comparisons/step-before-after.json](data/comparisons/step-before-after.json): Structured Before-vs-After empirical metrics for Steps 1-5.
 - [data/comparisons/codex-ab-token-runs.json](data/comparisons/codex-ab-token-runs.json): Controlled on-device Codex (`gpt-6-luna`, `high`) paired A/B real Token, latency, and quality-gate runs.

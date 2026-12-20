@@ -2,6 +2,19 @@
 
 All notable empirical milestones, architectural decisions, and repository releases are documented in this file.
 
+## [2.0.0] - 2026-12-20 — Declarative Desired-State Engine, Additive-ACL Closure, 643× DSH Fast-Path & Zero-Wakeup Sentinel
+
+### Added
+- **Declarative Desired-State Architecture ([`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md))**:
+  - [`spec/desired-state.json`](spec/desired-state.json) & [`schemas/desired-state.schema.json`](schemas/desired-state.schema.json): Single source of truth declaring hardened non-inheriting ACLs, zero-drive-root PATH hygiene, WinGet mirror SHA-256 sync, WorkBuddy/DSH isolation invariants, and `.wslconfig` memory hygiene.
+  - [`scripts/reconcile.py`](scripts/reconcile.py): Stdlib-only reconciler (`--mode plan | verify | apply-user --approve`) featuring live **negative non-elevated write-refusal testing** (`PermissionError_AccessDenied` across all 5 protected directories) and 12-tool cross-cwd behavioral verification.
+  - [`scripts/sentinel.py`](scripts/sentinel.py): Zero-wakeup background self-healing sentinel (auto-prewarms Antigravity WSL server only on local `app.asar` version change, reclaims idle ZCode WSL daemon RAM when `ZCode.exe` is closed, and writes sanitized drift reports).
+
+### Security & Performance
+- **Closed Windows NTFS Additive-ACL Sandbox Escape Vector (`R-01 / OPT-1`)**: Upgraded [`windows-agent-toolchain-remediation`](.agents/skills/windows-agent-toolchain-remediation/SKILL.md) to **`v2.0`** — `scripts/audit.ps1` now flags `ACL_NON_ADMIN_WRITABLE` and verifies `ALL APPLICATION PACKAGES:RX`; `scripts/apply.ps1` breaks inheritance (`/inheritance:r`) using the hardened `C:\Program Files\` ACE template (`SYSTEM/Admins:F`, `Users/CodexSandboxUsers/ALL APPLICATION PACKAGES/ALL RESTRICTED APPLICATION PACKAGES:RX`, zero `Authenticated Users` write) with `icacls /save` backups.
+- **DSH In-Process Non-RE Fast-Path (`643×` Speedup)**: Added fail-safe `ledger.jsonl` walk-up pre-check inside user-owned `dsh-hooks-bridge/index.mjs`, cutting non-RE PreToolUse overhead from `263.5 ms → 0.41 ms P50` (`0.63 ms P95`) while delegating 100% unmodified whenever `ledger.jsonl` or `ghidra/ENABLE` is present.
+- **Drive-Root PATH Eliminated & WSL Memory Reclaim**: Relocated Node 24.19 to hardened `D:\Tools\node24` (removing `D:\` from Machine PATH while preserving `D:\python*.exe` for tasks/hooks), added version-resilient `opencode.cmd`, archived 14 loose `D:\` installers, enabled `.wslconfig` `autoMemoryReclaim=gradual` + `sparseVhd=true`, and updated `bench/validate_repo.py` CI gate for `spec/desired-state.json`.
+
 ## [1.1.0] - 2026-12-19 — Public Launch (`EarthSeek/harness-foundry`), Toolchain Remediation Skill, Preflight v1.1 & Antigravity 2.42+ Dynamic Pre-Warmer
 
 ### Added

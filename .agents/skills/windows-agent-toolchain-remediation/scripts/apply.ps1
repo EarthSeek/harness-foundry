@@ -156,13 +156,18 @@ switch ($Action) {
             Copy-Item -LiteralPath $src -Destination $dst -Force
             Write-Output ("mirrored_{0}=ok" -f $tName)
         }
-        & icacls.exe $ToolsDir /grant '*S-1-5-32-545:(OI)(CI)(RX)' /T | Out-Null
+        & icacls.exe $ToolsDir /save (Join-Path $BackupDir ("tools-dir.{0}.acl" -f $timestamp)) /T /C /Q | Out-Null
+        # Break inheritance & apply hardened C:\Program Files\ ACE template (ZERO Authenticated Users write!)
+        & icacls.exe $ToolsDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' '*S-1-15-2-1:(OI)(CI)RX' '*S-1-15-2-2:(OI)(CI)RX' /Q | Out-Null
         $codexGrp = & net.exe localgroup CodexSandboxUsers 2>$null
         if ($LASTEXITCODE -eq 0) {
-            & icacls.exe $ToolsDir /grant 'CodexSandboxUsers:(OI)(CI)(RX)' /T | Out-Null
-            Write-Output 'acl_codex_sandbox_users=granted_rx'
+            & icacls.exe $ToolsDir /grant 'CodexSandboxUsers:(OI)(CI)RX' /Q | Out-Null
+            Write-Output 'acl_codex_sandbox_users=granted_rx_hardened'
         } else {
             Write-Output 'acl_codex_sandbox_users=group_not_present'
+        }
+        foreach ($ch in (Get-ChildItem -LiteralPath $ToolsDir -Force -ErrorAction SilentlyContinue)) {
+            & icacls.exe $ch.FullName /reset /T /C /Q | Out-Null
         }
         if ($AddToolsDirToMachinePath) {
             $mPath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
@@ -207,10 +212,15 @@ switch ($Action) {
             $defaultCfg = "--max-columns=150`n--max-columns-preview`n--smart-case`n"
             [System.IO.File]::WriteAllText($RipgrepConfigPath, $defaultCfg, (New-Object System.Text.UTF8Encoding($false)))
         }
-        & icacls.exe $parent /grant '*S-1-5-32-545:(OI)(CI)(RX)' /T | Out-Null
+        Ensure-BackupDir
+        & icacls.exe $parent /save (Join-Path $BackupDir ("ripgrep-dir.{0}.acl" -f $timestamp)) /T /C /Q | Out-Null
+        & icacls.exe $parent /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' '*S-1-15-2-1:(OI)(CI)RX' '*S-1-15-2-2:(OI)(CI)RX' /Q | Out-Null
         $null = & net.exe localgroup CodexSandboxUsers 2>$null
         if ($LASTEXITCODE -eq 0) {
-            & icacls.exe $parent /grant 'CodexSandboxUsers:(OI)(CI)(RX)' /T | Out-Null
+            & icacls.exe $parent /grant 'CodexSandboxUsers:(OI)(CI)RX' /Q | Out-Null
+        }
+        foreach ($ch in (Get-ChildItem -LiteralPath $parent -Force -ErrorAction SilentlyContinue)) {
+            & icacls.exe $ch.FullName /reset /T /C /Q | Out-Null
         }
         if ($SetUserRipgrepConfigPath) {
             $prevEnv = [Environment]::GetEnvironmentVariable('RIPGREP_CONFIG_PATH', 'User')

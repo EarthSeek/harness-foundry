@@ -22,10 +22,11 @@
 
 ## 2. Key Architectural Pitfalls
 
-1. **WinGet Per-User ACL vs Sandboxed Harnesses (`[A/B]`)**:
-   - WinGet installs `rg`/`fd`/`uv` under `%LOCALAPPDATA%\Microsoft\WinGet\Packages\`, whose ACL grants access only to `SYSTEM`, `Administrators`, and the installing user.
+1. **WinGet Per-User ACL vs Sandboxed Harnesses & Windows Additive-ACL Trap (`[A/B/C]`)**:
+   - WinGet installs `rg`/`fd`/`uv`/`jq` under `%LOCALAPPDATA%\Microsoft\WinGet\Packages\`, whose ACL grants access only to `SYSTEM`, `Administrators`, and the installing user.
    - Under Codex `elevated` sandbox (`CodexSandboxUsers`), those executables fail with `CommandNotFoundException`, causing fallback to unbounded `git grep` (+752 KB stdout noise, +94% fresh input tokens in controlled AB-01 testing).
-   - **Remediation**: Mirror binaries to a machine-readable directory (e.g., `C:\Tools\bin` with `BUILTIN\Users` + `CodexSandboxUsers` `RX` ACL) and keep WinGet originals intact; run `scripts/audit.ps1` periodically to catch version drift after `winget upgrade`.
+   - **Critical Additive-ACL Pitfall (`R-01`)**: Creating `C:\Tools\bin` under `C:\` or `D:\Python314` under `D:\` and merely running `icacls /grant Users:RX CodexSandboxUsers:RX` leaves inherited `Authenticated Users:(I)(M)/(F)` intact! Because `CodexSandboxOffline/Online ∈ CodexSandboxUsers ⊂ Authenticated Users`, sandboxed processes can **overwrite** those binaries.
+   - **Remediation**: Always break inheritance (`/inheritance:r`) and apply the `C:\Program Files\` explicit ACE template (`SYSTEM:F`, `Administrators:F`, `Users:RX`, `CodexSandboxUsers:RX`, `ALL APPLICATION PACKAGES:RX`, `ALL RESTRICTED APPLICATION PACKAGES:RX` — **zero `Authenticated Users` write**), reset children (`/reset /T /C`), isolate private caches (`D:\.uv-cache`) to owning user + `SYSTEM`/`Administrators` only, and prove closure via live negative write-refusal testing (`python -X utf8 scripts/reconcile.py --mode verify`).
 2. **Host-Injected PATH Shims vs Persisted Registry PATH (`[C]`)**:
    - Harnesses like DSH Desktop (`.desktop-bin`) and WorkBuddy (bundled Python/PortableGit) prepend runtime shims to process `PATH`.
    - Diagnostic scripts that blindly overwrite `$env:Path` from `Machine + User` registry erase the Harness's real resolution. Always inspect **both** `host_tool_*` and `reg_tool_*`.

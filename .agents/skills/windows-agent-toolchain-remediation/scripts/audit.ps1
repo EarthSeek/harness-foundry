@@ -199,16 +199,36 @@ if ($uvCmd) {
 }
 Write-Output ("probe_uv_python_warning={0}" -f $uvWarn)
 
-# Machine tool directory ACL & WinGet mirror drift
+# Machine tool directory ACL (require RX AND forbid non-admin write/modify/full-control!) & WinGet mirror drift
+function Test-AclHasNonAdminWrite {
+    param([string]$AclText)
+    if (-not $AclText) { return $false }
+    foreach ($ln in ($AclText -split "`r?`n")) {
+        $s = $ln.Trim()
+        if (-not $s) { continue }
+        if ($s -like '*NT AUTHORITY\SYSTEM*' -or $s -like '*BUILTIN\Administrators*' -or $s -like '*TrustedInstaller*') { continue }
+        if ($s -match '(Authenticated Users|BUILTIN\\Users|Everyone|CodexSandboxUsers|S-1-5-21-[0-9-]+):[^\r\n]*\(([A-Z,]*?(F|M|W|WD|AD|WA|WEA|DC)[A-Z,]*?)\)') {
+            return $true
+        }
+    }
+    return $false
+}
+
 $toolsExists = Test-Path -LiteralPath $ToolsDir -PathType Container -ErrorAction SilentlyContinue
 Write-Output ("tools_dir_exists={0}" -f ([string]$toolsExists).ToLower())
 $aclUsersRx = 'unknown'
 $aclCodexRx = 'unknown'
+$aclAppPkgRx = 'unknown'
+$aclNonAdminWrite = 'unknown'
 if ($toolsExists) {
     $aclLines = (& icacls.exe $ToolsDir 2>$null) -join "`n"
     if ($aclLines) {
         $aclUsersRx = ([string]($aclLines -match 'BUILTIN\\Users:[^\r\n]*\((RX|F|M)\)')).ToLower()
         $aclCodexRx = ([string]($aclLines -match 'CodexSandboxUsers:[^\r\n]*\((RX|F|M)\)')).ToLower()
+        $aclAppPkgRx = ([string]($aclLines -match 'ALL APPLICATION PACKAGES:[^\r\n]*\((RX|F|M)\)')).ToLower()
+        $hasBadWrite = Test-AclHasNonAdminWrite -AclText $aclLines
+        $aclNonAdminWrite = ([string]$hasBadWrite).ToLower()
+        if ($hasBadWrite) { Add-Finding 'ACL_NON_ADMIN_WRITABLE' }
     }
     foreach ($mt in @('rg', 'fd', 'uv', 'jq')) {
         $mir = Join-Path $ToolsDir ($mt + '.exe')
@@ -238,6 +258,21 @@ if ($toolsExists) {
 }
 Write-Output ("tools_dir_acl_users_rx={0}" -f $aclUsersRx)
 Write-Output ("tools_dir_acl_codex_rx={0}" -f $aclCodexRx)
+Write-Output ("tools_dir_acl_appcontainer_rx={0}" -f $aclAppPkgRx)
+Write-Output ("tools_dir_acl_non_admin_writable={0}" -f $aclNonAdminWrite)
+
+# Check Ripgrep config dir for non-admin write ACEs (additive-ACL pitfall check)
+$rgParentDir = Split-Path -Parent $RipgrepConfigPath
+$rgDirWritable = 'unknown'
+if ($rgParentDir -and (Test-Path -LiteralPath $rgParentDir -PathType Container -ErrorAction SilentlyContinue)) {
+    $rgAcl = (& icacls.exe $rgParentDir 2>$null) -join "`n"
+    if ($rgAcl) {
+        $rgBad = Test-AclHasNonAdminWrite -AclText $rgAcl
+        $rgDirWritable = ([string]$rgBad).ToLower()
+        if ($rgBad) { Add-Finding 'ACL_NON_ADMIN_WRITABLE' }
+    }
+}
+Write-Output ("ripgrep_dir_acl_non_admin_writable={0}" -f $rgDirWritable)
 
 # Ripgrep config visibility
 $rgMachineExists = Test-Path -LiteralPath $RipgrepConfigPath -PathType Leaf -ErrorAction SilentlyContinue

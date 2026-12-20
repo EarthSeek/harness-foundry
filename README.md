@@ -158,8 +158,12 @@ harness-foundry/
 ├── AGENTS.md / CLAUDE.md             # 跨端规范入口（严格 <100 行，无重复 GEMINI/CODEBUDDY 文件）
 ├── scripts/
 │   ├── audit.py                      # 零依赖单入口引擎：baseline 摸底 → step 即时对比 → summary 总结报告
+│   ├── reconcile.py                  # v2.0 声明式期望状态收敛器（含负向非提权拒写验证与零漂移规划）
+│   ├── sentinel.py                   # v2.0 零唤醒自愈哨兵（Antigravity 版本变更自动预热 + 闲置 ZCode 内存回收）
+│   ├── wsl_agy_prewarm.py            # Antigravity 2.38/2.42+ 动态 /releases 20 路并行预热器
 │   ├── render_visuals.py             # 纯标准库双语 SVG / 终端条形图 / 极简离线 HTML 报告生成器
 │   └── generate_repo_charts.py       # 由 data/comparisons/*.json 确定性生成全套中/英 SVG
+├── spec/desired-state.json           # 单一声明式期望状态清单（ACL 断继承模板 / PATH / 镜像 / DSH / WSL）
 ├── assets/charts/{zh,en}/            # 纯中文 / 纯英文步骤内嵌对比 SVG 与全景总结 SVG
 ├── data/
 │   ├── comparisons/                  # 严格优化前后对比数据（微基准 + 2 组真机 Codex A/B Token 实测）

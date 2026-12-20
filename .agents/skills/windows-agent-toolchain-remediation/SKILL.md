@@ -11,7 +11,7 @@ license: MIT
 compatibility: Windows 10/11 (PowerShell 5.1 / PowerShell 7+, including ConstrainedLanguage sandbox). Audit is strictly zero-write; apply requires explicit -Approve and backs up targets first.
 metadata:
   author: EarthSeek
-  version: "1.0"
+  version: "2.0"
 ---
 
 # Windows Multi-Harness Toolchain Remediation
@@ -47,7 +47,8 @@ Optional parameters: `-ToolsDir 'C:\Tools\bin'`, `-RipgrepConfigPath 'C:\Program
 |---|---|---|
 | `WORKBUDDY_SKILL_OVERRIDES` | `[实测/C]` `~/.workbuddy/settings.json` sets `skillOverrides: user-invocable-only`, hiding mounted skills from the model | Backup `settings.json` → remove only unintended override keys → restart WorkBuddy & verify natural-language trigger (check `.skill-list-cache.json` only if stale) |
 | `PYTHON_BROKEN_STUBS` | `[实测/C]` Broken `Scripts\python3.exe` (exit 106 missing `pyvenv.cfg`) / `Scripts\pip.exe` (`No module named pip`) break `uv python list` and `pip` | Confirm strategy with user first: quarantine/move broken stubs to backup (recommended when using `uv`), repair `pyvenv.cfg`, or adjust `Scripts` PATH precedence |
-| `WINGET_PER_USER_ACL` | `[实测/A+B]` WinGet per-user `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` (`rg`/`fd`/`uv`) is unreadable to `CodexSandboxUsers` (`CommandNotFoundException` in Codex sandbox) | Mirror binaries into a machine-readable directory (e.g., `C:\Tools\bin` with `Users` + `CodexSandboxUsers` RX ACL, keeping WinGet originals) + machine `ripgreprc` (`C:\ProgramData\ripgrep\ripgreprc`) + install `jq` |
+| `WINGET_PER_USER_ACL` | `[实测/A+B]` WinGet per-user `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` (`rg`/`fd`/`uv`) is unreadable to `CodexSandboxUsers` (`CommandNotFoundException` in Codex sandbox) | Mirror binaries into a machine-readable directory (`C:\Tools\bin`) using **non-inheriting explicit ACLs** (`/inheritance:r` + `SYSTEM/Admins:F` + `Users/CodexSandboxUsers/ALL APPLICATION PACKAGES:RX`, **ZERO `Authenticated Users` write!**) + `C:\ProgramData\ripgrep\ripgreprc` + `jq` |
+| `ACL_NON_ADMIN_WRITABLE` | `[实测/A+C]` Directories under `C:\` / `D:\` / `C:\ProgramData` inherit `Authenticated Users:(M)/(F)` or `Users:(W)`, allowing sandboxed processes (`CodexSandboxUsers ⊂ Authenticated Users`) to overwrite shared binaries/runtimes | Break inheritance with `icacls /save` backup + explicit `C:\Program Files\` ACE template (`SYSTEM/Admins:F`, `Users/CodexSandboxUsers/ALL APPLICATION PACKAGES:RX`) + child `/reset /T /C`; verify with live **negative non-elevated write-refusal test** (`scripts/reconcile.py --mode verify`) |
 | `TOOLS_MIRROR_DRIFT` | `[实测/C]` Mirrored tool in `ToolsDir` diverges from updated WinGet original | Run `-Action SyncToolMirror` (Dry-Run first, then `-Approve`) to resync hashes |
 | `PATH_DRIVE_ROOT` | `[实测/C]` Drive root (e.g., `D:\`) sits directly in Machine/User PATH, mixing loose executables with Harness shims | Confirm before touching PATH: keep dual-view diagnostics only, or relocate root executables cleanly with full rollback |
 | `BASH_WSL_FIRST` | `[实测/A+C]` `where.exe bash` resolves `C:\Windows\System32\bash.exe` (WSL launcher; Access Denied in Codex sandbox) before Git Bash | Use explicit full paths or `CLAUDE_CODE_GIT_BASH_PATH`; ask before altering Machine/User PATH |
@@ -73,12 +74,16 @@ Supported `-Action` values:
 - `RipgrepConfig` (creates/copies machine-readable `ripgreprc` with `Users` + `CodexSandboxUsers` RX ACL; optional `-SetUserRipgrepConfigPath`; UAC required for `C:\ProgramData\...`)
 - `SyncToolMirror` (re-syncs already-mirrored tools whose hash drifted after `winget upgrade`)
 
-### Step 4: Behavioral & Cross-Harness Verification
+### Step 4: Declarative Desired-State Verification & Zero-Wakeup Self-Healing
+
+When running inside the `EarthSeek/harness-foundry` repository, prefer the declarative reconciler & sentinel to eliminate manual drift checks:
+- **Plan + Negative Write-Refusal Verify**: `python -X utf8 scripts/reconcile.py --mode verify` (verifies zero non-admin write ACEs, live `PermissionError` write refusal on protected tool dirs, WinGet SHA-256 sync, DSH `redteamOnly` & fast-path markers, and `.wslconfig`).
+- **Zero-Wakeup Sentinel**: `python -X utf8 scripts/sentinel.py --once` (auto-prewarms Antigravity WSL server only on version bump, reclaims idle ZCode WSL daemon RAM when GUI is closed, and records drift status without waking stopped WSL distros).
 
 Never mark a fix complete just because a file exists. Verify live behavior per affected Harness:
 1. **WorkBuddy**: Restart desktop app → verify skills appear in a new session and trigger via natural language.
-2. **Codex**: Run `rg --version`, `fd --version`, `uv --version`, `jq --version`, and `gh api repos/cli/cli --jq .full_name` (GUI network allow) inside sandbox.
-3. **OpenCode / DSH / Antigravity**: Re-run `scripts/audit.ps1` and verify `findings_count` drops and dual-view PATH drift is explained.
+2. **Codex**: Run `rg --version`, `fd --version`, `uv --version`, `jq --version`, and `gh api repos/cli/cli --jq .full_name` (GUI network allow) inside sandbox, plus verify writing to `C:\Tools\bin` returns Access Denied.
+3. **OpenCode / DSH / Antigravity**: Re-run `scripts/audit.ps1` and verify `findings_count` drops and `acl_non_admin_writable=false`.
 4. **ZCode**: Keep explicitly labeled `未验证` (GUI-only) unless interactively tested by the user.
 
 ## References

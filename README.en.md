@@ -157,8 +157,12 @@ harness-foundry/
 ├── AGENTS.md / CLAUDE.md             # Concise repo rules (<100 lines)
 ├── scripts/
 │   ├── audit.py                      # Zero-dep single-entry auditor: baseline → step visual → summary
+│   ├── reconcile.py                  # v2.0 declarative desired-state reconciler (incl. live negative write-refusal check)
+│   ├── sentinel.py                   # v2.0 zero-wakeup self-healing sentinel (auto-prewarm on AGY update + idle ZCode RAM reap)
+│   ├── wsl_agy_prewarm.py            # Parallel 20-stream pre-warmer supporting Antigravity 2.38 & 2.42+ dynamic /releases
 │   ├── render_visuals.py             # Pure-stdlib bilingual SVG / terminal bar / minimal HTML renderer
 │   └── generate_repo_charts.py       # Deterministic generator for assets/charts/{zh,en}/*.svg
+├── spec/desired-state.json           # Single declarative desired-state manifest (schema-validated)
 ├── assets/charts/{zh,en}/            # Pure-Chinese & Pure-English Before/After & Summary SVGs
 ├── data/comparisons/                 # Controlled step micro-benchmarks & real Codex A/B Token runs
 ├── data/playbooks/                   # 19 prioritized (P0→L1→L2→L3→P3) 6-Harness playbooks

@@ -92,11 +92,30 @@ def main() -> int:
         "scripts/audit.py",
         "scripts/render_visuals.py",
         "scripts/generate_repo_charts.py",
+        "scripts/reconcile.py",
+        "scripts/sentinel.py",
+        "spec/desired-state.json",
+        "schemas/desired-state.schema.json",
         "data/comparisons/step-before-after.json",
         "data/comparisons/codex-ab-token-runs.json",
     ]:
         if not (repo / req_file).is_file():
             errors.append(f"Missing required Agent-First asset: {req_file}")
+
+    # 1b. Validate spec/desired-state.json structure
+    spec_p = repo / "spec" / "desired-state.json"
+    if spec_p.is_file():
+        try:
+            spec_doc = json.loads(spec_p.read_text(encoding="utf-8"))
+            for k in (
+                "schema_version", "spec_id", "protected_readonly_dirs",
+                "path_hygiene", "winget_mirror_sync", "ripgrep_config",
+                "workbuddy_hygiene", "dsh_isolation", "wsl_and_antigravity",
+            ):
+                if k not in spec_doc:
+                    errors.append(f"spec/desired-state.json missing '{k}'")
+        except Exception as exc:
+            errors.append(f"spec/desired-state.json parse error: {exc}")
 
     # 2. Schemas JSON parse check
     for sp in sorted((repo / "schemas").glob("*.json")):

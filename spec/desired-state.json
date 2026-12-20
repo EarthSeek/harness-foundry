@@ -1,0 +1,101 @@
+{
+  "schema_version": "2.0",
+  "spec_id": "earthseek-harness-foundry-win11-wsl2",
+  "description": "Declarative desired-state specification for hardened Windows 11 + WSL2 multi-Harness AI coding agent workstations.",
+  "protected_readonly_dirs": [
+    {
+      "id": "tools_bin",
+      "path": "C:\\Tools\\bin",
+      "require_rx": ["BUILTIN\\Users", "CodexSandboxUsers"],
+      "require_appcontainer_rx": true,
+      "forbid_non_admin_write": true,
+      "negative_write_refusal": true
+    },
+    {
+      "id": "ripgrep_cfg_dir",
+      "path": "C:\\ProgramData\\ripgrep",
+      "require_rx": ["BUILTIN\\Users", "CodexSandboxUsers"],
+      "require_appcontainer_rx": true,
+      "forbid_non_admin_write": true,
+      "negative_write_refusal": true
+    },
+    {
+      "id": "python314_dir",
+      "path": "D:\\Python314",
+      "require_rx": ["BUILTIN\\Users", "CodexSandboxUsers"],
+      "require_appcontainer_rx": true,
+      "forbid_non_admin_write": true,
+      "negative_write_refusal": true
+    },
+    {
+      "id": "git_dir",
+      "path": "D:\\Git",
+      "require_rx": ["BUILTIN\\Users", "CodexSandboxUsers"],
+      "require_appcontainer_rx": true,
+      "forbid_non_admin_write": true,
+      "negative_write_refusal": true
+    },
+    {
+      "id": "node24_dir",
+      "path": "D:\\Tools\\node24",
+      "require_rx": ["BUILTIN\\Users", "CodexSandboxUsers"],
+      "require_appcontainer_rx": true,
+      "forbid_non_admin_write": true,
+      "negative_write_refusal": true
+    }
+  ],
+  "private_user_cache_dirs": [
+    {
+      "id": "uv_cache",
+      "path": "D:\\.uv-cache",
+      "forbid_other_users": true
+    }
+  ],
+  "path_hygiene": {
+    "forbid_machine_drive_root": true,
+    "forbid_user_drive_root": true,
+    "required_machine_entries": [
+      "C:\\Tools\\bin",
+      "D:\\Python314\\current",
+      "D:\\Python314\\current\\Scripts",
+      "D:\\Tools\\node24"
+    ]
+  },
+  "winget_mirror_sync": {
+    "tools_dir": "C:\\Tools\\bin",
+    "tools": ["rg", "fd", "uv", "jq"],
+    "require_sha256_match": true,
+    "preserve_winget_originals": true
+  },
+  "ripgrep_config": {
+    "machine_path": "C:\\ProgramData\\ripgrep\\ripgreprc",
+    "required_flags": ["--max-columns=150", "--max-columns-preview", "--smart-case"]
+  },
+  "workbuddy_hygiene": {
+    "forbid_skill_overrides": [
+      "windows-agent-preflight",
+      "wsl2-agent-preflight",
+      "windows-wsl-dual-track-routing",
+      "windows-agent-toolchain-remediation"
+    ]
+  },
+  "dsh_isolation": {
+    "desktop_harness_rel": "dsh-desktop\\harness",
+    "require_redteam_only": true,
+    "require_force_full_access_false": true,
+    "require_hooks_fastpath": true,
+    "preserve_prompt_inject_md": true
+  },
+  "wsl_and_antigravity": {
+    "wslconfig_required": {
+      "localhostForwarding": "false",
+      "autoMemoryReclaim": "gradual",
+      "sparseVhd": "true"
+    },
+    "antigravity_wsl_distro": "Ubuntu",
+    "antigravity_wsl_user": "dev",
+    "zcode_idle_reap_distro": "Ubuntu-ZCode",
+    "zcode_idle_reap_user": "glm"
+  },
+  "excluded_harnesses": ["claude"]
+}

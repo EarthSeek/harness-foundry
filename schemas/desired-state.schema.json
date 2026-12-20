@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Harness Foundry Declarative Desired-State Specification",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "spec_id",
+    "protected_readonly_dirs",
+    "private_user_cache_dirs",
+    "path_hygiene",
+    "winget_mirror_sync",
+    "ripgrep_config",
+    "workbuddy_hygiene",
+    "dsh_isolation",
+    "wsl_and_antigravity"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "2.0" },
+    "spec_id": { "type": "string", "minLength": 3 },
+    "description": { "type": "string" },
+    "protected_readonly_dirs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "path", "require_rx", "forbid_non_admin_write"],
+        "properties": {
+          "id": { "type": "string" },
+          "path": { "type": "string" },
+          "require_rx": { "type": "array", "items": { "type": "string" } },
+          "require_appcontainer_rx": { "type": "boolean" },
+          "forbid_non_admin_write": { "type": "boolean" },
+          "negative_write_refusal": { "type": "boolean" }
+        }
+      }
+    },
+    "private_user_cache_dirs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "path", "forbid_other_users"],
+        "properties": {
+          "id": { "type": "string" },
+          "path": { "type": "string" },
+          "forbid_other_users": { "type": "boolean" }
+        }
+      }
+    },
+    "path_hygiene": {
+      "type": "object",
+      "required": ["forbid_machine_drive_root", "forbid_user_drive_root", "required_machine_entries"],
+      "properties": {
+        "forbid_machine_drive_root": { "type": "boolean" },
+        "forbid_user_drive_root": { "type": "boolean" },
+        "required_machine_entries": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "winget_mirror_sync": {
+      "type": "object",
+      "required": ["tools_dir", "tools", "require_sha256_match", "preserve_winget_originals"],
+      "properties": {
+        "tools_dir": { "type": "string" },
+        "tools": { "type": "array", "items": { "type": "string" } },
+        "require_sha256_match": { "type": "boolean" },
+        "preserve_winget_originals": { "type": "boolean" }
+      }
+    },
+    "ripgrep_config": {
+      "type": "object",
+      "required": ["machine_path", "required_flags"],
+      "properties": {
+        "machine_path": { "type": "string" },
+        "required_flags": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "workbuddy_hygiene": {
+      "type": "object",
+      "required": ["forbid_skill_overrides"],
+      "properties": {
+        "forbid_skill_overrides": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "dsh_isolation": {
+      "type": "object",
+      "required": ["desktop_harness_rel", "require_redteam_only", "require_force_full_access_false"],
+      "properties": {
+        "desktop_harness_rel": { "type": "string" },
+        "require_redteam_only": { "type": "boolean" },
+        "require_force_full_access_false": { "type": "boolean" },
+        "require_hooks_fastpath": { "type": "boolean" },
+        "preserve_prompt_inject_md": { "type": "boolean" }
+      }
+    },
+    "wsl_and_antigravity": {
+      "type": "object",
+      "required": ["wslconfig_required", "antigravity_wsl_distro", "antigravity_wsl_user"],
+      "properties": {
+        "wslconfig_required": { "type": "object", "additionalProperties": { "type": "string" } },
+        "antigravity_wsl_distro": { "type": "string" },
+        "antigravity_wsl_user": { "type": "string" },
+        "zcode_idle_reap_distro": { "type": "string" },
+        "zcode_idle_reap_user": { "type": "string" }
+      }
+    }
+  }
+}
