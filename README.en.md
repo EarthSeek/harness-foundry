@@ -13,8 +13,8 @@
 Paste the single block below to any AI coding agent on your machine (includes a `git clone` fallback for offline/non-web agents). Your agent reads [`llms.txt`](llms.txt) and runs our zero-dependency [`scripts/audit.py`](scripts/audit.py) engine: **Read-Only Baseline → User Approval → Step-by-Step Optimize with Immediate Before/After Visual Proof → Final Summary Report**.
 
 ```text
-Please optimize my Windows / WSL2 AI coding agent environment using https://github.com/EarthSeek/windows-agent-optimization:
-1. If the repo is not yet on disk, run `git clone https://github.com/EarthSeek/windows-agent-optimization.git && cd windows-agent-optimization`, then read `llms.txt` first.
+Please optimize my Windows / WSL2 AI coding agent environment using https://github.com/EarthSeek/harness-foundry:
+1. If the repo is not yet on disk, run `git clone https://github.com/EarthSeek/harness-foundry.git && cd harness-foundry`, then read `llms.txt` first.
 2. Phase 1 (strictly read-only): run `python -X utf8 scripts/audit.py --phase baseline --lang en --out ./local-audit/baseline.json`. Show me the detected Harnesses, Before Baseline summary, and prioritized plan (P0 → L1 → L2 → L3), then STOP and ask which steps I approve.
 3. Phase 2 (step-by-step + immediate visual proof): apply one approved step at a time. Right after EACH step, run `python -X utf8 scripts/audit.py --phase step --step <STEP_ID> --baseline ./local-audit/baseline.json --lang en` and display its Before-vs-After table, bar visual, and generated SVG before moving on.
 4. Phase 3 (executive summary): once done, run `python -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang en` and present the final Before-vs-After comparison report.
@@ -151,7 +151,7 @@ Across a realistic 620+ file repo (including 6 minified JS bundles & 300 vendor 
 Modeled after [`anthropics/skills`](https://github.com/anthropics/skills), [`obra/superpowers`](https://github.com/obra/superpowers), and [`llms.txt`](https://llmstxt.org/), reusing upstream tools rather than reinventing wheels ([`research/UPSTREAM_REUSE.md`](research/UPSTREAM_REUSE.md)):
 
 ```text
-windows-agent-optimization/
+harness-foundry/
 ├── README.md / README.en.md          # Pure-Chinese & Pure-English entrypoints with inline step SVGs
 ├── llms.txt                          # Machine-readable map so any AI agent bootstraps in <10s
 ├── AGENTS.md / CLAUDE.md             # Concise repo rules (<100 lines)
@@ -174,4 +174,4 @@ windows-agent-optimization/
 
 Run `python -X utf8 bench/validate_repo.py` locally before opening a PR (CI enforces Schema, Zero-PII, Zero-Broken-Links, Bilingual SVG parity, and Chinese localization purity). See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
-- **Planned Public Repository**: `EarthSeek/windows-agent-optimization` (MIT License)
+- **Public Repository**: [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) (MIT License)

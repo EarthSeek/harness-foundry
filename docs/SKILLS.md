@@ -19,7 +19,7 @@
 
 ### Windows 免管理员零复制复用方案（已在本机 6 端 + 双 WSL2 发行版实测验证）
 
-在默认未开启“开发者模式”的 Windows 11 上，非管理员执行 `New-Item -ItemType SymbolicLink` 会报权限拒绝，但 **NTFS 目录联接（Junction）无需管理员权限且对全部六款 Harness 透明**（本机已实测通过免管理员 Junction 将 3 项实证 Skill 零复制挂载至 `%USERPROFILE%\.agents\skills` [Codex+DSH]、`~/.gemini/config/skills` [Antigravity]、`~/.workbuddy/skills` [WorkBuddy 5.12.3]、`~/.zcode/skills` [ZCode 4.1.2]、`~/.claude/skills` [Claude Code 静态] 五大用户根目录，并经 Node `fs` 验证 DSH `dsh-skill-filesystem` 可无错穿透联接解析 `SKILL.md`；WSL2 侧 `Ubuntu` 26.04 `dev` 用户亦同步就绪 `~/.agents/skills/` 与 `~/.gemini/config/skills/`）：
+在默认未开启“开发者模式”的 Windows 11 上，非管理员执行 `New-Item -ItemType SymbolicLink` 会报权限拒绝，但 **NTFS 目录联接（Junction）无需管理员权限且对全部六款 Harness 透明**（本机已实测通过免管理员 Junction 将 4 项实证 Skill 零复制挂载至 `%USERPROFILE%\.agents\skills` [Codex+DSH]、`~/.gemini/config/skills` [Antigravity]、`~/.workbuddy/skills` [WorkBuddy 5.12.3]、`~/.zcode/skills` [ZCode 4.1.2，运行时未验证]、`~/.claude/skills` [Claude Code 静态] 五大用户根目录，并经 Node `fs` 验证 DSH `dsh-skill-filesystem` 可无错穿透联接解析 `SKILL.md`；WSL2 侧 `Ubuntu` 26.04 `dev` 用户亦同步就绪 `~/.agents/skills/` 与 `~/.gemini/config/skills/`）：
 
 ```powershell
 # 示例：将仓库中经验证的 Skill 零复制映射到任意 Harness 的全局技能目录（无需管理员权限）
@@ -37,9 +37,10 @@ New-Item -ItemType Junction -Path $dst -Target $src
 
 | Skill 名称 | 路径 | 来源阶段与实证依据 | 解决的核心问题 |
 |---|---|---|---|
-| **`windows-agent-preflight`** | [`.agents/skills/windows-agent-preflight/SKILL.md`](../.agents/skills/windows-agent-preflight/SKILL.md) | Stage A — Windows 全局优化（Phase 1–3B 实证闭环） | 零写入、零凭证泄露、零服务启动完成 Windows 工作站只读体检，对照 L1/L2/P3 输出最小高确定性改造建议 |
-| **`wsl2-agent-preflight`** | [`.agents/skills/wsl2-agent-preflight/SKILL.md`](../.agents/skills/wsl2-agent-preflight/SKILL.md) | Stage B — WSL2 公共基础环境与双轨实证（[`wsl2-foundation/README.md`](wsl2-foundation/README.md)） | 零写入诊断 WSL2 发行版 `/mnt/` Windows PATH 污染（实测拖慢 31.6×）、9P 错置风险、`bwrap`/`socat` 沙箱、`inotify` 上限与 POSIX 工具链缺口 |
-| **`windows-wsl-dual-track-routing`** | [`.agents/skills/windows-wsl-dual-track-routing/SKILL.md`](../.agents/skills/windows-wsl-dual-track-routing/SKILL.md) | Stage D — Windows GUI + WSL2 后端研究与方案 A2+B+C 端到端实证（[`WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](WINDOWS_GUI_WSL2_BACKEND_STUDY.md)） | 指导项目在 Windows NTFS 与 WSL2 `ext4` 间路由、规避 Ubuntu `ssh.socket` 与 WSL2 冷启停机陷阱部署 Antigravity 回环 SSH、以及按 WAL 安全无唤醒范式对接 CC Switch 统计 |
+| **`windows-agent-preflight`** (`v1.1`) | [`.agents/skills/windows-agent-preflight/SKILL.md`](../.agents/skills/windows-agent-preflight/SKILL.md) | Stage A + 跨 Harness 复核修正（P1-5） | 零写入、零凭证泄露、零服务启动完成 Windows 工作站只读体检；非仓库目录自包含运行、双口径对比宿主 PATH 与注册表 PATH、支持 `ConstrainedLanguage` 与 `-Format kv`，并将 `wsl -l -v` 限制精确限定于被动体检 |
+| **`wsl2-agent-preflight`** (`v1.0`) | [`.agents/skills/wsl2-agent-preflight/SKILL.md`](../.agents/skills/wsl2-agent-preflight/SKILL.md) | Stage B — WSL2 公共基础环境与双轨实证（[`wsl2-foundation/README.md`](wsl2-foundation/README.md)） | 零写入诊断 WSL2 发行版 `/mnt/` Windows PATH 污染（实测拖慢 31.6×）、9P 错置风险、`bwrap`/`socat` 沙箱、`inotify` 上限与 POSIX 工具链缺口 |
+| **`windows-wsl-dual-track-routing`** (`v1.1`) | [`.agents/skills/windows-wsl-dual-track-routing/SKILL.md`](../.agents/skills/windows-wsl-dual-track-routing/SKILL.md) | Stage D + `2.38.0`/`2.42.0` 二次复发实证（[`WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](WINDOWS_GUI_WSL2_BACKEND_STUDY.md)） | 指导项目在 Windows NTFS 与 WSL2 `ext4` 间路由、规避 Ubuntu `ssh.socket`/冷启/`wslrelay` OAuth 撞车及升级后 15 分钟 `language_server` 单流超时（含 `2.42+` 动态 `/releases` 预热与 `wsl.exe` UTF-16LE stderr 处理）、以及 WAL 安全无唤醒对接 CC Switch |
+| **`windows-agent-toolchain-remediation`** (`v1.0`) | [`.agents/skills/windows-agent-toolchain-remediation/SKILL.md`](../.agents/skills/windows-agent-toolchain-remediation/SKILL.md) | 跨 Harness 工具链/ACL/安全边界实证闭环（P0-1/P0-3/P0-4/P0-5/P2-4） | 提供 `ConstrainedLanguage` 安全的行式 `k=v` 只读审计（`scripts/audit.ps1`）、显式 `-Approve` 且先备份后写入的受控修复器（`scripts/apply.ps1`）及六端安全边界参考（[`cross-harness-security-boundaries.md`](../.agents/skills/windows-agent-toolchain-remediation/references/cross-harness-security-boundaries.md)，明确标注 ZCode 未验证） |
 
 ---
 

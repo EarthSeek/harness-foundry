@@ -11,7 +11,7 @@ license: MIT
 compatibility: Windows 10/11 with Windows PowerShell 5.1 or PowerShell 7+. Read-only; requires no admin privileges and no network access.
 metadata:
   author: EarthSeek
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Windows AI Agent Preflight Audit
@@ -21,7 +21,7 @@ Perform a fast, strictly passive diagnostic of a Windows AI agent workstation an
 ## Hard Safety Rules (Non-Negotiable)
 
 1. **Zero writes during preflight**: Do not modify environment variables, registry, Git config, profiles, or Harness configs until the user reviews the gap report and explicitly approves changes.
-2. **Zero side effects / zero service launch**: Do **not** run `wsl --status`, `wsl -l -v`, `claude`, `dsh web`, or dot-source user PowerShell profiles during passive preflight.
+2. **Zero side effects / zero service launch**: Do **not** run `claude`, `dsh web`, or dot-source user PowerShell profiles during passive preflight. For WSL metadata during *passive Windows-only preflight*, read the `Lxss` registry or use `wsl -l --running -q` (never cold-start stopped distros with `wsl --status` or `wsl -l -v`; `wsl -l -v` is only allowed when explicitly performing an active WSL task).
 3. **Zero credential leakage**: Never run `git config --global --list` and never print raw `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` values or API tokens. Query only whitelisted keys and redact `%USERPROFILE%`.
 4. **Never compromise quality or security**: Never recommend downgrading model tier/reasoning effort, disabling Defender (`/disallowAv`), enabling Turbo/full-access bypasses, or installing lossy CLI output compression proxies (RTK/Headroom/Caveman).
 
@@ -29,13 +29,15 @@ Perform a fast, strictly passive diagnostic of a Windows AI agent workstation an
 
 ### Step 1: Run the Passive Preflight Script
 
-Execute either the unified repository auditor (`python -X utf8 scripts/audit.py --phase baseline --lang zh`, which also supports per-step Before/After visual proof via `--phase step` and final summary via `--phase summary`) or the bundled PowerShell preflight script:
+Run the self-contained PowerShell preflight script bundled inside this Skill directory (works from **any** working directory and inside Codex `ConstrainedLanguage` sandbox; add `-Format kv` for line-oriented `k=v` output):
 
 ```powershell
 powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<skill-dir>/scripts/preflight.ps1"
 ```
 
-Replace `<skill-dir>` with the directory containing this `SKILL.md`.
+Replace `<skill-dir>` with the directory containing this `SKILL.md`. The script inspects **both** the active Harness process `PATH` (preserving shims such as `.desktop-bin` or bundled runtimes) and the persisted `Machine + User` registry `PATH` without overwriting host `PATH` first.
+
+> Optional (only when `cwd` is the `windows-agent-optimization` repository root and `Test-Path scripts/audit.py` is true): you may also run `python -X utf8 scripts/audit.py --phase baseline --lang zh` for repository-level Before/After visual reporting. Do not invoke `scripts/audit.py` from outside that repository.
 
 ### Step 2: Interpret Findings Against Verified Rules
 

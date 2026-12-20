@@ -13,8 +13,8 @@
 只需复制下方 1 段话发给你正在使用的任意 AI 编程 Agent（支持联网直接读仓，也内置无联网 `git clone` 兜底）。Agent 会自动读取 [`llms.txt`](llms.txt) 并调用零依赖脚本 [`scripts/audit.py`](scripts/audit.py)，按**「只读摸底 → 你确认批准 → 每优化完 1 步立刻给出该步对比图 → 最后出全景总结报告」**逐步改善你的电脑：
 
 ```text
-请根据开源仓库 https://github.com/EarthSeek/windows-agent-optimization 优化我这台电脑的 AI Agent 执行环境：
-1. 若本机尚无该仓库，请先执行 `git clone https://github.com/EarthSeek/windows-agent-optimization.git` 并进入目录，随后优先阅读根目录 `llms.txt`。
+请根据开源仓库 https://github.com/EarthSeek/harness-foundry 优化我这台电脑的 AI Agent 执行环境：
+1. 若本机尚无该仓库，请先执行 `git clone https://github.com/EarthSeek/harness-foundry.git` 并进入目录，随后优先阅读根目录 `llms.txt`。
 2. 第一阶段（严格只读零写入）：运行 `python -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json`，向我汇报本机已识别的 Harness、优化前基线与按 P0 → L1 → L2 → L3 排序的待优化清单，**暂停等我勾选批准**。
 3. 第二阶段（逐步落地 + 即时对比可视化）：每完成 1 项我批准的优化，立即运行 `python -X utf8 scripts/audit.py --phase step --step <步骤编号> --baseline ./local-audit/baseline.json --lang zh`，当场给我看该步的「优化前 vs 优化后」对比表格、比例条形图和生成的对比图，再推进下一步。
 4. 第三阶段（全景总结）：全部批准步骤完成后，运行 `python -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang zh` 输出总结对比可视化报告。
@@ -151,7 +151,7 @@
 参考 [`anthropics/skills`](https://github.com/anthropics/skills)、[`obra/superpowers`](https://github.com/obra/superpowers) 与 [`llms.txt`](https://llmstxt.org/) 规范设计，同时直接复用 [`ripgrep`](https://github.com/BurntSushi/ripgrep)、[`fd`](https://github.com/sharkdp/fd)、[`uv`](https://github.com/astral-sh/uv) 与 [`agentskills.io`](https://agentskills.io) 开放标准（详见 [`research/UPSTREAM_REUSE.md`](research/UPSTREAM_REUSE.md)）：
 
 ```text
-windows-agent-optimization/
+harness-foundry/
 ├── README.md                         # 100% 纯中文主入口（摘要 + 步骤内嵌对比 SVG + 六端指南）
 ├── README.en.md                      # 100% 纯英文主入口（1:1 对应纯英文对比 SVG）
 ├── llms.txt                          # 机器可读仓库地图（让外部任意 AI 10 秒接管标准 3 阶段流程）
@@ -181,4 +181,4 @@ windows-agent-optimization/
 
 欢迎在你的 Windows 11 / WSL2 机器上运行复现脚本并提交 PR（自动经过 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 的 Schema、零 PII、死链与纯双语门禁校验），详见 [`CONTRIBUTING.md`](CONTRIBUTING.md) 与 [`CHANGELOG.md`](CHANGELOG.md)。
 
-- **规划开源仓库**：`EarthSeek/windows-agent-optimization`（MIT 协议）
+- **开源仓库**：[`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)（MIT 协议）

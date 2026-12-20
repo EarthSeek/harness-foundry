@@ -10,7 +10,7 @@
 4. **Stage D — Windows GUI + WSL2 原生后端双轨实战闭环（首个里程碑已完成）**：落地 Antigravity 回环 SSH → 强隔离 `Ubuntu` 26.04（`wsl-ubuntu26`）、完成 `pallets/flask` 默认 Linux 沙箱 494/494 单测验收与 `/etc/ripgreprc` 修复、打通 CC Switch `4.0.48` 双轨 14/14 步实库入账闭环并沉淀 Skill #3。
 5. **Stage E — Agent-First 步骤内嵌对比可视化与真机 A/B Token 实证仓库（当前主线，`v1.0.0` 本地落地）**：
    - **M1+M2（已完成本地落地）**：[`ADR-007`](docs/decisions/ADR-007-agent-first-step-embedded-comparisons.md) + 清理无关历史缓存陈列与花哨网页 + 新增根目录 [`llms.txt`](llms.txt) + 单入口跨端脚本 [`scripts/audit.py`](scripts/audit.py) / [`scripts/render_visuals.py`](scripts/render_visuals.py) + 2 组真机 Codex (`gpt-6-luna`, `high`) 受控 A/B 真实 Token/耗时/单测对比（`data/comparisons/codex-ab-token-runs.json`）+ 纯中文/纯英文步骤内嵌 SVG 与全景总结 SVG（`assets/charts/{zh,en}/`）+ 含中文残留英文字段拦截的统一 CI 门禁（`bench/validate_repo.py`）；
-   - **M3（待用户批准后推进）**：在 **`EarthSeek`** 组织下创建公开仓库 **`EarthSeek/windows-agent-optimization`**（MIT 协议）并推送启用 GitHub Actions CI，持续吸纳多机 Tier 0 与真机 A/B Token 提交及更多语种贡献。
+   - **M3（已发布）**：在 **`EarthSeek`** 组织下创建并推送公开仓库 **[`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)**（MIT 协议）并启用 GitHub Actions CI，持续吸纳多机 Tier 0 与真机 A/B Token 提交及更多语种贡献。
 
 ---
 

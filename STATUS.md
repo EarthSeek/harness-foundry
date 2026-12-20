@@ -1,15 +1,15 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
-- **最后更新**：2026-12-08
-- **当前阶段**：**`v1.0.1` Agent-First 架构 + Antigravity `2.38.0` 升级排障（`wslrelay` OAuth 撞车根治与并行预热）+ WSL2 远程三项外部能力真实调用验收完成**
+- **最后更新**：2026-12-19
+- **当前阶段**：**`v1.1.0` 已发布至公开仓库 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) — 全套多 Harness 工具链/ACL/Python 根因闭环、DSH 红队按需隔离与 UI 权限还原、Antigravity `2.42+` 动态预热与 4 项跨端 Skill 沉淀完成**
 - **当前负责人**：Antigravity（Project Lead）
-- **下一接力角色**：用户可在 `(SSH: wsl-ubuntu26)` 长期开展课程复习与学习（Notion MCP / Google Drive & Docs / 原生 `search_web` 均已实测打通）；待用户拍板发布时机后，在 `EarthSeek` 组织下创建公开仓库 **`EarthSeek/windows-agent-optimization`** 并推送（当前严格仅本地 Git，未推送）
+- **下一接力角色**：用户现场完成三项交互验收（重启 WorkBuddy 验自然语言触发 3 Skill；重启 DSH Desktop 验标准模式 6 行守则/纯净身份 vs 红队模式+子智能体加载 `dsh-purge` 及 UI 权限切换；Codex GUI 放行网络验 `gh api` 及沙箱 `rg/fd/uv/jq`）；长期持续在 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) 迭代多机数据与 Skills
 - **宿主机与 Git 状态**：
-  - Windows 全局与 Harness 配置（P2-01～P2-20）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`UV_CACHE_DIR=D:\.uv-cache`、`DSH_PERMISSION_MODE=workspace-write`、`Host wsl-ubuntu26` 回环 SSH `ProxyCommand`、`%USERPROFILE%\.wslconfig` 永久 `localhostForwarding=false`（P2-20，备份 `.wslconfig.pre-oauth-relay.bak`）、真实目录 `.gemini\antigravity-acp` + 反向联接 `AI-Usage\Agy-WSL` 的 CC Switch 双轨 14/14 步入账闭环，以及 3 项实证 Skill 跨 5 处用户全局目录免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
+  - Windows 全局与 Harness 配置（P2-01～P2-25）：全部可逆项已落地验证（含 `PS 7.6.10 LTS MSI`、`C:\Tools\bin` 机器可读镜像 `rg`/`fd`/`uv`/`jq` + `C:\ProgramData\ripgrep\ripgreprc` + `Users`/`CodexSandboxUsers` `RX` ACL、`D:\Python314\current` 独立 `Python 3.14.10`+`pip 26.3.1` 根治 `D:` 盘根 `sys.prefix` 缺陷与 `D:\Scripts` 坏 stub 隔离、WorkBuddy `skillOverrides` 清理、DSH Desktop `dsh-purge` 红队按需加载 + 标准模式 6 行守则 + UI 权限还原、Git `longpaths`/`quotepath`、`UV_CACHE_DIR=D:\.uv-cache`、`Host wsl-ubuntu26` 回环 SSH + `%USERPROFILE%\.wslconfig` `localhostForwarding=false`、CC Switch 双轨 14/14 步入账闭环，以及 4 项实证 Skill 跨 5 处用户全局目录免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)
   - WSL2 公共底座与后端（W-01～W-09）：① `Ubuntu-24.04`（`earthseek`）100% 保护原隔离态并具备全套 CLI/`uv 0.13.13`；② `Ubuntu`（26.04）完成 A2 强隔离（`dev` 无 `sudo`、`automount=false, interop=false, appendWindowsPath=false`、屏蔽 `ssh.socket` 仅绑 `127.0.0.1:2224` + `wsl-ssh-proxy`，冷启 `4,977.2 ms`/热连 `462.6 ms`/`SOCKS5_OK`）、`/etc/ripgreprc` 沙箱可见性修复（W-09）及 `pallets/flask` 真实项目默认沙箱全量 `pytest 494 passed in 3.14s` 验收；③ `Ubuntu-ZCode`（`glm`）在零改动 `/etc/wsl.conf` 与 `.zcode/` 前提下补齐 `rg`/`fd`/`jq`/`sqlite3`/`.ripgreprc`/Git，详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) & [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
   - Claude Code 启动禁令：`严格遵守`（全程未启动 Windows/Linux `claude` 进程）
-  - Windows 系统更新：`未执行`（OS 保持 `26100.4652`）
-  - 本地 Git 状态：**本地 `main` 分支持续演进（严格仅本地，未创建远程仓库、未推送 GitHub；`.gitignore` 排除 `local-snapshots/`，`.gitattributes` 保护原档与 `.sh` 换行符）**
+  - Windows 系统更新：`已由用户更新至 Win11 24H2 Build 26100.9711`（`>=26100.9278`，WSL `3.0.5.0` / Kernel `6.18.58.1-1`；已满足 Codex MXC 与 Antigravity AppContainer 系统前置，待另行评估）
+  - 本地与远端 Git 状态：**本地 `main` 分支已绑定并推送至公开仓库 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)**（repo-local 身份 `TaiTaiLe-Boxer`；`.gitignore` 排除 `local-snapshots/`，`.gitattributes` 保护原档与 `.sh` 换行符）
 
 ---
 
@@ -26,15 +26,16 @@
 | **Phase 4** | Stage B：WSL2 公共基础环境优化、双盘 Linux `uv` 与跨 OS 实证 | `Done` | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)、[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)、[`docs/SKILLS.md`](docs/SKILLS.md)：① `Ubuntu-24.04` 与 `Ubuntu` 26.04 公共底座全部落地（W-01～W-06，含 SHA-256 校验 `uv 0.13.13` 与关闭 `Ubuntu` `appendWindowsPath` 实测快 `37.2×`）；② 4,050 文件同语料实测 `ext4` 比 Win NTFS 快 **7.2×/10.3×**、比 `/mnt/d` 9P 快 **42.0×/106.0×**，`bwrap` 仅 `16.93ms`；③ 沉淀并双端实测验证 2 项跨 Harness Skill |
 | **Phase 5** | Stage C：六款 Harness 针对性深度优化与跨端 Skills 复用 | `Done` | [`docs/harnesses/README.md`](docs/harnesses/README.md) 及六端档案：DSH 设 `DSH_PERMISSION_MODE=workspace-write` 闭环默认全权限缺口并实证 `resolvePwshPath()` 命中 `7.6.10` MSI；核验 Antigravity `2.35.1`（`hooks.md` 边界）/ Codex `26.1201` / ZCode `4.1.2`（`v2/setting.json`）/ WorkBuddy `5.12.3`（实机目录 `~/.workbuddy/`、148 沙箱规则、`enableModelOptimization=false`）/ Claude 静态前置；免管理员 NTFS Junction 零复制挂载 Skills 覆盖全 6 端 + 双 WSL2 发行版 |
 | **Phase 6** | Stage D：Windows/Linux 优势互补、双轨正式方案与实机验收 | `Done (M1)` | 方案 A2+B+C、`pallets/flask` 沙箱 494/494 验收、`/etc/ripgreprc`（W-09）、CC Switch 14/14 步实库入账与 Skill #3 全部闭环 |
-| **Phase 7** | Stage E（[`ADR-007`](docs/decisions/ADR-007-agent-first-step-embedded-comparisons.md)）：Agent-First 结构 × 步骤内嵌对比 SVG × 真机 A/B Token 实证仓库 | `Done (v1.0.0 Local)` | 清理无关历史缓存陈列与花哨网页；新增 `llms.txt`、单入口引擎 `scripts/audit.py`、`scripts/render_visuals.py`、14 张纯中/纯英对比 SVG（`assets/charts/{zh,en}/`）、2 组真机 Codex (`gpt-6-luna`/`high`) 受控 A/B Token 实测及含中文翻译门禁的 CI 校验；待用户批准后建仓推送 `EarthSeek/windows-agent-optimization` |
+| **Phase 7** | Stage E（[`ADR-007`](docs/decisions/ADR-007-agent-first-step-embedded-comparisons.md)）：Agent-First 结构 × 步骤内嵌对比 SVG × 真机 A/B Token 实证仓库 | `Done (v1.1.0 Public)` | 清理无关历史缓存陈列与花哨网页；新增 `llms.txt`、单入口引擎 `scripts/audit.py`、`scripts/render_visuals.py`、14 张纯中/纯英对比 SVG（`assets/charts/{zh,en}/`）、2 组真机 Codex (`gpt-6-luna`/`high`) 受控 A/B Token 实测及含中文翻译门禁的 CI 校验；已正式发布至公开仓库 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) |
 
 ---
 
 ## 2. 开放议题与待决策清单（Open Items）
 
-1. **[User-Observed] Claude Code (`2.1.327`) 运行验证**：静态前置已备齐（含 `CLAUDE_CODE_GIT_BASH_PATH=D:\Git\bin\bash.exe`、`.bashrc` 4 行守卫实测 `__git*` 83→0、`idleCompaction: false`），待你本人输入启动密码后亲自观察执行体感。
-2. **[Optional / Future] 团队多机兼容性矩阵与远端 GitHub 发布**：后续经你批准后再创建 EarthSeek 远端仓库并推送，同时汇总团队其他 Windows 成员（不同 Win11 Build / 中文用户名 / 代理 / WSL2）的改造实测。
-3. **[Optional / Paid-API] Phase 3C 实验（EXP-01C / EXP-02 / EXP-04 / EXP-05）**：日常实战后再视需要挑选真实任务配对，不盲烧额度。
+1. **[User-Interactive Verification] 跨 Harness 现场复验**：重启 WorkBuddy 验证 3 个 Skill 自然语言触发；重启 DSH Desktop 验证标准模式纯净身份+6 行守则、红队模式及子智能体自动加载 `dsh-purge`/`prompt-inject.md` 及 UI 权限自由切换；在 Codex GUI 允许网络后复验 `gh api repos/cli/cli --jq .full_name` 及沙箱内 `rg/fd/uv/jq`。
+2. **[User-Observed] Claude Code (`2.1.327`) 运行验证**：静态前置已备齐（含 `CLAUDE_CODE_GIT_BASH_PATH=D:\Git\bin\bash.exe`、`.bashrc` 4 行守卫实测 `__git*` 83→0、`idleCompaction: false`），待你本人输入启动密码后亲自观察执行体感。
+3. **[Optional / Future] Win11 `26100.9711` 新沙箱评估（Codex MXC / Antigravity AppContainer）与团队多机矩阵**：系统已达 `26100.9711`，后续可独立评估切换；同时通过 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) 汇总多机实测。
+4. **[Optional / Paid-API] Phase 3C 实验（EXP-01C / EXP-02 / EXP-04 / EXP-05）**：日常实战后再视需要挑选真实任务配对，不盲烧额度。
 
 ---
 
@@ -98,7 +99,7 @@
 ### 2026-12-08 — Session 16（Project Lead: Antigravity — `v0.5.0` 多语言国际化、全六端同等深度补齐与一键自查提示词）
 - **多语言国际化（可扩展架构）**：新增 `site/i18n.js`（默认支持 `简体中文 / English` 顶部实时切换并预留日/韩等主流语言扩展槽）及完整英文入口 [`README.en.md`](README.en.md)（与 [`README.md`](README.md) 顶部互链）。
 - **全六端同等深度补齐（重点强化 DSH / WorkBuddy / Codex）**：新增 19 项双语结构化优先级优化清单（[`data/playbooks/optimization-playbooks.json`](data/playbooks/optimization-playbooks.json)）与独立双语提示词文档 [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md)（原 `v0.5.0` 的非对照历史观测缓存数据与花哨单页看板已于 `v1.0.0` 按 [`ADR-007`](docs/decisions/ADR-007-agent-first-step-embedded-comparisons.md) 清理并升级为严格「优化前 vs 优化后」真机对比体系）。
-- **远端规划记账（暂不推送）**：按用户决策记录未来公开仓库 **`EarthSeek/windows-agent-optimization`**（MIT 协议、归属 `EarthSeek` 组织），当前仍保持零远程仓库。
+- **远端规划记账**：历史草案原拟名 `windows-agent-optimization`，现已于 `v1.1.0` 正式定名并发布为公开仓库 **[`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)**（MIT 协议）。
 
 ### 2026-12-08 — Session 17（Project Lead: Antigravity — `v1.0.0` 高 Star Agent-First 架构重构、步骤内嵌纯双语对比图与 2 组真机 Codex A/B Token 实测）
 - **核心架构纠偏（[`ADR-007`](docs/decisions/ADR-007-agent-first-step-embedded-comparisons.md)）**：彻底删除无对照价值的历史缓存陈列数据（`six-harness-observational-profile.json`、`extract_multi_harness_profile.py`）及臃肿花哨的独立前端网页（`site/`、`build_site_data.py`、`pages.yml`），转向高 Star Agent-First 仓库形态：根 [`llms.txt`](llms.txt) + 100% 纯净中文 [`README.md`](README.md) / 纯英文 [`README.en.md`](README.en.md) + 零依赖单入口脚本 [`scripts/audit.py`](scripts/audit.py)（支持 `--phase baseline / step / summary`、自动识别六款 Harness、零唤醒保护休眠 WSL2 盘，每完成一步当场输出该步前后对比表/条形图/SVG，收尾输出极简离线 HTML 总结报告）。
@@ -112,3 +113,20 @@
 - **升级超时与插件转圈根治（[`scripts/wsl_agy_prewarm.py`](scripts/wsl_agy_prewarm.py)）**：定位 Antigravity `2.35.1 → 2.38.0` 后连 `wsl-ubuntu26` 超时及 `gdrive`/`gdocs` Marketplace 无限转圈的共同根因为 `storage.googleapis.com` 单流限速 `0.09 MiB/s`（`230.7 MiB` 服务端与 `39.3/40.3 MiB` `plugin_bin/` 摘要二进制被拖死并占锁 `install.lock.d`）；通过多线程 `Range` 并行预热（最高 `2.97 MiB/s` 提速 **33×**、完整 ELF & `binaries.json` SHA-256 校验）彻底恢复并沉淀为通用预热工具。
 - **WSL2 `localhostForwarding` 与 SSH OAuth Relay 端口撞车永久根治（P2-20）**：实证抓包证实 `wslrelay.exe` 抢占 Linux `language_server` 绑定的 OAuth 回调端口（`127.0.0.1:42719`）致 `listen EADDRINUSE`；经用户授权于 `%USERPROFILE%\.wslconfig` 永久设置 `localhostForwarding=false`（备份 `.wslconfig.pre-oauth-relay.bak`），复测 `ProxyCommand` 冷启 `7,322 ms`、`WIN_PORT_2224_HIJACKED=NO`。
 - **远程工作区三项外部能力真实调用验收（[`EV-H17`](research/EVIDENCE_LEDGER.md)）**：确认 SSH 远程不自动继承 Windows 插件/OAuth，通过官方 Marketplace + SSH OAuth Relay 在 `(SSH: wsl-ubuntu26)` 实测验通 **Notion MCP**（`notion-get-self` `~18 s`）、**Google Drive / Docs**（双插件 OAuth2 就绪、Linux 沙箱内 `gdocs --version` `~3 s`、`gdrive readonly recent` `~4 s` 穿透沙箱抵达上游 API 并记录共享项目 `1071006060591` 偶发 `403 RATE_LIMIT_EXCEEDED` 重试要点）与**原生联网搜索 `search_web`**（`~6 s` 穿透终端沙箱）；同步更新 Skill #3（含 `Ubuntu` 26.04 副本）与全仓台账。
+
+### 2026-12-18 — Session 19（Project Lead: Antigravity — 跨 Harness 工具链复核、WorkBuddy P0-1 修复与 Skill #4 沉淀）
+- **Phase 0 只读复核与实证纠偏**：输出 Antigravity Windows Native 身份头并完成全端差异核验——修正 Antigravity 当前 Windows `run_command` 实为 `PowerShell 7.6.10 Core`（非 PS 5.1）；定位 DSH Desktop 真实 `$DSH_HOME` 为 `%APPDATA%\dsh-desktop\harness\`（含 `prompt-inject.md` `25,127 B / 226 行` 与 `profiles\desktop\cordis.patch.yml` 内 `dsh-purge` `postPrompt` / `hooks-claude-code` 配置）；核实 `debug_payload.py` 实际记录 200 字符截断摘要并按 512 KB 轮转；实测 Antigravity Windows 侧 `gh api repos/cli/cli --jq .full_name` 返回 `cli/cli`（exit 0，P0-6 通过）；确认仓库基线无漂移、ZCode 保持 `未验证` 且未触碰用户已修的工作区 ACL。
+- **Phase 1 已批准唯一路径项（P0-1）**：先完整备份 `%USERPROFILE%\.workbuddy\settings.json`，随后仅移除 `skillOverrides` 中导致三件套被隐藏的 3 个键并验证其余 JSON 键/值 100% 语义等价，等待用户重启 WorkBuddy 完成自然语言触发验收。
+- **Phase 2 Skill 与文档沉淀（未提交，待用户确认 Git 身份）**：
+  - 升级 [`windows-agent-preflight`](.agents/skills/windows-agent-preflight/SKILL.md) 至 `v1.1`（解决 P1-5：非仓库目录自包含、双口径输出宿主 PATH vs 注册表 PATH、`ConstrainedLanguage` 兼容与 `-Format kv`、精确限定 `wsl -l -v` 禁令边界）；
+  - 新增第 4 个跨 Harness Skill [`windows-agent-toolchain-remediation`](.agents/skills/windows-agent-toolchain-remediation/SKILL.md)（含零写入 `ConstrainedLanguage` 行式 `k=v` 审计脚本 `scripts/audit.ps1`、强制 `-Approve` 且先备份后写入的 `scripts/apply.ps1` 及满足 P0-5 的 [`references/cross-harness-security-boundaries.md`](.agents/skills/windows-agent-toolchain-remediation/references/cross-harness-security-boundaries.md)），并通过免管理员 NTFS Junction 零复制挂载至 5 处用户全局目录；
+  - 同步更新 `docs/SKILLS.md`、`STATUS.md`、`CHANGELOG.md` 并通过 `bench/validate_repo.py` 全项门禁校验（零 PII、零断链）。
+
+### 2026-12-19 — Session 20（Project Lead: Antigravity — Antigravity `2.42.0` 二次升级超时根治、预热器架构升级与 Win11 `26100.9711` 实证沉淀）
+- **根因定位与二次复发闭环**：用户更新 Windows 至 `26100.9711`（`WSL 3.0.5.0`）同期 Antigravity 自动升至 `2.42.0.0`，`wsl-ubuntu26` 再次报 `CONNECTION_FAILED: Timed out`。实证 SSH 本身 `598 ms` 正常，阻塞点为远端单流拉取膨胀至 **`267.52 MiB`** 的 `2.42.0` `language_server-linux-x64` 两次均撞上 `15 分钟` 硬超时（`REMOTE_UPLOAD_TIMEOUT_SEC = 15 * 60`）。
+- **工具升级与实机验通**：发现 `2.42.0` `app.asar` 改为经 `DEFAULT_UPDATER_BASE_URL/releases` 动态解析 `execution_id`，且 `WSL 3.0.5` 新增非致命 UTF-16LE `stderr` 嵌套虚拟化探测警告会触发 Python `text=True` 解码崩溃；升级 [`scripts/wsl_agy_prewarm.py`](scripts/wsl_agy_prewarm.py) 兼容双模式、幂等跳过与原始字节 UTF-16LE 解码，20 路分片 `172.7 s`（`1.55 MiB/s`）完成 `2.42.0` 服务端部署并验证 `dev:dev 755`、`LDD_MISSING=0`、`gdrive/gdocs` SHA-256 与 `ssh -T -D` SOCKS5（`1,319.5 ms`）。同步升级 [`windows-wsl-dual-track-routing`](.agents/skills/windows-wsl-dual-track-routing/SKILL.md) 至 `v1.1`（含 `Ubuntu` 26.04 副本）及 `WINDOWS_GUI_WSL2_BACKEND_STUDY.md`、`EV-H17`、`SKILLS.md`、`CHANGELOG.md`。
+
+### 2026-12-19 — Session 21（Project Lead: Antigravity — 方向 1～8 全部落地验收与公开仓库 `EarthSeek/harness-foundry` 发布）
+- **P0-3B + P0-4A 单次 UAC 闭环**：隔离 `D:\Scripts\` 3 处坏 venv stub 使 `uv python list` 警告归零；安装独立 `Python 3.14.10` + `pip 26.3.1` 至 `D:\Python314\current` 根治 `D:` 盘根 `sys.prefix` 缺陷（跨盘双目录 `RC=0`）；WinGet 装 `jq 1.8.2` 并经单次 UAC 镜像 `rg`/`fd`/`uv`/`jq` 至 `C:\Tools\bin`（保留 WinGet 原包）、建 `C:\ProgramData\ripgrep\ripgreprc`、授予 `Users` + `CodexSandboxUsers` `RX`、更新 Machine/User PATH 与 `RIPGREP_CONFIG_PATH`，`ConstrainedLanguage` 下 `audit.ps1` 全项验通。
+- **DSH 方向 1+2 与 5A 实测**：完成 `gate_dispatch.py` 离线延迟实测（纯 Python `p50=103.8 ms / p95=188.0 ms`，经 `cmd /c gate.cmd` `p50=263.5 ms / p95=292.7 ms`）；全备份后在 `dsh-purge` 与宿主 4 处补丁增加 `redteamOnly: true` / `forceFullAccess: false` 门控并恢复 `dsh-base` 官方 `'workspace-write'` 回落（`prompt-inject.md` 零改动），实现标准模式仅加载官方身份+6 行效率守则、红队模式及子智能体自动加载 `dsh-purge`+`prompt-inject.md`、UI 权限 100% 遵循软件设置。
+- **公开仓库发布**：完成仓内链接改名为 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)，经 `bench/validate_repo.py` 全绿门禁后以 repo-local 身份 `TaiTaiLe-Boxer` 提交并推送至 `main`。

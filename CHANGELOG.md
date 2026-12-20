@@ -2,6 +2,19 @@
 
 All notable empirical milestones, architectural decisions, and repository releases are documented in this file.
 
+## [1.1.0] - 2026-12-19 — Public Launch (`EarthSeek/harness-foundry`), Toolchain Remediation Skill, Preflight v1.1 & Antigravity 2.42+ Dynamic Pre-Warmer
+
+### Added
+- **New Cross-Harness Skill [`windows-agent-toolchain-remediation`](.agents/skills/windows-agent-toolchain-remediation/SKILL.md) (`v1.0`)**:
+  - `scripts/audit.ps1`: Strictly zero-write, zero-secret-leak, `ConstrainedLanguage`-safe line-oriented `k=v` diagnostic covering dual-view Host vs Machine+User registry PATH drift, drive-root PATH entries, broken `Scripts\python3.exe`/`pip.exe` stubs, WinGet per-user ACL risk, machine tool mirror SHA-256 drift detection, and boolean-only Harness security boundary flags.
+  - `scripts/apply.ps1`: Parameterized, backup-first controlled remediation script requiring explicit `-Approve` (strict Dry-Run without `-Approve`), with elevation checks, WinGet original preservation, and explicit rollback command output.
+  - `references/cross-harness-security-boundaries.md`: Evidence-graded 6-Harness security boundary & task-routing reference (OpenCode, DSH, WorkBuddy, Codex, Antigravity Windows/WSL2, with ZCode explicitly marked `未验证`).
+
+### Changed
+- **Upgraded [`scripts/wsl_agy_prewarm.py`](scripts/wsl_agy_prewarm.py) & [`windows-wsl-dual-track-routing`](.agents/skills/windows-wsl-dual-track-routing/SKILL.md) (`v1.0 → v1.1`)**: Added Antigravity `>=2.40/2.42+` dynamic `DEFAULT_UPDATER_BASE_URL/releases` resolution (solving the 2nd recurrence of the 15-minute `267.52 MiB` `language_server-linux-x64` single-stream timeout on `2.42.0`), exact `Content-Length` idempotency, and raw-byte UTF-16LE `wsl.exe` stderr decoding (preventing `UnicodeDecodeError` from Win11 `26100.9711` / WSL `3.0.5` nested-virtualization stderr warnings); documented recurrence in `WINDOWS_GUI_WSL2_BACKEND_STUDY.md` §九.3 and `EV-H17`.
+- **Upgraded [`windows-agent-preflight`](.agents/skills/windows-agent-preflight/SKILL.md) (`v1.0 → v1.1`)**: Fixed self-containment outside the repository working directory (removed unqualified `scripts/audit.py` reliance), replaced destructive in-process `$env:Path` overwrite with dual-view Host vs Registry PATH resolution, achieved `ConstrainedLanguage` compatibility + `-Format kv`, and scoped the `wsl -l -v` restriction specifically to passive non-WSL preflight.
+- Updated [`docs/SKILLS.md`](docs/SKILLS.md) and [`STATUS.md`](STATUS.md) with 4th Skill registration, Skill #3 `v1.1`, Win11 `26100.9711` baseline shift, and non-admin NTFS Junction mounting guidance.
+
 ## [1.0.1] - 2026-12-08 — Antigravity 2.38.0 SSH Upgrade & WSL2 OAuth Relay Collision Fix + Remote MCP/WebSearch Verification
 
 ### Added & Verified

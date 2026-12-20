@@ -1,4 +1,4 @@
-# Windows AI Agent Execution Optimization (`EarthSeek/windows-agent-optimization`)
+# Harness Foundry — Windows & WSL2 AI Agent Execution Optimization (`EarthSeek/harness-foundry`)
 
 > Empirical, reproducible, step-by-step optimization toolkit for Windows 11 & WSL2 AI coding agents (Codex, Antigravity, DeepSeek Harness / DSH, Tencent WorkBuddy, Zhipu ZCode, Claude Code).
 > Every optimization is backed by controlled Before-vs-After benchmarks and real A/B Token measurements — zero model downgrade, zero reasoning downgrade, zero sandbox/AV weakening.
@@ -9,7 +9,7 @@ Follow these 3 phases strictly in order. Do NOT skip Phase 1 or mutate host conf
 
 ### Phase 0: Ensure Local Access
 - If this repository is not yet on the user's disk, clone it locally first:
-  `git clone https://github.com/EarthSeek/windows-agent-optimization.git && cd windows-agent-optimization`
+  `git clone https://github.com/EarthSeek/harness-foundry.git && cd harness-foundry`
 - Detect the user's preferred language (`zh` or `en`) from their prompt and pass `--lang zh` or `--lang en` to every command below.
 
 ### Phase 1: Zero-Write Baseline Audit (Read-Only)
@@ -52,6 +52,7 @@ After all approved steps finish:
 - [.agents/skills/windows-agent-preflight/SKILL.md](.agents/skills/windows-agent-preflight/SKILL.md): Reusable Windows preflight Skill (AAIF standard).
 - [.agents/skills/wsl2-agent-preflight/SKILL.md](.agents/skills/wsl2-agent-preflight/SKILL.md): Reusable WSL2 preflight Skill (AAIF standard).
 - [.agents/skills/windows-wsl-dual-track-routing/SKILL.md](.agents/skills/windows-wsl-dual-track-routing/SKILL.md): Reusable Windows GUI + WSL2 dual-track routing Skill.
+- [.agents/skills/windows-agent-toolchain-remediation/SKILL.md](.agents/skills/windows-agent-toolchain-remediation/SKILL.md): Reusable multi-Harness toolchain, WinGet ACL, PATH, Python stub, and security-boundary remediation Skill.
 - [docs/harnesses/](docs/harnesses/README.md): Per-Harness deep guides (Codex, Antigravity, DeepSeek Harness, WorkBuddy, ZCode, Claude Code).
 - [research/EVIDENCE_LEDGER.md](research/EVIDENCE_LEDGER.md): Evidence grading ledger (A/B/C/D) and version applicability windows.
 - [research/UPSTREAM_REUSE.md](research/UPSTREAM_REUSE.md): Upstream reuse registry (preventing wheel reinvention).
