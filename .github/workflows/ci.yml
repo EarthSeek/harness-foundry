@@ -14,10 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -35,10 +35,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -52,7 +52,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          pwsh -NoLogo -NoProfile -NonInteractive -Command '$ExecutionContext.SessionState.LanguageMode = "ConstrainedLanguage"; & ".agents/skills/windows-agent-preflight/scripts/preflight.ps1" -Format kv' | Select-Object -First 25
-          if ($LASTEXITCODE -ne 0) { throw "preflight.ps1 failed under ConstrainedLanguage: $LASTEXITCODE" }
-          pwsh -NoLogo -NoProfile -NonInteractive -Command '$ExecutionContext.SessionState.LanguageMode = "ConstrainedLanguage"; & ".agents/skills/windows-agent-toolchain-remediation/scripts/audit.ps1"' | Select-Object -First 25
-          if ($LASTEXITCODE -ne 0) { throw "audit.ps1 failed under ConstrainedLanguage: $LASTEXITCODE" }
+          $preOut = & pwsh -NoLogo -NoProfile -NonInteractive -Command '$ExecutionContext.SessionState.LanguageMode = "ConstrainedLanguage"; & ".agents/skills/windows-agent-preflight/scripts/preflight.ps1" -Format kv'
+          $preRc = $LASTEXITCODE
+          $preOut | Select-Object -First 25
+          if ($preRc -ne 0) { throw "preflight.ps1 failed under ConstrainedLanguage: $preRc" }
+          if (-not ($preOut -contains 'language_mode=ConstrainedLanguage')) { throw "preflight.ps1 did not report ConstrainedLanguage" }
+
+          $audOut = & pwsh -NoLogo -NoProfile -NonInteractive -Command '$ExecutionContext.SessionState.LanguageMode = "ConstrainedLanguage"; & ".agents/skills/windows-agent-toolchain-remediation/scripts/audit.ps1"'
+          $audRc = $LASTEXITCODE
+          $audOut | Select-Object -First 25
+          if ($audRc -ne 0) { throw "audit.ps1 failed under ConstrainedLanguage: $audRc" }
+          if (-not ($audOut | Where-Object { $_ -like 'findings_count=*' })) { throw "audit.ps1 did not emit findings_count" }
