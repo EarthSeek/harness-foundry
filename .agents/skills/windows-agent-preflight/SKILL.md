@@ -21,7 +21,7 @@ Perform a fast, strictly passive diagnostic of a Windows AI agent workstation an
 ## Hard Safety Rules (Non-Negotiable)
 
 1. **Zero writes during preflight**: Do not modify environment variables, registry, Git config, profiles, or Harness configs until the user reviews the gap report and explicitly approves changes.
-2. **Zero side effects / zero service launch**: Do **not** run `claude`, `dsh web`, or dot-source user PowerShell profiles during passive preflight. For WSL metadata during *passive Windows-only preflight*, read the `Lxss` registry or use `wsl -l --running -q` (never cold-start stopped distros with `wsl --status` or `wsl -l -v`; `wsl -l -v` is only allowed when explicitly performing an active WSL task).
+2. **Zero side effects / zero service launch**: Do **not** auto-launch interactive AI agent CLIs, local web servers (e.g., `dsh web`), or dot-source user PowerShell profiles during passive preflight. For WSL metadata during *passive Windows-only preflight*, read the `Lxss` registry or use `wsl -l --running -q` (never cold-start stopped distros with `wsl --status` or `wsl -l -v`; `wsl -l -v` is only allowed when explicitly performing an active WSL task).
 3. **Zero credential leakage**: Never run `git config --global --list` and never print raw `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` values or API tokens. Query only whitelisted keys and redact `%USERPROFILE%`.
 4. **Never compromise quality or security**: Never recommend downgrading model tier/reasoning effort, disabling Defender (`/disallowAv`), enabling Turbo/full-access bypasses, or installing lossy CLI output compression proxies (RTK/Headroom/Caveman).
 

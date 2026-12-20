@@ -90,7 +90,7 @@
       "evidence_grade": "A+C+",
       "evidence_ids": ["EV-H01", "EV-H02", "EV-H03"],
       "verified_date": "2026-12-07",
-      "key_caveats": "Strict zero-launch policy respected during audit; Git Bash ~/.bashrc 4-line guard drops non-interactive __git* functions from 83 to 0.",
+      "key_caveats": "Passive preflight validates static Git Bash/config without spawning paid CLI sessions; Git Bash ~/.bashrc 4-line guard drops non-interactive __git* functions from 83 to 0.",
       "doc_path": "docs/harnesses/claude-code.md"
     },
     {

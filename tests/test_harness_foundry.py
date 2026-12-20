@@ -174,6 +174,47 @@ class TestRepoStructureInvariants(unittest.TestCase):
         pb_scopes = {item["scope"] for item in playbooks["items"]}
         self.assertTrue(expected.issubset(pb_scopes), f"Missing harness playbooks: {expected - pb_scopes}")
 
+    def test_public_files_have_no_private_plugins_or_workstation_bans(self) -> None:
+        forbidden = [
+            "dsh-purge",
+            "dsh-hooks-bridge",
+            "dsh_isolation",
+            "redteamOnly",
+            "红队",
+            "ghidra/ENABLE",
+            "ledger.jsonl",
+            "prompt-inject.md",
+            "excluded_harnesses",
+            "启动密码",
+            "禁启",
+            "零启动禁令",
+            "WorkBuddyAutoSignin",
+            "WorkBuddyClaimPoll",
+            "WorkBuddyGrowthPoll",
+            "dsh-asar-swap",
+        ]
+        scan_targets = [
+            REPO_ROOT / "README.md",
+            REPO_ROOT / "README.en.md",
+            REPO_ROOT / "llms.txt",
+            REPO_ROOT / "STATUS.md",
+            REPO_ROOT / "CHANGELOG.md",
+            REPO_ROOT / "ROADMAP.md",
+        ]
+        for folder in ("spec", "schemas", "scripts", "data", ".agents", "docs"):
+            base = REPO_ROOT / folder
+            if base.is_dir():
+                for p in base.rglob("*"):
+                    if p.is_file() and p.suffix.lower() in {".md", ".json", ".py", ".ps1", ".sh"}:
+                        scan_targets.append(p)
+        hits: list[str] = []
+        for p in scan_targets:
+            txt = p.read_text(encoding="utf-8", errors="ignore")
+            for term in forbidden:
+                if term in txt:
+                    hits.append(f"{p.relative_to(REPO_ROOT)}:{term}")
+        self.assertEqual(hits, [], f"Private workstation/plugin details leaked into public repo: {hits}")
+
 
 if __name__ == "__main__":
     unittest.main()

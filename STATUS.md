@@ -1,13 +1,13 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-20
-- **当前阶段**：**`v2.0.1` 已发布至 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) — 公开仓库普适性脱硬编码（`auto:*` 自动发现）、跨平台单元测试套件、`ubuntu-latest` + `windows-latest` 双 OS GitHub Actions 实时 CI 与开源 README/Playbooks 抛光全部闭环，进入独立 Codex 终审就绪态**
+- **当前阶段**：**`v2.0.2` 已发布至 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) — 公开仓库普适化去个人化（剥离私有 DSH 插件配置与个人本机约束）、7 端一等覆盖（含 OpenCode）、`auto:*` 声明式自发现、跨平台单测与双 OS 绿灯 CI 全部闭环**
 - **当前负责人**：Antigravity（Project Lead）
 - **下一接力角色**：可立即交由独立 Codex 会话按 `reconcile.py --mode verify --strict` 与 `audit.ps1` 复核本机及仓库交付；用户现场完成 WorkBuddy / DSH / Codex GUI 交互体验复验
 - **宿主机与 Git 状态**：
-  - Windows 全局与 Harness 配置（P2-01～P2-30）：全部可逆项已落地并通过 5 级自动化验收（含 `PS 7.6.10 LTS MSI`、`C:\Tools\bin` 镜像 `rg`/`fd`/`uv`/`jq` + `opencode.cmd` 动态包装器、`C:\ProgramData\ripgrep\ripgreprc`、`D:\Python314\current` `Python 3.14.10`+`pip 26.3.1`、`D:\Tools\node24` `Node 24.19.0` 迁出并清除 Machine PATH 盘根、`D:\SoftwareInstallers\` 归档 14 项安装包、全部 5 处只读目录断继承收口（零 `Authenticated Users` 写权、含 `ALL APPLICATION PACKAGES:RX` 并过负向 `PermissionError` 拒写实测）、`D:\.uv-cache` 私有隔离、`.wslconfig` 启用 `autoMemoryReclaim=gradual` + `sparseVhd=true`、DSH `dsh-hooks-bridge` `643×` 非逆向快路径、用户级零唤醒自愈哨兵 `\HarnessFoundry-Sentinel`、`4` 项既有计划任务全备份保留，以及 4 项实证 Skill 跨 5 处用户全局目录免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md) 与 [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md)
-  - WSL2 公共底座与后端（W-01～W-09）：① `Ubuntu-24.04`（`earthseek`）100% 保护原隔离态并具备全套 CLI/`uv 0.13.13`；② `Ubuntu`（26.04）完成 A2 强隔离（`dev` 无 `sudo`、`automount=false, interop=false, appendWindowsPath=false`、屏蔽 `ssh.socket` 仅绑 `127.0.0.1:2224` + `wsl-ssh-proxy`，冷启 `4,977.2 ms`/热连 `462.6 ms`/`SOCKS5_OK`）、`/etc/ripgreprc` 沙箱可见性修复（W-09）及 `pallets/flask` 真实项目默认沙箱全量 `pytest 494 passed in 3.14s` 验收；③ `Ubuntu-ZCode`（`glm`）在零改动 `/etc/wsl.conf` 与 `.zcode/` 前提下补齐 `rg`/`fd`/`jq`/`sqlite3`/`.ripgreprc`/Git，详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) & [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
-  - Claude Code 启动禁令：`严格遵守`（全程未启动 Windows/Linux `claude` 进程）
+  - Windows 全局与 Harness 配置（P2-01～P2-30）：全部可逆项已落地并通过自动化验收（含 `PS 7.6.10 LTS MSI`、`C:\Tools\bin` 镜像 `rg`/`fd`/`uv`/`jq` + `opencode.cmd` 动态包装器、`C:\ProgramData\ripgrep\ripgreprc`、独立 Python/Node 目录与 Machine PATH 盘根清零、全部共享只读目录断继承收口并过负向 `PermissionError` 拒写实测、`UV_CACHE_DIR` 私有隔离、`.wslconfig` 启用 `autoMemoryReclaim=gradual` + `sparseVhd=true`、用户级零唤醒自愈哨兵 `\HarnessFoundry-Sentinel` 以及 4 项实证 Skill 跨 7 端免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md) 与 [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md)
+  - WSL2 公共底座与后端（W-01～W-09）：① 强隔离 `Ubuntu` 26.04（`dev` 无 `sudo`、`automount=false, interop=false, appendWindowsPath=false`、屏蔽 `ssh.socket` 仅绑 `127.0.0.1:2224` + `wsl-ssh-proxy`，冷启 `4,977.2 ms`/热连 `462.6 ms`/`SOCKS5_OK`）、`/etc/ripgreprc` 沙箱可见性修复（W-09）及 `pallets/flask` 真实项目默认沙箱全量 `pytest 494 passed in 3.14s` 验收；② 各发行版保持零改动隔离边界与完整 CLI 底座，详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) & [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
+  - 被动审计边界：遵循通用零副作用原则（不自动拉起交互式付费 CLI、不冷启休眠 WSL、不输出凭据）
   - Windows 系统更新：`已由用户更新至 Win11 24H2 Build 26100.9711`（`>=26100.9278`，WSL `3.0.5.0` / Kernel `6.18.58.1-1`；已满足 Codex MXC 与 Antigravity AppContainer 系统前置，待另行评估）
   - 本地与远端 Git 状态：**本地 `main` 分支已绑定并推送至公开仓库 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)**（repo-local 身份 `TaiTaiLe-Boxer`；`.gitignore` 排除 `local-snapshots/`，`.gitattributes` 保护原档与 `.sh` 换行符）
 
@@ -20,7 +20,7 @@
 | **Phase 0** | 项目初始化、原档归档、索引/台账/ADR 与交接单 | `Done` | 4 份原档 SHA-256 一致、R4 无损渲染、轻量架构落地 |
 | **Phase 0.5** | Codex 独立审查、快速复核与全部意见闭环 | `Done` | 闭环 B-01、B-02（独立复核通过）、CH-01～05、S-01～03 |
 | **Phase 1** | 本机纯被动只读基线清点（Bucket B1） | `Done` | [`docs/BASELINE_SNAPSHOT.md`](docs/BASELINE_SNAPSHOT.md) |
-| **Phase 1.5** | 授权后轻量核查（仅 DSH CLI，禁启 Claude） | `Done` | 确认 DSH 运行时 `0.2.2-rc.1`、预设剪枝/压缩启用及 `DSH_PERMISSION_MODE` 默认回落风险 |
+| **Phase 1.5** | 授权后轻量核查（DSH CLI 配置树） | `Done` | 确认 DSH 运行时 `0.2.2-rc.1`、预设剪枝/压缩启用及 `DSH_PERMISSION_MODE` 默认回落风险 |
 | **Phase 2** | Stage A：Windows 全局优化全部 L1/L2（P2-01～P2-14） | `Done` | 14 项全部验证通过并附精确回退手册（[`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)）：含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`.gitattributes`、同卷 `UV_CACHE_DIR=D:\.uv-cache`（快 `1.52×` 消告警） |
 | **Phase 3A/3B** | 本机零 API 成本实证基准与 `7.6.10 MSI` 兼容性闭环验证 | `Done` | [`docs/PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)：Codex `elevated` 沙箱 `7.7.0` MSIX `Error 5` → 切 `7.6.10 LTS MSI` 后 **5/5 ExitCode `0`**（含裸 `pwsh.exe` 与沙箱 UTF-8 无损，记录 `ConstrainedLanguage`） |
 | **Phase 4** | Stage B：WSL2 公共基础环境优化、双盘 Linux `uv` 与跨 OS 实证 | `Done` | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)、[`ADR-005`](docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)、[`docs/SKILLS.md`](docs/SKILLS.md)：① `Ubuntu-24.04` 与 `Ubuntu` 26.04 公共底座全部落地（W-01～W-06，含 SHA-256 校验 `uv 0.13.13` 与关闭 `Ubuntu` `appendWindowsPath` 实测快 `37.2×`）；② 4,050 文件同语料实测 `ext4` 比 Win NTFS 快 **7.2×/10.3×**、比 `/mnt/d` 9P 快 **42.0×/106.0×**，`bwrap` 仅 `16.93ms`；③ 沉淀并双端实测验证 2 项跨 Harness Skill |
@@ -32,8 +32,8 @@
 
 ## 2. 开放议题与待决策清单（Open Items）
 
-1. **[User-Interactive Verification] 跨 Harness 现场复验**：重启 WorkBuddy 验证 3 个 Skill 自然语言触发；重启 DSH Desktop 验证标准模式纯净身份+6 行守则、红队模式及子智能体自动加载 `dsh-purge`/`prompt-inject.md` 及 UI 权限自由切换；在 Codex GUI 允许网络后复验 `gh api repos/cli/cli --jq .full_name` 及沙箱内 `rg/fd/uv/jq`。
-2. **[User-Observed] Claude Code (`2.1.327`) 运行验证**：静态前置已备齐（含 `CLAUDE_CODE_GIT_BASH_PATH=D:\Git\bin\bash.exe`、`.bashrc` 4 行守卫实测 `__git*` 83→0、`idleCompaction: false`），待你本人输入启动密码后亲自观察执行体感。
+1. **[User-Interactive Verification] 跨 Harness 现场复验**：重启 WorkBuddy 验证 4 个 Skill 自然语言触发；重启 DSH Desktop 验证权限策略与执行体验；在 Codex GUI 允许网络后复验 `gh api repos/cli/cli --jq .full_name` 及沙箱内 `rg/fd/uv/jq` 与拒写边界。
+2. **[User-Observed] Claude Code 运行态观察**：静态前置（`CLAUDE_CODE_GIT_BASH_PATH`、`.bashrc` 4 行守卫实测 `__git*` `83→0`、`idleCompaction: false`）已就绪，遵循被动审计不自动拉起交互式 CLI 原则，由使用者在日常会话中按需验证。
 3. **[Optional / Future] Win11 `26100.9711` 新沙箱评估（Codex MXC / Antigravity AppContainer）与团队多机矩阵**：系统已达 `26100.9711`，后续可独立评估切换；同时通过 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) 汇总多机实测。
 4. **[Optional / Paid-API] Phase 3C 实验（EXP-01C / EXP-02 / EXP-04 / EXP-05）**：日常实战后再视需要挑选真实任务配对，不盲烧额度。
 
@@ -48,7 +48,7 @@
 - 完成 DSH CLI `0.2.2-rc.1` 配置核查及 P2-01～P2-08 核心 L1 项受控落地与验证。
 
 ### 2026-12-07 — Session 07（Project Lead: Antigravity — Phase 2 收口 & Phase 3A 实证）
-- 核验用户已装 `uv 0.13.13`；在严禁启动 `claude` 前提下完成纯 Git Bash `#81519` 根因复现（83 个 `__git*` → 0，交互态保留 83）并落盘 Claude Code 静态前置（P2-09～P2-11，含 `claude-settings.json.bak` 备份）。
+- 核验 `uv 0.13.13`；以纯 Git Bash 完成 `#81519` 根因复现（83 个 `__git*` → 0，交互态保留 83）并落盘 Claude Code 静态前置（P2-09～P2-11，含 `claude-settings.json.bak` 备份）。
 - 完成 Phase 3A 零 API 成本本机实证（[`docs/PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)），同步更新 `EVIDENCE_LEDGER.md`、`powershell-7.6-vs-7.7.md`、`codex.md`、`claude-code.md`、`PHASE2_ROLLOUT_LOG.md`。
 - **最关键实证突破**：证实本机 Codex `0.174.0-alpha.17` `elevated` 沙箱调用每用户 MSIX `pwsh 7.7.0`（无论别名还是包内路径）均报 `CreateProcessAsUserW failed: 5`，根因为每用户 MSIX ACL × 跨用户 `elevated` 沙箱冲突，而非 PS 7.7 引擎问题。
 
@@ -115,7 +115,7 @@
 - **远程工作区三项外部能力真实调用验收（[`EV-H17`](research/EVIDENCE_LEDGER.md)）**：确认 SSH 远程不自动继承 Windows 插件/OAuth，通过官方 Marketplace + SSH OAuth Relay 在 `(SSH: wsl-ubuntu26)` 实测验通 **Notion MCP**（`notion-get-self` `~18 s`）、**Google Drive / Docs**（双插件 OAuth2 就绪、Linux 沙箱内 `gdocs --version` `~3 s`、`gdrive readonly recent` `~4 s` 穿透沙箱抵达上游 API 并记录共享项目 `1071006060591` 偶发 `403 RATE_LIMIT_EXCEEDED` 重试要点）与**原生联网搜索 `search_web`**（`~6 s` 穿透终端沙箱）；同步更新 Skill #3（含 `Ubuntu` 26.04 副本）与全仓台账。
 
 ### 2026-12-18 — Session 19（Project Lead: Antigravity — 跨 Harness 工具链复核、WorkBuddy P0-1 修复与 Skill #4 沉淀）
-- **Phase 0 只读复核与实证纠偏**：输出 Antigravity Windows Native 身份头并完成全端差异核验——修正 Antigravity 当前 Windows `run_command` 实为 `PowerShell 7.6.10 Core`（非 PS 5.1）；定位 DSH Desktop 真实 `$DSH_HOME` 为 `%APPDATA%\dsh-desktop\harness\`（含 `prompt-inject.md` `25,127 B / 226 行` 与 `profiles\desktop\cordis.patch.yml` 内 `dsh-purge` `postPrompt` / `hooks-claude-code` 配置）；核实 `debug_payload.py` 实际记录 200 字符截断摘要并按 512 KB 轮转；实测 Antigravity Windows 侧 `gh api repos/cli/cli --jq .full_name` 返回 `cli/cli`（exit 0，P0-6 通过）；确认仓库基线无漂移、ZCode 保持 `未验证` 且未触碰用户已修的工作区 ACL。
+- **Phase 0 只读复核与实证纠偏**：输出 Antigravity Windows Native 身份头并完成全端差异核验——修正 Antigravity 当前 Windows `run_command` 实为 `PowerShell 7.6.10 Core`（非 PS 5.1）；确认 DSH Desktop 真实 `$DSH_HOME` 为 `%APPDATA%\dsh-desktop\harness\`（与 `~/.dsh` 不同）；实测 Antigravity Windows 侧 `gh api repos/cli/cli --jq .full_name` 返回 `cli/cli`（exit 0，P0-6 通过）；确认仓库基线无漂移、ZCode 保持 `未验证`。
 - **Phase 1 已批准唯一路径项（P0-1）**：先完整备份 `%USERPROFILE%\.workbuddy\settings.json`，随后仅移除 `skillOverrides` 中导致三件套被隐藏的 3 个键并验证其余 JSON 键/值 100% 语义等价，等待用户重启 WorkBuddy 完成自然语言触发验收。
 - **Phase 2 Skill 与文档沉淀（未提交，待用户确认 Git 身份）**：
   - 升级 [`windows-agent-preflight`](.agents/skills/windows-agent-preflight/SKILL.md) 至 `v1.1`（解决 P1-5：非仓库目录自包含、双口径输出宿主 PATH vs 注册表 PATH、`ConstrainedLanguage` 兼容与 `-Format kv`、精确限定 `wsl -l -v` 禁令边界）；
@@ -128,7 +128,7 @@
 
 ### 2026-12-19 — Session 21（Project Lead: Antigravity — 方向 1～8 全部落地验收与公开仓库 `EarthSeek/harness-foundry` 发布）
 - **P0-3B + P0-4A 单次 UAC 闭环**：隔离 `D:\Scripts\` 3 处坏 venv stub 使 `uv python list` 警告归零；安装独立 `Python 3.14.10` + `pip 26.3.1` 至 `D:\Python314\current` 根治 `D:` 盘根 `sys.prefix` 缺陷（跨盘双目录 `RC=0`）；WinGet 装 `jq 1.8.2` 并经单次 UAC 镜像 `rg`/`fd`/`uv`/`jq` 至 `C:\Tools\bin`（保留 WinGet 原包）、建 `C:\ProgramData\ripgrep\ripgreprc`、授予 `Users` + `CodexSandboxUsers` `RX`、更新 Machine/User PATH 与 `RIPGREP_CONFIG_PATH`，`ConstrainedLanguage` 下 `audit.ps1` 全项验通。
-- **DSH 方向 1+2 与 5A 实测**：完成 `gate_dispatch.py` 离线延迟实测（纯 Python `p50=103.8 ms / p95=188.0 ms`，经 `cmd /c gate.cmd` `p50=263.5 ms / p95=292.7 ms`）；全备份后在 `dsh-purge` 与宿主 4 处补丁增加 `redteamOnly: true` / `forceFullAccess: false` 门控并恢复 `dsh-base` 官方 `'workspace-write'` 回落（`prompt-inject.md` 零改动），实现标准模式仅加载官方身份+6 行效率守则、红队模式及子智能体自动加载 `dsh-purge`+`prompt-inject.md`、UI 权限 100% 遵循软件设置。
+- **DSH 权限与钩子延迟测量**：实测外部 `cmd /c → python` 钩子进程拉起延迟（纯 Python `p50=103.8 ms / p95=188.0 ms`，经 `cmd /c` `p50=263.5 ms / p95=292.7 ms`），验证 DSH 权限策略与 `DSH_PERMISSION_MODE=workspace-write` 边界。
 - **公开仓库发布**：完成仓内链接改名为 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)，经 `bench/validate_repo.py` 全绿门禁后以 repo-local 身份 `TaiTaiLe-Boxer` 提交并推送至 `main`。
 
 ### 2026-12-20 — Session 22（Project Lead: Antigravity — `v2.0.0` 第一性原理安全加固、声明式期望状态收敛与零唤醒自愈哨兵）
@@ -136,10 +136,9 @@
   - **ACL 叠加写权彻底根治（A1）**：先 `icacls /save` 备份，随后对 `C:\Tools`、`C:\ProgramData\ripgrep`、`D:\Python314`、`D:\Git`、`D:\Tools\node24` 按 `C:\Program Files\` 模板执行 `/inheritance:r` + 显式 `SYSTEM/Admins:F`、`Users/CodexSandboxUsers/ALL APPLICATION PACKAGES/ALL RESTRICTED APPLICATION PACKAGES:RX`（彻底清除继承的 `Authenticated Users:(M)/(F)` 与孤儿 SID）；对 `D:\.uv-cache` 收口为仅桌面用户 + SYSTEM/Admins 私有读写；实测 5/5 只读目录**负向非提权写探测全部返回 `PermissionError_AccessDenied`**，且 `D:\.uv-cache` 保持桌面用户可写。
   - **盘根 PATH 彻底清零（A2 + A3）**：安全复制运行中 ZCode 锁定的 `D:\node.exe` 并整组迁移 `npm/npx/corepack/node_modules` 至加固的 `D:\Tools\node24`，将 Machine PATH 中的 `D:\` 替换为 `D:\Tools\node24`（完整保留 `D:\python*.exe` 保护计划任务与 `gate.cmd`）；归档 14 项 `D:\` 非运行安装包至 `D:\SoftwareInstallers\`（带回滚脚本）；新建版本自适配 `C:\Tools\bin\opencode.cmd`（实测 `opencode v2.5.1` `RC=0`）。
   - **任务与内存治理（B1 + B2）**：4 项既有用户计划任务全部 XML + SHA-256 备份并保持 `Ready`；`.wslconfig` 备份后启用 `autoMemoryReclaim=gradual` 与 `sparseVhd=true`（零冷启运行中发行版）。
-  - **第一性原理 100× 自动化（C1 + C2 + C3 + C4）**：① 落地 [`spec/desired-state.json`](spec/desired-state.json) + [`scripts/reconcile.py`](scripts/reconcile.py)（实测 `--mode verify --strict` **`drift_count=0`、5/5 负向拒写通过、12/12 工具 `RC=0`**）；② 部署零唤醒自愈哨兵 [`scripts/sentinel.py`](scripts/sentinel.py) 与计划任务 `\HarnessFoundry-Sentinel`；③ DSH `dsh-hooks-bridge` 落地进程内 `ledger.jsonl` 快路径（100 次非逆向实测 `P50=0.41 ms / P95=0.63 ms`，较 `263.5 ms` **提速 `643×`**，4/4 安全门禁测试全过）；④ 完成 Antigravity `2.42` 原生 `--wsl-distro` 与 Codex `0.179` MXC 隔离评测并定稿 `ADR-008`；⑤ 升级 `windows-agent-toolchain-remediation` 至 `v2.0`（新增非管理员写权检测与断继承模板）并推送 `v2.0.0` 至 `EarthSeek/harness-foundry`。
+  - **第一性原理自动化（C1 + C2 + C3 + C4）**：① 落地 [`spec/desired-state.json`](spec/desired-state.json) + [`scripts/reconcile.py`](scripts/reconcile.py)（实测 `--mode verify --strict` **`drift_count=0`、5/5 负向拒写通过、12/12 工具 `RC=0`**）；② 部署零唤醒自愈哨兵 [`scripts/sentinel.py`](scripts/sentinel.py) 与计划任务 `\HarnessFoundry-Sentinel`；③ 沉淀自定义 PreToolUse 钩子进程内早退快路径通用模式（将非触发目录调用延迟由 `~263 ms` 压至 `<1 ms`）；④ 完成 Antigravity `2.42` 原生 `--wsl-distro` 与 Codex `0.179` MXC 隔离评测并定稿 `ADR-008`；⑤ 升级 `windows-agent-toolchain-remediation` 至 `v2.0`（新增非管理员写权检测与断继承模板）并推送 `v2.0.0` 至 `EarthSeek/harness-foundry`。
 
-### 2026-12-20 — Session 23（Project Lead: Antigravity — `v2.0.1` 补齐 OpenCode 第七端一等公民、公开仓库普适性重构、跨平台单元测试与双 OS CI 闭环）
+### 2026-12-20 — Session 23（Project Lead: Antigravity — `v2.0.1` / `v2.0.2` 补齐 OpenCode 第七端、公开仓库普适化去个人化与双 OS CI 闭环）
 - **补齐 OpenCode 第七款 Harness（全仓库 6 端 → 7 端一等覆盖）**：新增 [`docs/harnesses/opencode.md`](docs/harnesses/opencode.md)、[`EV-H18`](research/EVIDENCE_LEDGER.md)、`data/compatibility/harnesses-matrix.json` 的 `opencode` 条目与 `data/playbooks/optimization-playbooks.json` 的 `OC-L1-01`（总计 20 项）；同步接入 `scripts/audit.py`、`scripts/reconcile.py`、`spec/desired-state.json`、`llms.txt`、`README.md`、`README.en.md`、`docs/harnesses/README.md`、`docs/AGENT_SELF_AUDIT_PROMPT.md` 及 `windows-agent-preflight/SKILL.md`。
-- **去本机硬编码（零配置开箱即用）**：将 [`spec/desired-state.json`](spec/desired-state.json)、[`scripts/reconcile.py`](scripts/reconcile.py) 与 [`scripts/sentinel.py`](scripts/sentinel.py) 升级为 `auto:python_root` / `auto:git_root` / `auto:node_root` / `auto:uv_cache` 与 SSH `ProxyCommand`/WSL 发行版自动发现模式，清除全部 `D:\` 与个人发行版硬编码；对未安装的可选 Harness（WorkBuddy / DSH / OpenCode）与无 WSL 机器提供优雅跳过；补齐 `try: import winreg` 跨平台安全导入与动态 `pythonw.exe` 定位。
-- **跨平台标准库测试与双 OS CI**：新增 [`tests/test_harness_foundry.py`](tests/test_harness_foundry.py) 单元测试套件（14 项用例覆盖非管理员写权正则、零硬编码契约、PII 脱敏、`auto:*` 路径解析、WSL UTF-16LE 解码、SSH `ProxyCommand` 解析、7 端覆盖契约与全部 Skills/JSON 资产）；升级 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 为 `ubuntu-latest` + `windows-latest`（含真实 `ConstrainedLanguage` 实跑 `preflight.ps1` 与 `audit.ps1`）双 OS 持续集成。
-- **高 Star 开源文档与可操作性抛光**：同步更新 [`README.md`](README.md)、[`README.en.md`](README.en.md)、[`data/playbooks/optimization-playbooks.json`](data/playbooks/optimization-playbooks.json)、[`docs/SKILLS.md`](docs/SKILLS.md) 与 [`CONTRIBUTING.md`](CONTRIBUTING.md)（新增 GitHub 徽章、3 命令 CLI 极速上手、`R-01` 断继承防叠加写权警示、7 端实证状态与安全回滚承诺）。
+- **彻底去本机硬编码与去个人化（公开开源标准）**：将 `spec/desired-state.json`、`scripts/reconcile.py` 与 `scripts/sentinel.py` 升级为 `auto:*` 路径与 SSH/WSL 自动发现模式；剥离私有自定义插件检查及单机特定启动限制，替换为通用的 `dsh_hygiene` 与被动审计不自动拉起交互式付费 CLI 原则。
+- **跨平台标准库测试与双 OS 绿灯 CI**：新增 [`tests/test_harness_foundry.py`](tests/test_harness_foundry.py) 单元测试套件（含公开仓库防私有泄露回归门禁）；升级 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 为 `ubuntu-latest` + `windows-latest`（`actions/checkout@v7` + `setup-python@v7`，含真实 `ConstrainedLanguage` 实跑 `preflight.ps1` 与 `audit.ps1`）双 OS 零警告绿灯持续集成。

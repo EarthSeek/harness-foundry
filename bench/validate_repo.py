@@ -110,7 +110,7 @@ def main() -> int:
             for k in (
                 "schema_version", "spec_id", "protected_readonly_dirs",
                 "path_hygiene", "winget_mirror_sync", "ripgrep_config",
-                "workbuddy_hygiene", "dsh_isolation", "wsl_and_antigravity",
+                "workbuddy_hygiene", "dsh_hygiene", "wsl_and_antigravity",
             ):
                 if k not in spec_doc:
                     errors.append(f"spec/desired-state.json missing '{k}'")

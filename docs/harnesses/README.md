@@ -2,7 +2,7 @@
 
 本目录按 Harness 独立建档，统一遵循 **L1 必做 / L2 可选 / L3 进阶** 结构。证据等级与版本窗口统一维护在 [`research/EVIDENCE_LEDGER.md`](../../research/EVIDENCE_LEDGER.md)；各专项文档负责动作、前提条件、回退方法及 Phase 1 被动清点 / Phase 1.5 主动探测清单。
 
-> **状态声明**：截至 2026-12-20，已完成全部七款 Harness（**Codex / Antigravity / DSH / WorkBuddy / OpenCode / ZCode / Claude Code**）的实机配置审计、断继承 ACL 加固与跨端零复制 NTFS Junction Skills 挂载（Claude Code 严守禁启约束仅做纯静态配置；ZCode 运行态如实标注未验证）。全线严守“不降低模型等级与思考强度”红线（`C-09`）。
+> **状态声明**：截至 2026-12-20，已完成全部七款 Harness（**Codex / Antigravity / DSH / WorkBuddy / OpenCode / ZCode / Claude Code**）的通用配置审计、断继承 ACL 加固与跨端零复制 NTFS Junction Skills 挂载（按被动审计原则，自动化脚本不自动拉起交互式付费 CLI，Claude Code 为静态配置验证，ZCode 运行态如实标注未验证）。全线严守“不降低模型等级与思考强度”红线（`C-09`）。
 
 ---
 

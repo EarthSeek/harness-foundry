@@ -26,7 +26,7 @@ Diagnose and fix root causes across four layers — **rules**, **runtime/PATH**,
 4. **Never weaken host security or mutate protected components**:
    - Do **not** disable Windows Defender, downgrade OS sandboxes, uninstall Windows PowerShell 5.1, or hijack `powershell.exe`.
    - Do **not** delete WinGet original packages (mirror binaries instead and track version drift).
-   - Do **not** delete/overwrite existing DSH `prompt-inject.md` content or disable/bypass DSH hooks.
+   - Do **not** delete/overwrite existing user prompt/instruction files or silently disable/bypass user-configured Harness hooks.
    - Do **not** claim unverified Harnesses (such as GUI-only ZCode) are verified.
 
 ## Workflow
@@ -77,7 +77,7 @@ Supported `-Action` values:
 ### Step 4: Declarative Desired-State Verification & Zero-Wakeup Self-Healing
 
 When running inside the `EarthSeek/harness-foundry` repository, prefer the declarative reconciler & sentinel to eliminate manual drift checks:
-- **Plan + Negative Write-Refusal Verify**: `python -X utf8 scripts/reconcile.py --mode verify` (verifies zero non-admin write ACEs, live `PermissionError` write refusal on protected tool dirs, WinGet SHA-256 sync, DSH `redteamOnly` & fast-path markers, and `.wslconfig`).
+- **Plan + Negative Write-Refusal Verify**: `python -X utf8 scripts/reconcile.py --mode verify` (verifies zero non-admin write ACEs, live `PermissionError` write refusal on protected tool dirs, WinGet SHA-256 sync, DSH permission hygiene, OpenCode CLI/shell config, and `.wslconfig`).
 - **Zero-Wakeup Sentinel**: `python -X utf8 scripts/sentinel.py --once` (auto-prewarms Antigravity WSL server only on version bump, reclaims idle ZCode WSL daemon RAM when GUI is closed, and records drift status without waking stopped WSL distros).
 
 Never mark a fix complete just because a file exists. Verify live behavior per affected Harness:

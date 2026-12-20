@@ -2,32 +2,39 @@
 
 All notable empirical milestones, architectural decisions, and repository releases are documented in this file.
 
+## [2.0.2] - 2026-12-20 — Public-Repo Universalization & Privacy Cleanup
+
+### Changed & Cleaned
+- **Removed Workstation-Specific Constraints from Public Specs & Docs**:
+  - Replaced private custom DSH plugin checks in `spec/desired-state.json`, `schemas/desired-state.schema.json`, and `scripts/reconcile.py` with universal `dsh_hygiene` (`DSH_PERMISSION_MODE` safety check, auto-skipped when DSH is absent).
+  - Removed workstation-specific Harness exclusion lists and personal Claude launch constraints across public specs, Skills, READMEs, `audit.py`, `harnesses-matrix.json`, and `STATUS.md`, replacing them with the universal passive-audit rule ("never auto-launch interactive paid agent CLIs during passive preflight").
+  - Generalized hardcoded local SSH host / WSL distro names in `data/playbooks/optimization-playbooks.json` and `ADR-008`, and added an automated public-portability/privacy regression test in `tests/test_harness_foundry.py`.
+
 ## [2.0.1] - 2026-12-20 — 7-Harness Parity (+OpenCode), Portable Auto-Discovery Spec, Cross-Platform Unit Tests & Dual-OS CI
 
 ### Changed & Added
 - **First-Class 7th Harness — OpenCode (`docs/harnesses/opencode.md`, `EV-H18`, `OC-L1-01`)**:
   - Upgraded repository coverage from 6 → **7 Harnesses** (**Codex, Antigravity, DSH, WorkBuddy, OpenCode, ZCode, Claude Code**) across `docs/harnesses/`, `data/compatibility/harnesses-matrix.json`, `data/playbooks/optimization-playbooks.json` (20 playbooks), `scripts/audit.py`, `scripts/reconcile.py`, `spec/desired-state.json`, `llms.txt`, `README.md`, `README.en.md`, `docs/AGENT_SELF_AUDIT_PROMPT.md`, and `windows-agent-preflight/SKILL.md`.
 - **100% Portable Desired-State Engine (`spec/desired-state.json`, `scripts/reconcile.py`, `scripts/sentinel.py`, `schemas/desired-state.schema.json`)**:
-  - Replaced all workstation-specific `D:\` paths and personal WSL distro/user names with portable `auto:python_root` / `auto:git_root` / `auto:node_root` / `auto:uv_cache` tokens and dynamic `~/.ssh/config` `ProxyCommand` / WSL distro auto-discovery.
+  - Replaced workstation-specific paths and WSL distro/user names with portable `auto:python_root` / `auto:git_root` / `auto:node_root` / `auto:uv_cache` tokens and dynamic `~/.ssh/config` `ProxyCommand` / WSL distro auto-discovery.
   - Added graceful skipping for optional uninstalled Harnesses (WorkBuddy, DSH, OpenCode) and non-WSL machines, plus cross-platform `winreg` guard so unit tests run cleanly on Linux/macOS/Windows.
 - **Cross-Platform Stdlib Unit Tests & Dual-OS CI**:
-  - Added [`tests/test_harness_foundry.py`](tests/test_harness_foundry.py) (14 unit tests covering ACL non-admin-write regex, zero-hardcode portability gates, PII redaction, `auto:*` resolution, UTF-16LE `wsl.exe` decoding, SSH `ProxyCommand` parsing, 7-Harness matrix/playbook parity, and all Skills/JSON contracts).
+  - Added [`tests/test_harness_foundry.py`](tests/test_harness_foundry.py) covering ACL non-admin-write regex, zero-hardcode portability gates, PII redaction, `auto:*` resolution, UTF-16LE `wsl.exe` decoding, SSH `ProxyCommand` parsing, 7-Harness matrix/playbook parity, and all Skills/JSON contracts.
   - Upgraded [`.github/workflows/ci.yml`](.github/workflows/ci.yml) to dual-OS CI (`ubuntu-latest` + `windows-latest` with live `ConstrainedLanguage` smoke execution of `preflight.ps1` and `audit.ps1`).
 - **High-Star Open-Source README & Playbook Polish**:
   - Upgraded [`README.md`](README.md), [`README.en.md`](README.en.md), [`data/playbooks/optimization-playbooks.json`](data/playbooks/optimization-playbooks.json), [`CONTRIBUTING.md`](CONTRIBUTING.md), and [`docs/SKILLS.md`](docs/SKILLS.md) with GitHub CI/MIT/AAIF badges, 3-command CLI quickstart, `R-01` additive-ACL hardening warning, updated 7-Harness matrix (keeping ZCode transparently marked `Unverified`), and explicit Safety & Rollback guarantees.
 
-## [2.0.0] - 2026-12-20 — Declarative Desired-State Engine, Additive-ACL Closure, 643× DSH Fast-Path & Zero-Wakeup Sentinel
+## [2.0.0] - 2026-12-20 — Declarative Desired-State Engine, Additive-ACL Closure & Zero-Wakeup Sentinel
 
 ### Added
 - **Declarative Desired-State Architecture ([`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md))**:
-  - [`spec/desired-state.json`](spec/desired-state.json) & [`schemas/desired-state.schema.json`](schemas/desired-state.schema.json): Single source of truth declaring hardened non-inheriting ACLs, zero-drive-root PATH hygiene, WinGet mirror SHA-256 sync, WorkBuddy/DSH isolation invariants, and `.wslconfig` memory hygiene.
-  - [`scripts/reconcile.py`](scripts/reconcile.py): Stdlib-only reconciler (`--mode plan | verify | apply-user --approve`) featuring live **negative non-elevated write-refusal testing** (`PermissionError_AccessDenied` across all 5 protected directories) and 12-tool cross-cwd behavioral verification.
+  - [`spec/desired-state.json`](spec/desired-state.json) & [`schemas/desired-state.schema.json`](schemas/desired-state.schema.json): Single source of truth declaring hardened non-inheriting ACLs, zero-drive-root PATH hygiene, WinGet mirror SHA-256 sync, Harness hygiene invariants, and `.wslconfig` memory hygiene.
+  - [`scripts/reconcile.py`](scripts/reconcile.py): Stdlib-only reconciler (`--mode plan | verify | apply-user --approve`) featuring live **negative non-elevated write-refusal testing** (`PermissionError_AccessDenied` across protected directories) and cross-tool behavioral verification.
   - [`scripts/sentinel.py`](scripts/sentinel.py): Zero-wakeup background self-healing sentinel (auto-prewarms Antigravity WSL server only on local `app.asar` version change, reclaims idle ZCode WSL daemon RAM when `ZCode.exe` is closed, and writes sanitized drift reports).
 
 ### Security & Performance
-- **Closed Windows NTFS Additive-ACL Sandbox Escape Vector (`R-01 / OPT-1`)**: Upgraded [`windows-agent-toolchain-remediation`](.agents/skills/windows-agent-toolchain-remediation/SKILL.md) to **`v2.0`** — `scripts/audit.ps1` now flags `ACL_NON_ADMIN_WRITABLE` and verifies `ALL APPLICATION PACKAGES:RX`; `scripts/apply.ps1` breaks inheritance (`/inheritance:r`) using the hardened `C:\Program Files\` ACE template (`SYSTEM/Admins:F`, `Users/CodexSandboxUsers/ALL APPLICATION PACKAGES/ALL RESTRICTED APPLICATION PACKAGES:RX`, zero `Authenticated Users` write) with `icacls /save` backups.
-- **DSH In-Process Non-RE Fast-Path (`643×` Speedup)**: Added fail-safe `ledger.jsonl` walk-up pre-check inside user-owned `dsh-hooks-bridge/index.mjs`, cutting non-RE PreToolUse overhead from `263.5 ms → 0.41 ms P50` (`0.63 ms P95`) while delegating 100% unmodified whenever `ledger.jsonl` or `ghidra/ENABLE` is present.
-- **Drive-Root PATH Eliminated & WSL Memory Reclaim**: Relocated Node 24.19 to hardened `D:\Tools\node24` (removing `D:\` from Machine PATH while preserving `D:\python*.exe` for tasks/hooks), added version-resilient `opencode.cmd`, archived 14 loose `D:\` installers, enabled `.wslconfig` `autoMemoryReclaim=gradual` + `sparseVhd=true`, and updated `bench/validate_repo.py` CI gate for `spec/desired-state.json`.
+- **Closed Windows NTFS Additive-ACL Sandbox Escape Vector (`R-01`)**: Upgraded [`windows-agent-toolchain-remediation`](.agents/skills/windows-agent-toolchain-remediation/SKILL.md) to **`v2.0`** — `scripts/audit.ps1` now flags `ACL_NON_ADMIN_WRITABLE` and verifies `ALL APPLICATION PACKAGES:RX`; `scripts/apply.ps1` breaks inheritance (`/inheritance:r`) using the hardened `C:\Program Files\` ACE template (`SYSTEM/Admins:F`, `Users/CodexSandboxUsers/ALL APPLICATION PACKAGES/ALL RESTRICTED APPLICATION PACKAGES:RX`, zero `Authenticated Users` write) with `icacls /save` backups.
+- **In-Process Hook Fast-Path Pattern & Drive-Root PATH Cleanup**: Documented the fail-safe in-process early-exit fast-path pattern for custom Windows PreToolUse hooks (avoiding `~260 ms/call` `cmd.exe → python.exe` spawn overhead), eliminated drive-root PATH exposure, added version-resilient `opencode.cmd` shim, enabled `.wslconfig` `autoMemoryReclaim=gradual` + `sparseVhd=true`, and updated `bench/validate_repo.py` CI gate for `spec/desired-state.json`.
 
 ## [1.1.0] - 2026-12-19 — Public Launch (`EarthSeek/harness-foundry`), Toolchain Remediation Skill, Preflight v1.1 & Antigravity 2.42+ Dynamic Pre-Warmer
 

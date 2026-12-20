@@ -11,7 +11,7 @@
     "winget_mirror_sync",
     "ripgrep_config",
     "workbuddy_hygiene",
-    "dsh_isolation",
+    "dsh_hygiene",
     "wsl_and_antigravity"
   ],
   "properties": {
@@ -82,16 +82,12 @@
         "forbid_skill_overrides": { "type": "array", "items": { "type": "string" } }
       }
     },
-    "dsh_isolation": {
+    "dsh_hygiene": {
       "type": "object",
-      "required": ["desktop_harness_rel", "require_redteam_only", "require_force_full_access_false"],
       "properties": {
         "optional_if_not_installed": { "type": "boolean" },
-        "desktop_harness_rel": { "type": "string" },
-        "require_redteam_only": { "type": "boolean" },
-        "require_force_full_access_false": { "type": "boolean" },
-        "require_hooks_fastpath": { "type": "boolean" },
-        "preserve_prompt_inject_md": { "type": "boolean" }
+        "require_permission_mode_env": { "type": "boolean" },
+        "forbid_danger_full_access_default": { "type": "boolean" }
       }
     },
     "opencode_hygiene": {
@@ -113,10 +109,6 @@
         "zcode_idle_reap_distro": { "type": "string" },
         "zcode_idle_reap_user": { "type": "string" }
       }
-    },
-    "excluded_harnesses": {
-      "type": "array",
-      "items": { "type": "string" }
     }
   }
 }

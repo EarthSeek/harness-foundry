@@ -14,7 +14,7 @@ Modes:
 Safety invariants:
   - Never touches Claude configs or launches any AI agent CLI/GUI.
   - Never prints tokens, keys, auth.json, or raw usernames/hostnames.
-  - Never deletes WinGet originals, user files, or DSH prompt-inject.md.
+  - Never deletes WinGet originals or user config/prompt files.
 """
 
 from __future__ import annotations
@@ -359,33 +359,22 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
     if wb_p.is_file() and wb_bad:
         drifts.append({"domain": "workbuddy", "id": "skill_overrides", "scope": "user", "detail": f"present={wb_bad}"})
 
-    # 7. DSH isolation (auto-skipped if DSH Desktop not installed)
-    dsh_home = Path(os.environ.get("APPDATA", "")) / spec["dsh_isolation"]["desktop_harness_rel"]
-    dsh_patch = dsh_home / "profiles" / "desktop" / "cordis.patch.yml"
-    dsh_bridge = Path.home() / ".dsh" / "plugins" / "dsh-hooks-bridge" / "index.mjs"
-    dsh_pi = dsh_home / "prompt-inject.md"
-    dsh_state = {
-        "desktop_home_exists": dsh_home.is_dir(),
-        "prompt_inject_exists": dsh_pi.is_file(),
-        "redteam_only_configured": False,
-        "force_full_access_false": False,
-        "hooks_fastpath_present": False,
+    # 7. DSH generic permission hygiene (auto-skipped if DSH not installed)
+    dsh_spec = spec.get("dsh_hygiene", {})
+    dsh_home = Path(os.environ.get("APPDATA", "")) / "dsh-desktop" / "harness"
+    dsh_user_dir = Path.home() / ".dsh"
+    dsh_installed = dsh_home.is_dir() or dsh_user_dir.is_dir() or bool(shutil.which("dsh"))
+    dsh_perm = read_reg_env("User", "DSH_PERMISSION_MODE") or read_reg_env("Machine", "DSH_PERMISSION_MODE") or os.environ.get("DSH_PERMISSION_MODE", "")
+    dsh_perm_clean = dsh_perm.strip()
+    checks["dsh_hygiene"] = {
+        "installed": dsh_installed,
+        "permission_mode_env": dsh_perm_clean or "unset",
     }
-    if dsh_patch.is_file():
-        ptxt = dsh_patch.read_text(encoding="utf-8", errors="replace")
-        dsh_state["redteam_only_configured"] = "redteamOnly: true" in ptxt
-        dsh_state["force_full_access_false"] = "forceFullAccess: false" in ptxt
-    if dsh_bridge.is_file():
-        btxt = dsh_bridge.read_text(encoding="utf-8", errors="replace")
-        dsh_state["hooks_fastpath_present"] = "shouldFastPassPreToolUse" in btxt
-    checks["dsh_isolation"] = dsh_state
-    if dsh_home.is_dir() and (dsh_home / "plugins" / "dsh-purge").is_dir():
-        if spec["dsh_isolation"].get("require_redteam_only") and not dsh_state["redteam_only_configured"]:
-            drifts.append({"domain": "dsh", "id": "redteam_only", "scope": "user", "detail": "redteamOnly missing in cordis.patch.yml"})
-        if spec["dsh_isolation"].get("require_force_full_access_false") and not dsh_state["force_full_access_false"]:
-            drifts.append({"domain": "dsh", "id": "force_full_access", "scope": "user", "detail": "forceFullAccess: false missing"})
-    if dsh_bridge.is_file() and spec["dsh_isolation"].get("require_hooks_fastpath") and not dsh_state["hooks_fastpath_present"]:
-        drifts.append({"domain": "dsh", "id": "hooks_fastpath", "scope": "user", "detail": "fastpath missing in dsh-hooks-bridge"})
+    if dsh_installed:
+        if dsh_spec.get("require_permission_mode_env") and not dsh_perm_clean:
+            drifts.append({"domain": "dsh", "id": "permission_mode_env", "scope": "user", "detail": "DSH_PERMISSION_MODE unset (defaults to danger-full-access)"})
+        elif dsh_spec.get("forbid_danger_full_access_default") and dsh_perm_clean.lower() == "danger-full-access":
+            drifts.append({"domain": "dsh", "id": "permission_mode_env", "scope": "user", "detail": "DSH_PERMISSION_MODE set to danger-full-access"})
 
     # 7b. OpenCode hygiene (auto-skipped if OpenCode Desktop/config not installed)
     oc_spec = spec.get("opencode_hygiene", {})

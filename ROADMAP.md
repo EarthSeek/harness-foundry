@@ -6,7 +6,7 @@
 
 1. **Stage A — Windows 全局执行环境优化（已完成）**：完成跨 Harness 公共底座（PowerShell 7.6.10 LTS MSI、UTF-8、`rg`/`fd`/`.ripgreprc`、Git 缓存与长路径/中文路径、同卷 `uv` 缓存、CC Switch 排雷、极简跨端守则）与零 API 实证；沉淀首个自检 Skill。
 2. **Stage B — WSL2 公共基础环境完善（已完成）**：完成本机 WSL2 发行版体检与可逆优化（`rg`/`fd`/`uv`/`git`/`bwrap`/`socat`/`inotify=512`/关闭 `appendWindowsPath`），建立 4,050 份同语料 Windows NTFS vs WSL2 `ext4` vs `/mnt/d` 9P 对照基线。
-3. **Stage C — 六款 Harness 针对性专项优化（已完成）**：逐端完成 Codex、Antigravity、Claude Code、DSH、ZCode、WorkBuddy 实机深度审计、安全加固与免管理员 NTFS Junction 跨端 Skills 复用。
+3. **Stage C — 七款 Harness 针对性专项优化（已完成）**：逐端完成 Codex、Antigravity、Claude Code、DSH、WorkBuddy、OpenCode、ZCode 深度审计、安全加固与免管理员 NTFS Junction 跨端 Skills 复用。
 4. **Stage D — Windows GUI + WSL2 原生后端双轨实战闭环（首个里程碑已完成）**：落地 Antigravity 回环 SSH → 强隔离 `Ubuntu` 26.04（`wsl-ubuntu26`）、完成 `pallets/flask` 默认 Linux 沙箱 494/494 单测验收与 `/etc/ripgreprc` 修复、打通 CC Switch `4.0.48` 双轨 14/14 步实库入账闭环并沉淀 Skill #3。
 5. **Stage E — Agent-First 步骤内嵌对比可视化与真机 A/B Token 实证仓库（当前主线，`v1.0.0` 本地落地）**：
    - **M1+M2（已完成本地落地）**：[`ADR-007`](docs/decisions/ADR-007-agent-first-step-embedded-comparisons.md) + 清理无关历史缓存陈列与花哨网页 + 新增根目录 [`llms.txt`](llms.txt) + 单入口跨端脚本 [`scripts/audit.py`](scripts/audit.py) / [`scripts/render_visuals.py`](scripts/render_visuals.py) + 2 组真机 Codex (`gpt-6-luna`, `high`) 受控 A/B 真实 Token/耗时/单测对比（`data/comparisons/codex-ab-token-runs.json`）+ 纯中文/纯英文步骤内嵌 SVG 与全景总结 SVG（`assets/charts/{zh,en}/`）+ 含中文残留英文字段拦截的统一 CI 门禁（`bench/validate_repo.py`）；
@@ -20,10 +20,10 @@
 |---|---|---|---|---|
 | **Phase 0** | 项目初始化、研究归档与治理建基 | 归档 R1–R4 原档、建索引与证据台账、确立双主线×L1/L2/L3 架构、建 ADR 与 Codex 审查交接机制 | **严格禁止**（仅本仓库内写文档） | **已完成** |
 | **Phase 0.5** | Codex 独立审查与基线修订 | 由独立 Codex 会话审计仓库一致性、证据边界与 PS 7.6/7.7 中立性，闭环修订全部 Blocker 与审查意见 | **严格禁止**（仅修订仓库与纯内存脱敏自测） | **已完成（已解阻）** |
-| **Phase 1 / 1.5** | 本机纯被动只读基线清点（B1）+ DSH 轻量探测（B2） | 零副作用基线快照 + DSH `0.2.2-rc.1` 配置树核查（严格禁启 Claude Code） | **只读 / 受控低风险探测** | **已完成（[`BASELINE_SNAPSHOT.md`](docs/BASELINE_SNAPSHOT.md)）** |
+| **Phase 1 / 1.5** | 本机纯被动只读基线清点（B1）+ DSH 轻量探测（B2） | 零副作用基线快照 + DSH `0.2.2-rc.1` 配置树核查（遵循被动零自启原则） | **只读 / 受控低风险探测** | **已完成（[`BASELINE_SNAPSHOT.md`](docs/BASELINE_SNAPSHOT.md)）** |
 | **Phase 2 / 3A / 3B** | **Stage A：Windows 全局优化闭环 + 零 API 实证 + 首个 Skill 沉淀** | 落地 P2-01～P2-14（含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、同卷 `UV_CACHE_DIR`），完成 Codex `elevated` 沙箱 5/5 闭环实证，确立 `ADR-005` 并沉淀 [`.agents/skills/windows-agent-preflight`](.agents/skills/windows-agent-preflight/SKILL.md) | **受控可逆修改（已全部验证）** | **已完成（[`PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md)、[`PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md)）** |
 | **Phase 4** | **Stage B：WSL2 公共基础环境体检、优化与双轨实证对照** | 已体检 3 套发行版与 `.wslconfig`，为 `Ubuntu-24.04` 与 `Ubuntu` 26.04 补齐 `rg`/`fd`/`jq`/`sqlite3`/`socat`/`uv 0.13.13`/`.ripgreprc`/Git/`inotify=512`，关闭 `Ubuntu` 26.04 `appendWindowsPath`（`37.2×` 提速），实测 Windows NTFS vs WSL2 `ext4` vs `/mnt/d` 9P，并沉淀 [`wsl2-agent-preflight`](.agents/skills/wsl2-agent-preflight/SKILL.md) | **受控可逆修改（已验证，含精确回退）** | **已完成（[`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md)）** |
-| **Phase 5** | **Stage C：六款 Harness 针对性深度优化与专项适配** | 完成全部六端实机配置深度审计与针对性加固（DSH `DSH_PERMISSION_MODE=workspace-write` & `resolvePwshPath()` 实证、Antigravity `hooks.md` 边界核实、ZCode `4.1.2` / WorkBuddy `5.12.3` 实机目录与安全策略核验、Codex 闭环、Claude 零启纯静态就绪，以及 6 端 + 双 WSL2 零复制 Skills 联接验证） | **受控可逆修改（已验证，零 Claude 启动）** | **已完成（[`docs/harnesses/README.md`](docs/harnesses/README.md)）** |
+| **Phase 5** | **Stage C：七款 Harness 针对性深度优化与专项适配** | 完成七端配置深度审计与针对性加固（DSH `DSH_PERMISSION_MODE=workspace-write` & `resolvePwshPath()` 实证、Antigravity `hooks.md` 边界核实、OpenCode `shell=pwsh` + 动态 CLI 封装、ZCode / WorkBuddy 安全策略核验、Codex 闭环、Claude 静态就绪，以及 7 端 + WSL2 零复制 Skills 联接验证） | **受控可逆修改（已验证）** | **已完成（[`docs/harnesses/README.md`](docs/harnesses/README.md)）** |
 | **Phase 6** | **Stage D：Windows / Linux 优势互补、团队多机矩阵与 Skills 持续迭代** | 在实战中验证双轨互补路由、按需授权开展付费 API 对照（EXP-02/04/05）、扩展 EarthSeek 团队多机兼容矩阵、经用户批准后建仓推送 GitHub 并渐进迭代 `.agents/skills/` | **本地 Git 持续演进；远端推送待批准** | **当前阶段（长期演进）** |
 
 ---

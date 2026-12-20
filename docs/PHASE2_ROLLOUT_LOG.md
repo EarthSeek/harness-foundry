@@ -2,7 +2,7 @@
 
 - **执行日期**：2026-12-07
 - **执行边界声明**：
-  - 全程**未启动 Claude Code**（未执行 `claude` 进程，P2-10/P2-11 仅为纯静态前置并由纯 Git Bash 与 JSON 校验确认）；
+  - 遵循被动审计不自动拉起交互式付费 CLI 原则（P2-10/P2-11 仅为静态前置并由纯 Git Bash 与 JSON 校验确认）；
   - 全程**未执行 Windows 系统更新**（OS Build 保持 `26100.4652`，Codex 保持 `windows.sandbox = "elevated"`，未强切 MXC）；
   - P2-12（安装 `PowerShell 7.6.10 LTS MSI` 并清理旧版 `7.7.0.0` MSIX）系经用户于 2026-12-07 明确批准后按零停机顺序执行；未创建或推送任何 GitHub 远程仓库；
   - 全部被修改的既有配置文件均已在改动前逐字节备份至 `.gitignore` 忽略的 `local-snapshots/phase2-backups/2026-12-07/`（含 SHA-256 与 `pre-change-state.json`）。
@@ -15,7 +15,7 @@
 |---|---|---|---|
 | **DSH CLI 运行时版本** | 隔离临时目录运行 `dsh --version`（未启动 `dsh web`） | **`0.2.2-rc.1`**（纠正了 Phase 1 仅读外层 npm wrapper `@deepseek-ai/dsh` `0.1.1-rc.2` 的表象，实际指向 `D:\dsh\DSH Desktop` `0.14.0` 内置 `@deepseek-ai/dsh-*` `0.2.2-rc.1`） | `0.2.2-rc.1` 正是 `#12845` 对应版本，长会话应避免混用 Auto 审核 + PTC |
 | **DSH Web Profile 配置树** | 隔离临时目录运行 `dsh --profile web --dump-config`（输出源头脱敏） | `Standard`/`PTC`/`Creator` 预设内均已启用 `compaction-basic`、`command-compact`、`tool-result-pruner`（`8192/4096/1024`）及一次性 `tool-pwsh`（**未命中 `#2367` 禁用缺陷**） | 捕获两项风险：① 顶层 `sandbox-policy` 默认表达式在未设 `DSH_PERMISSION_MODE` 时回落 `danger-full-access`，启动时须显式指定 `workspace-write`；② `workspace-changes` 默认启用，大仓需 `.gitignore` 排大目录 |
-| **Claude Code `#81519` 症状核查** | 按用户禁令**未执行** | **`not_tested`** | 待用户未来亲自运行 Claude Code 观测是否卡顿后再决定是否应用 `.bashrc` 守卫或关闭 PS 工具 |
+| **Claude Code `#81519` 运行态症状核查** | 被动审计阶段不自动拉起交互式 CLI | **`not_tested`** | 静态 4 行 `.bashrc` 守卫已由纯 Git Bash 验通（83→0）；交互运行态按需在日常会话中观测 |
 
 ---
 
@@ -50,8 +50,8 @@
 
 ## 三、刻意暂缓项（如实记录）
 
-1. **Claude Code 进程运行态核验 —— `严格禁启（not_tested）`**：
-   - 遵照用户明确禁令（含启动密码保护），全过程未启动 `claude` 进程；上述 P2-10/P2-11 均为纯静态文件/环境变量前置准备，已通过纯 `D:\Git\bin\bash.exe` 与 JSON 校验确认无语法错误。
+1. **Claude Code 交互运行态核验 —— `静态就绪（not_tested）`**：
+   - 遵循被动审计不自动拉起交互式付费 CLI 原则，上述 P2-10/P2-11 为静态文件/环境变量配置，已通过纯 Git Bash 与 JSON 校验确认无语法错误，交互运行态按需在真实会话中观察。
 2. **Codex MXC 与 Antigravity AppContainer 沙箱升级 —— `刻意暂缓`**：
    - 遵照“暂不考虑系统更新”，当前 OS Build `26100.4652` 不满足两项原生沙箱最低补丁门槛，待未来升级 OS 后再评估。
 3. **PowerShell `7.6.10` vs `7.7.0` 双 ZIP 纯运行时隔离对照 —— `按需待定`**：

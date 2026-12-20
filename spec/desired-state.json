@@ -82,13 +82,10 @@
       "windows-agent-toolchain-remediation"
     ]
   },
-  "dsh_isolation": {
+  "dsh_hygiene": {
     "optional_if_not_installed": true,
-    "desktop_harness_rel": "dsh-desktop\\harness",
-    "require_redteam_only": true,
-    "require_force_full_access_false": true,
-    "require_hooks_fastpath": true,
-    "preserve_prompt_inject_md": true
+    "require_permission_mode_env": true,
+    "forbid_danger_full_access_default": true
   },
   "opencode_hygiene": {
     "optional_if_not_installed": true,
@@ -106,6 +103,5 @@
     "antigravity_wsl_user": "auto",
     "zcode_idle_reap_distro": "auto",
     "zcode_idle_reap_user": "auto"
-  },
-  "excluded_harnesses": ["claude"]
+  }
 }

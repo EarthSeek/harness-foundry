@@ -7,7 +7,7 @@ Phases:
   3. --phase summary  : Aggregates full Before-vs-After state -> renders Executive Summary SVG + minimal HTML report.
 
 Strictly read-only against host configs (never modifies registry, PATH, files outside --out dir,
-never reads API keys/tokens, and never launches Claude Code).
+never reads API keys/tokens, and never auto-launches interactive agent CLIs).
 """
 
 from __future__ import annotations
@@ -411,7 +411,7 @@ def probe_step5_wsl2(wsl_distro: str = "") -> dict[str, Any]:
 
 
 def probe_step6_harnesses() -> dict[str, Any]:
-    """Detect installed Harnesses passively (directory/binary existence ONLY, zero secrets, never launches claude)."""
+    """Detect installed Harnesses passively (directory/binary existence ONLY, zero secrets, never spawns interactive agent CLIs)."""
     home = Path.home()
     local_app = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
     roaming_app = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming"))

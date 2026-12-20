@@ -148,13 +148,13 @@ python -X utf8 scripts/sentinel.py --once
 
 | Harness | 优化前常见坑 | 优化后达标状态 | 专项指南 |
 |---|---|---|---|
-| **DeepSeek Harness (DSH)** | 默认权限缺口（易被插件覆写为全权限）；非逆向目录每次工具调用白烧 `263 ms` 钩子进程；全局注入污染标准模式 | 标准模式纯净身份 + 6 行效率守则、`dsh-purge` 仅红队主/子智能体按需加载、UI 权限如实生效；`dsh-hooks-bridge` 进程内快路径 `263.5 ms → 0.41 ms`（**`643×`**） | [`docs/harnesses/deepseek-harness.md`](docs/harnesses/deepseek-harness.md) |
+| **DeepSeek Harness (DSH)** | 未设 `DSH_PERMISSION_MODE` 时默认回落全权限；大仓默认全目录索引卡顿；三方插件/钩子可能覆写权限或引入高频子进程延迟 | 持久化 `DSH_PERMISSION_MODE=workspace-write`、`resolvePwshPath()` 命中 `PS 7.6.10 MSI`、大仓排数据目录、审计第三方插件/钩子（非触发目录采用进程内早退快路径） | [`docs/harnesses/deepseek-harness.md`](docs/harnesses/deepseek-harness.md) |
 | **腾讯 WorkBuddy** | `skillOverrides: user-invocable-only` 静默隐藏已挂载 Skill；误查 `.codebuddy`；建 `CODEBUDDY.md` 跳过 `AGENTS.md` | 清理意外 `skillOverrides`、核查 `%USERPROFILE%\.workbuddy\settings.json` 与进程内 Token 边界、关闭自动降模、仅维护 `AGENTS.md` | [`docs/harnesses/workbuddy.md`](docs/harnesses/workbuddy.md) |
 | **OpenAI Codex** | 每用户 MSIX `pwsh` 报 `Error 5`；每用户 `%LOCALAPPDATA%` WinGet `rg`/`fd` 沙箱不可见；`C:\Tools` 继承写权隐患 | 系统级 `PS 7.6.10 MSI` + 断继承加固 `C:\Tools\bin`（含 `CodexSandboxUsers` 与 `ALL APPLICATION PACKAGES:RX`）+ 负向拒写实测通过 | [`docs/harnesses/codex.md`](docs/harnesses/codex.md) |
 | **Google Antigravity** | 升级后单流拉 `267 MiB` 远端服务端必撞 15 分钟超时；`wslrelay` 抢占 OAuth 端口；WSL 沙箱不挂 `~/.ripgreprc` | 回环 SSH + `ProxyCommand` + `/etc/ripgreprc` + `localhostForwarding=false` + `2.42+` 动态并行预热器与零唤醒哨兵；`antigravity-acp` 用真实目录入账 CC Switch | [`docs/harnesses/antigravity.md`](docs/harnesses/antigravity.md) |
 | **OpenCode** | 内置 `opencode-cli.exe` 位于带版本号的 `%APPDATA%` 目录导致 `where opencode` 失败；默认子进程代码页 `936` 易乱码 | `~/.config/opencode/opencode.jsonc` 绑定 `"shell": "pwsh"`（`7.6.10 MSI`）+ 版本自适配 `C:\Tools\bin\opencode.cmd` 包装器 + `~/.agents/skills/` 4 项 Skill 实机验通（子进程 0 Token 泄漏） | [`docs/harnesses/opencode.md`](docs/harnesses/opencode.md) |
 | **智谱 ZCode** | 退出桌面端后 WSL 守护进程滞留 1.5–1.8 GB 内存；GUI-only 无无头 CLI | 核查 `nativeSearchEnhancementsEnabled`、WSL 盘补齐原生 CLI、哨兵自动回收闲置守护内存（`zcode stop --json`）；**运行态诚实标注未验证** | [`docs/harnesses/zcode.md`](docs/harnesses/zcode.md) |
-| **Anthropic Claude Code** | Git Bash 登录态加载 83 个 `__git*` 函数致冷启超 1 秒；Windows PS 工具双进程开销 | `~/.bashrc` 加 4 行非交互守卫（`83 → 0` 个，交互态完整保留）；按需 `CLAUDE_CODE_USE_POWERSHELL_TOOL=0`；全过程按需静态核查不擅自代启 | [`docs/harnesses/claude-code.md`](docs/harnesses/claude-code.md) |
+| **Anthropic Claude Code** | Git Bash 登录态加载 83 个 `__git*` 函数致冷启超 1 秒；Windows PS 工具双进程开销 | `~/.bashrc` 加 4 行非交互守卫（`83 → 0` 个，交互态完整保留）；按需 `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` 与 `idleCompaction: false` | [`docs/harnesses/claude-code.md`](docs/harnesses/claude-code.md) |
 
 ---
 
