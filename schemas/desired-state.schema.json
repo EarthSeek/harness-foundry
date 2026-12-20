@@ -15,7 +15,7 @@
     "wsl_and_antigravity"
   ],
   "properties": {
-    "schema_version": { "type": "string", "const": "2.0" },
+    "schema_version": { "type": "string", "const": "2.1" },
     "spec_id": { "type": "string", "minLength": 3 },
     "description": { "type": "string" },
     "protected_readonly_dirs": {
@@ -103,7 +103,20 @@
       "required": ["wslconfig_required", "antigravity_wsl_distro", "antigravity_wsl_user"],
       "properties": {
         "optional_if_no_wsl": { "type": "boolean" },
-        "wslconfig_required": { "type": "object", "additionalProperties": { "type": "string" } },
+        "wslconfig_required": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          }
+        },
+        "wslconfig_optional_experimental": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          }
+        },
         "antigravity_wsl_distro": { "type": "string" },
         "antigravity_wsl_user": { "type": "string" },
         "zcode_idle_reap_distro": { "type": "string" },

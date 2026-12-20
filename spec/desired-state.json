@@ -1,7 +1,7 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "2.1",
   "spec_id": "earthseek-harness-foundry-portable-win11-wsl2",
-  "description": "Portable declarative desired-state specification for hardened Windows 11 + WSL2 multi-Harness AI coding agent workstations. Uses auto-discovery tokens so any machine works out of the box without hardcoded drive letters or usernames.",
+  "description": "Portable declarative desired-state specification for hardened Windows 11 + WSL2 multi-Harness AI coding agent workstations. Uses auto-discovery tokens and section-aware INI rules so any machine works cleanly without hardcoded drive letters or usernames.",
   "protected_readonly_dirs": [
     {
       "id": "tools_bin",
@@ -95,9 +95,15 @@
   "wsl_and_antigravity": {
     "optional_if_no_wsl": true,
     "wslconfig_required": {
-      "localhostForwarding": "false",
-      "autoMemoryReclaim": "gradual",
-      "sparseVhd": "true"
+      "wsl2": {
+        "localhostForwarding": "false"
+      }
+    },
+    "wslconfig_optional_experimental": {
+      "experimental": {
+        "autoMemoryReclaim": "gradual",
+        "sparseVhd": "true"
+      }
     },
     "antigravity_wsl_distro": "auto",
     "antigravity_wsl_user": "auto",

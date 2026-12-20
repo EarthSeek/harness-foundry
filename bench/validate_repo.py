@@ -69,6 +69,8 @@ def check_tier1(doc: dict, name: str, errors: list[str]) -> None:
     qg = doc.get("quality_gate", {})
     if not isinstance(qg.get("passed"), bool) or not isinstance(qg.get("veto_triggered"), bool):
         errors.append(f"{name}: quality_gate booleans required")
+    elif qg.get("passed") is not True or qg.get("veto_triggered") is not False:
+        errors.append(f"{name}: quality_gate must have passed=true and veto_triggered=false for published runs")
 
 
 def check_compat(doc: dict, name: str, errors: list[str]) -> None:
@@ -109,11 +111,14 @@ def main() -> int:
             spec_doc = json.loads(spec_p.read_text(encoding="utf-8"))
             for k in (
                 "schema_version", "spec_id", "protected_readonly_dirs",
-                "path_hygiene", "winget_mirror_sync", "ripgrep_config",
-                "workbuddy_hygiene", "dsh_hygiene", "wsl_and_antigravity",
+                "private_user_cache_dirs", "path_hygiene", "winget_mirror_sync",
+                "ripgrep_config", "workbuddy_hygiene", "dsh_hygiene", "wsl_and_antigravity",
             ):
                 if k not in spec_doc:
                     errors.append(f"spec/desired-state.json missing '{k}'")
+            wreq = spec_doc.get("wsl_and_antigravity", {}).get("wslconfig_required", {})
+            if not isinstance(wreq, dict) or not all(isinstance(v, dict) for v in wreq.values()):
+                errors.append("spec/desired-state.json wslconfig_required must map section names to key-value dicts")
         except Exception as exc:
             errors.append(f"spec/desired-state.json parse error: {exc}")
 
@@ -159,9 +164,12 @@ def main() -> int:
         for ex in exps:
             for arm_name in ("before", "after"):
                 arm = ex.get(arm_name, {})
-                for k in ("wall_clock_s", "fresh_input_tokens", "cached_input_tokens", "output_tokens", "tool_calls", "ground_truth_pytest_pass"):
+                for k in ("wall_clock_s", "fresh_input_tokens", "cached_input_tokens", "output_tokens", "tool_calls"):
                     if k not in arm:
                         errors.append(f"codex-ab-token-runs.json {ex.get('id')}.{arm_name} missing '{k}'")
+                gate_val = arm.get("ground_truth_pytest_pass", arm.get("ground_truth_unittest_pass"))
+                if gate_val is not True:
+                    errors.append(f"codex-ab-token-runs.json {ex.get('id')}.{arm_name} failed ground-truth quality gate")
 
     # 4. Bilingual SVGs 1:1 parity + valid XML + Chinese leak gate
     zh_dir = repo / "assets" / "charts" / "zh"

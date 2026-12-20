@@ -10,14 +10,14 @@
 
 - **双形态关系**：OpenCode Desktop 将独立版本的 `opencode-cli.exe` 托管于 `%APPDATA%\ai.opencode.desktop\cli\<version>-x64\`；桌面端默认不会把该版本目录写入系统 `PATH`，因此在外部终端或脚本中执行 `where.exe opencode` 默认返回 `NOT_FOUND`。
 - **Windows 执行 Shell 与配置**：
-  - 全局配置文件：`%USERPROFILE%\.config\opencode\opencode.jsonc`；支持通过 `"shell": "pwsh"` 显式绑定至系统级 PowerShell `7.6.10 LTS MSI`（`C:\Program Files\PowerShell\7\pwsh.exe`），避免落回 PS 5.1。
+  - 全局配置文件：`%USERPROFILE%\.config\opencode\opencode.jsonc`；支持通过 `"shell": "pwsh"`（或显式绝对路径 `"C:\\Program Files\\PowerShell\\7\\pwsh.exe"` 以防被多版本 `pwsh` 劫持）绑定至系统级 PowerShell `7.6.10 LTS MSI`，避免落回 PS 5.1。
   - 控制台编码注意：实测 OpenCode 启动的 `pwsh` 子进程默认继承中文 Windows 代码页 `936 / gb2312`；跨工具调用 UTF-8 源码或 `icacls`/`wsl.exe` 输出时，建议统一使用 `python -X utf8` 或脚本内显式 UTF-8 解码，避免依赖隐式控制台编码。
 - **规则与跨端 Skills 发现**：
   - 规则加载：支持项目根 `AGENTS.md` 与用户全局 `%USERPROFILE%\.claude\CLAUDE.md`（无需新增重复规则文件）。
   - AAIF Agent Skills：原生扫描 `%USERPROFILE%\.agents\skills\`（实机验证经免管理员 NTFS Junction 挂载的 4 项 Skill 全部可见并可自然语言触发）。
 - **安全边界与环境变量卫生（实测）**：
   - OpenCode Desktop 子进程在宿主当前用户权限下运行（无 Windows AppContainer / MXC 内核沙箱），详见 [`cross-harness-security-boundaries.md`](../../.agents/skills/windows-agent-toolchain-remediation/references/cross-harness-security-boundaries.md)；
-  - 经 `audit.ps1` 实测，OpenCode 子进程环境变量 **不暴露** API Token/密钥类变量（`proc_env_has_token_vars=false`），且 **不注入** 临时 shim 路径（`proc_path_has_harness_shim=false`），非常适合作为跨 Harness 只读复核与受控本机工程执行器。
+  - 经 `audit.ps1` 实测，本机 OpenCode 子进程未命中常见 `*_TOKEN`/`*_API_KEY`/`*_SECRET` 变量名后缀（`proc_env_has_token_vars=false`），且未注入常见临时 shim 路径（`proc_path_has_harness_shim=false`），适合作为跨 Harness 只读复核与受控本机工程执行器（注：该布尔探测仅检查常见后缀，不等价于全量零泄露证明）。
 
 ---
 
@@ -28,12 +28,12 @@
    - 验证：`pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'`。
 2. **部署版本自适配 `opencode.cmd` 包装器（解决 CLI 不在 PATH 且免升级断链）**
    - 不应硬编码 `%APPDATA%\ai.opencode.desktop\cli\2.5.1-x64` 到系统 PATH（桌面端每次升级版本号都会变化）；
-   - 在已加固只读的 `C:\Tools\bin\opencode.cmd` 放置动态查找脚本，每次调用自动定位 `%APPDATA%\ai.opencode.desktop\cli\*\opencode-cli.exe` 最新版本并透传参数 `%*`：
+   - 在已加固只读的 `C:\Tools\bin\opencode.cmd` 放置动态查找脚本（按修改时间 `/o-d` 取最新安装的 `%APPDATA%\ai.opencode.desktop\cli\*\opencode-cli.exe`，规避 `2.10` vs `2.9` 字典序错排问题）并透传参数 `%*`：
      ```cmd
      @echo off
      setlocal enabledelayedexpansion
      set "OC_CLI="
-     for /f "delims=" %%D in ('dir /b /ad /o-n "%APPDATA%\ai.opencode.desktop\cli" 2^>nul') do (
+     for /f "delims=" %%D in ('dir /b /ad /o-d "%APPDATA%\ai.opencode.desktop\cli" 2^>nul') do (
        if not defined OC_CLI if exist "%APPDATA%\ai.opencode.desktop\cli\%%D\opencode-cli.exe" (
          set "OC_CLI=%APPDATA%\ai.opencode.desktop\cli\%%D\opencode-cli.exe"
        )

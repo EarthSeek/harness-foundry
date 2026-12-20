@@ -18,6 +18,7 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import base64
 import concurrent.futures
 import hashlib
 import json
@@ -90,6 +91,13 @@ def parallel_download(url: str, out_file: Path, workers: int = 20, expected_sha2
     req_h = urllib.request.Request(url, method="HEAD")
     with urllib.request.urlopen(req_h, timeout=20) as resp:
         total = int(resp.headers["Content-Length"])
+        goog_hashes = resp.headers.get_all("x-goog-hash") or []
+    expected_md5_b64 = ""
+    for hdr in goog_hashes:
+        for part in hdr.split(","):
+            part = part.strip()
+            if part.startswith("md5="):
+                expected_md5_b64 = part[4:].strip()
     chunk = 2 * 1024 * 1024
     tasks = [(pos, min(pos + chunk - 1, total - 1)) for pos in range(0, total, chunk)]
 
@@ -118,14 +126,22 @@ def parallel_download(url: str, out_file: Path, workers: int = 20, expected_sha2
                 f.seek(s)
                 f.write(data)
     el = time.perf_counter() - t0
+    if out_file.stat().st_size != total:
+        raise SystemExit(f"Downloaded size mismatch: got {out_file.stat().st_size}, expected {total}")
     head = out_file.read_bytes()[:20]
     if list(head[:6]) != [127, 69, 76, 70, 2, 1]:
         raise SystemExit("Downloaded binary failed 64-bit ELF magic verification.")
-    h = hashlib.sha256()
+    h_sha = hashlib.sha256()
+    h_md5 = hashlib.md5()
     with out_file.open("rb") as f:
         for blk in iter(lambda: f.read(1048576), b""):
-            h.update(blk)
-    sha = h.hexdigest()
+            h_sha.update(blk)
+            h_md5.update(blk)
+    sha = h_sha.hexdigest()
+    if expected_md5_b64:
+        got_md5_b64 = base64.b64encode(h_md5.digest()).decode("ascii")
+        if got_md5_b64 != expected_md5_b64:
+            raise SystemExit(f"GCS x-goog-hash MD5 mismatch: got {got_md5_b64}, expected {expected_md5_b64}")
     if expected_sha256 and sha.lower() != expected_sha256.lower():
         raise SystemExit(f"SHA-256 mismatch: got {sha}, expected {expected_sha256}")
     print(f"DOWNLOADED {out_file.name}: {total/1048576:.1f} MiB in {el:.1f}s ({total/1048576/el:.2f} MiB/s) sha256={sha}", flush=True)
@@ -145,7 +161,7 @@ def _run_wsl(distro: str, user: str, argv: list[str], *, input_bytes: bytes | No
     return p.returncode, out, err
 
 
-def prewarm_server(distro: str, user: str, version: str, url: str, workers: int) -> None:
+def prewarm_server(distro: str, user: str, version: str, url: str, workers: int, expected_sha256: str = "") -> None:
     req_h = urllib.request.Request(url, method="HEAD")
     with urllib.request.urlopen(req_h, timeout=20) as resp:
         expected_size = int(resp.headers["Content-Length"])
@@ -160,7 +176,7 @@ def prewarm_server(distro: str, user: str, version: str, url: str, workers: int)
         return
     with tempfile.TemporaryDirectory(prefix="agy_prewarm_") as td:
         tmp_bin = Path(td) / f"language_server-{version}"
-        parallel_download(url, tmp_bin, workers=workers)
+        sha = parallel_download(url, tmp_bin, workers=workers, expected_sha256=expected_sha256)
         cleanup = (
             "pkill -f 'language_server-linux-x64' 2>/dev/null || true\n"
             f"rm -f ~/.antigravity-hub-server/bin/{version}-x64/.partial.* 2>/dev/null || true\n"
@@ -169,10 +185,14 @@ def prewarm_server(distro: str, user: str, version: str, url: str, workers: int)
             "  rmdir ~/.antigravity-hub-server/install.lock.d 2>/dev/null || true\n"
             "fi\n"
             f"mkdir -p ~/.antigravity-hub-server/bin/{version}-x64\n"
+            f"if [ -f ~/.antigravity-hub-server/bin/{version}-x64/language_server ]; then\n"
+            f"  cp -p ~/.antigravity-hub-server/bin/{version}-x64/language_server ~/.antigravity-hub-server/bin/{version}-x64/language_server.prev\n"
+            "fi\n"
         )
         _run_wsl(distro, user, ["bash", "-s"], input_bytes=cleanup.encode())
         install = (
             f"cat > ~/.antigravity-hub-server/bin/{version}-x64/.staged && "
+            f"echo '{sha}  '\"$HOME/.antigravity-hub-server/bin/{version}-x64/.staged\" | sha256sum -c - >/dev/null && "
             f"chmod 755 ~/.antigravity-hub-server/bin/{version}-x64/.staged && "
             f"mv -f ~/.antigravity-hub-server/bin/{version}-x64/.staged ~/.antigravity-hub-server/bin/{version}-x64/language_server && "
             f"ls -lh ~/.antigravity-hub-server/bin/{version}-x64/language_server"
@@ -226,17 +246,18 @@ def prewarm_plugins(distro: str, user: str, workers: int) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Parallel pre-warmer for Antigravity SSH server & plugin binaries in WSL2")
-    ap.add_argument("--distro", default="Ubuntu")
-    ap.add_argument("--user", default="dev")
+    ap.add_argument("--distro", required=True, help="Target WSL2 distribution name (must be specified explicitly)")
+    ap.add_argument("--user", required=True, help="Target non-root Linux username inside the WSL2 distro")
     ap.add_argument("--mode", choices=["server", "plugins", "all"], default="all")
     ap.add_argument("--version", default="", help="Override Antigravity version (auto-detected from app.asar if omitted)")
     ap.add_argument("--server-url", default="", help="Override official language_server-linux-x64 URL")
+    ap.add_argument("--expected-sha256", default="", help="Optional trusted SHA-256 digest for language_server-linux-x64")
     ap.add_argument("--workers", type=int, default=20)
     args = ap.parse_args()
 
     if args.mode in ("server", "all"):
         ver, url = (args.version, args.server_url) if (args.version and args.server_url) else detect_local_agy_server()
-        prewarm_server(args.distro, args.user, ver, url, args.workers)
+        prewarm_server(args.distro, args.user, ver, url, args.workers, expected_sha256=args.expected_sha256)
     if args.mode in ("plugins", "all"):
         prewarm_plugins(args.distro, args.user, args.workers)
 

@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import shutil
 import statistics
 import subprocess
@@ -52,8 +53,11 @@ TEXT = {
         "col_after": "优化后",
         "col_result": "对比结果",
         "wsl_not_installed": "未安装 WSL2",
-        "wsl_stopped": "已安装（当前休眠，未强制唤醒；传 --wsl-distro 可探测）",
+        "wsl_unknown": "状态未知（wsl.exe 查询失败）",
+        "wsl_stopped": "已安装（当前休眠，未强制唤醒；传 --wsl-distro --allow-wsl-wakeup 可主动探测）",
         "status_idle": "休眠未唤醒",
+        "status_unknown": "状态未知",
+        "status_na": "不适用",
         "detected_harnesses": "已识别到的本机 Harness",
         "none_detected": "未检测到主流桌面/CLI Harness 目录（仍可执行公共底座优化）",
         "col_priority": "优先级",
@@ -68,6 +72,7 @@ TEXT = {
         "status_skip": "未安装跳过",
         "next_stop": "请向用户展示以上摘要与待优化清单，等用户明确批准要执行的步骤编号后再逐项落地；每完成一步立即运行 `--phase step --step <步骤编号>` 输出该步对比可视化。",
         "baseline_saved": "优化前基线已保存至",
+        "baseline_stdout_only": "仅标准输出（严格零写入，未落盘文件）",
         "step_svg_saved": "本步对比图已生成",
         "summary_svg_saved": "总结对比图已生成",
         "summary_html_saved": "极简离线对比报告已生成",
@@ -107,6 +112,7 @@ TEXT = {
         "delta_improved": "已改善",
         "delta_ready": "保持达标",
         "delta_pending": "待处理",
+        "delta_regressed": "已回退",
         "delta_faster": "提速 {x}×",
         "delta_reduced": "减少 {n}",
         "delta_gained": "+{n} 项达标",
@@ -118,8 +124,11 @@ TEXT = {
         "col_after": "After",
         "col_result": "Result",
         "wsl_not_installed": "WSL2 not installed",
-        "wsl_stopped": "Installed (stopped; zero-wakeup preserved, pass --wsl-distro to probe)",
+        "wsl_unknown": "Unknown (wsl.exe query failed)",
+        "wsl_stopped": "Installed (stopped; zero-wakeup preserved, pass --wsl-distro --allow-wsl-wakeup to probe)",
         "status_idle": "Stopped (Zero-Wakeup)",
+        "status_unknown": "Unknown",
+        "status_na": "N/A",
         "detected_harnesses": "Detected Local Harnesses",
         "none_detected": "No major desktop/CLI Harness home detected (global foundation steps still apply)",
         "col_priority": "Priority",
@@ -134,6 +143,7 @@ TEXT = {
         "status_skip": "Not Installed",
         "next_stop": "Present this summary and prioritized checklist to the user, and WAIT for explicit approval before applying any step. After each approved step, immediately run `--phase step --step <STEP_ID>` to show its Before-vs-After comparison visual.",
         "baseline_saved": "Baseline snapshot saved to",
+        "baseline_stdout_only": "stdout-only (strictly zero disk writes)",
         "step_svg_saved": "Step comparison SVG written to",
         "summary_svg_saved": "Summary comparison SVG written to",
         "summary_html_saved": "Minimal offline HTML summary written to",
@@ -173,6 +183,7 @@ TEXT = {
         "delta_improved": "Improved",
         "delta_ready": "Compliant",
         "delta_pending": "Pending",
+        "delta_regressed": "Regressed",
         "delta_faster": "{x}× faster",
         "delta_reduced": "-{n}",
         "delta_gained": "+{n} passed",
@@ -210,6 +221,7 @@ def probe_step1_shell() -> dict[str, Any]:
     ps5 = shutil.which("powershell")
     is_msix = bool(pwsh and "WindowsApps" in pwsh)
     is_msi = bool(pwsh and "Program Files\\PowerShell" in pwsh)
+    has_codex = (Path.home() / ".codex").exists()
     version = ""
     latencies: list[float] = []
     target_bin = pwsh or ps5
@@ -228,7 +240,7 @@ def probe_step1_shell() -> dict[str, Any]:
         "spawn_median_ms": med_ms,
         "checks_passed": score,
         "checks_total": 2,
-        "blocker": is_msix or not bool(pwsh),
+        "blocker": is_msix or (has_codex and not bool(pwsh)),
     }
 
 
@@ -262,8 +274,9 @@ def probe_step2_search(repo_root: Path) -> dict[str, Any]:
         ps_bin = shutil.which("pwsh") or shutil.which("powershell")
         if ps_bin:
             times = []
+            safe_root = str(repo_root).replace("'", "''")
             for _ in range(2):
-                rc, _, ms = _run([ps_bin, "-NoProfile", "-Command", f"(Get-ChildItem -Recurse -File '{repo_root}').Count"])
+                rc, _, ms = _run([ps_bin, "-NoProfile", "-Command", f"(Get-ChildItem -Recurse -File -LiteralPath '{safe_root}').Count"])
                 if rc == 0:
                     times.append(ms)
             if times:
@@ -329,32 +342,49 @@ def probe_step4_uv_rules(repo_root: Path) -> dict[str, Any]:
     }
 
 
-def _list_wsl_distros(running_only: bool = False) -> list[str]:
+def _list_wsl_distros(running_only: bool = False) -> tuple[bool, list[str]]:
     wsl = shutil.which("wsl")
     if not wsl or platform.system() != "Windows":
-        return []
+        return True, []
     cmd = [wsl, "-l", "--running", "-q"] if running_only else [wsl, "-l", "-q"]
     try:
         p = subprocess.run(cmd, capture_output=True, timeout=8)
         if p.returncode != 0:
-            return []
+            return False, []
         raw = p.stdout
         txt = raw.decode("utf-16-le", errors="ignore") if b"\x00" in raw else raw.decode("utf-8", errors="ignore")
-        return [ln.strip().lstrip("\ufeff") for ln in txt.splitlines() if ln.strip().lstrip("\ufeff")]
+        return True, [ln.strip().lstrip("\ufeff") for ln in txt.splitlines() if ln.strip().lstrip("\ufeff")]
     except Exception:
-        return []
+        return False, []
 
 
-def probe_step5_wsl2(wsl_distro: str = "") -> dict[str, Any]:
-    all_distros = _list_wsl_distros(running_only=False)
+def probe_step5_wsl2(wsl_distro: str = "", *, allow_wsl_wakeup: bool = False) -> dict[str, Any]:
+    if not shutil.which("wsl") or platform.system() != "Windows":
+        return {"installed": False, "query_ok": True, "probed": False, "distros": 0, "mnt_path_count": 0, "checks_passed": 0, "checks_total": 4}
+
+    all_ok, all_distros = _list_wsl_distros(running_only=False)
+    if not all_ok:
+        return {"installed": None, "query_ok": False, "probed": False, "distros": 0, "mnt_path_count": 0, "checks_passed": 0, "checks_total": 4}
     if not all_distros:
-        return {"installed": False, "probed": False, "distros": 0, "mnt_path_count": 0, "checks_passed": 0, "checks_total": 4}
+        return {"installed": False, "query_ok": True, "probed": False, "distros": 0, "mnt_path_count": 0, "checks_passed": 0, "checks_total": 4}
 
-    running = _list_wsl_distros(running_only=True)
-    target = wsl_distro or (running[0] if running else "")
-    if not target:
+    run_ok, running = _list_wsl_distros(running_only=True)
+    if not run_ok:
         return {
             "installed": True,
+            "query_ok": False,
+            "probed": False,
+            "distros": len(all_distros),
+            "mnt_path_count": 0,
+            "checks_passed": 0,
+            "checks_total": 4,
+        }
+
+    target = wsl_distro or (running[0] if running else "")
+    if not target or (target not in running and not allow_wsl_wakeup):
+        return {
+            "installed": True,
+            "query_ok": True,
             "probed": False,
             "distros": len(all_distros),
             "mnt_path_count": 0,
@@ -386,6 +416,7 @@ def probe_step5_wsl2(wsl_distro: str = "") -> dict[str, Any]:
     if rc2 != 0 or "|" not in out2:
         return {
             "installed": True,
+            "query_ok": False,
             "probed": False,
             "target_distro": target,
             "distros": len(all_distros),
@@ -398,6 +429,7 @@ def probe_step5_wsl2(wsl_distro: str = "") -> dict[str, Any]:
     passed = int(mnt_cnt == 0) + has_rg + has_fd + has_bw
     return {
         "installed": True,
+        "query_ok": True,
         "probed": True,
         "target_distro": target,
         "distros": len(all_distros),
@@ -410,56 +442,95 @@ def probe_step5_wsl2(wsl_distro: str = "") -> dict[str, Any]:
     }
 
 
+def _strip_jsonc_simple(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"(?m)//[^\r\n]*$", "", text)
+
+
 def probe_step6_harnesses() -> dict[str, Any]:
-    """Detect installed Harnesses passively (directory/binary existence ONLY, zero secrets, never spawns interactive agent CLIs)."""
+    """Detect installed Harnesses passively (directory/binary existence ONLY, zero secrets, never spawns interactive agent CLIs).
+
+    Only counts Harnesses with verifiable local config checks in checks_passed/checks_total;
+    GUI-only (ZCode) and passive-static (Claude Code) report honest separate statuses.
+    """
     home = Path.home()
     local_app = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
     roaming_app = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming"))
     detected: list[dict[str, Any]] = []
 
     checks = [
-        ("codex", "OpenAI Codex", (home / ".codex").exists(), "check_pwsh_msi"),
-        ("antigravity", "Google Antigravity", (home / ".gemini" / "antigravity").exists() or (local_app / "Programs" / "antigravity").exists(), "check_no_dup_gemini"),
-        ("dsh", "DeepSeek Harness (DSH)", (home / ".dsh").exists() or bool(shutil.which("dsh")), "check_dsh_ptc"),
-        ("workbuddy", "WorkBuddy", (home / ".workbuddy").exists(), "check_no_dup_codebuddy"),
-        ("opencode", "OpenCode", (home / ".config" / "opencode").exists() or (roaming_app / "ai.opencode.desktop").exists() or bool(shutil.which("opencode")), "check_opencode_cli_pwsh"),
-        ("zcode", "ZCode", (home / ".zcode").exists(), "check_zcode_wsl"),
-        ("claude-code", "Claude Code", (home / ".claude").exists(), "check_claude_utf8"),
+        ("codex", "OpenAI Codex", (home / ".codex").exists()),
+        ("antigravity", "Google Antigravity", (home / ".gemini" / "antigravity").exists() or (local_app / "Programs" / "antigravity").exists()),
+        ("dsh", "DeepSeek Harness (DSH)", (home / ".dsh").exists() or (roaming_app / "dsh-desktop" / "harness").exists() or bool(shutil.which("dsh"))),
+        ("workbuddy", "WorkBuddy", (home / ".workbuddy").exists()),
+        ("opencode", "OpenCode", (home / ".config" / "opencode").exists() or (roaming_app / "ai.opencode.desktop").exists() or bool(shutil.which("opencode"))),
+        ("zcode", "ZCode", (home / ".zcode").exists()),
+        ("claude-code", "Claude Code", (home / ".claude").exists()),
     ]
     pwsh = shutil.which("pwsh") or ""
     pwsh_msi_ok = "Program Files\\PowerShell" in pwsh
     py_utf8 = os.environ.get("PYTHONUTF8") == "1"
 
     ready_count = 0
-    for hid, name, present, _ in checks:
+    verifiable_count = 0
+    for hid, name, present in checks:
         if not present:
             continue
-        ok = True
+        if hid == "zcode":
+            detected.append({"id": hid, "name": name, "status": "unverified_gui_only", "ready": False})
+            continue
+        if hid == "claude-code":
+            st_ok = py_utf8 and (home / ".bashrc").is_file()
+            detected.append({"id": hid, "name": name, "status": "static_only_ready" if st_ok else "static_only_needs_fix", "ready": st_ok})
+            verifiable_count += 1
+            if st_ok:
+                ready_count += 1
+            continue
+
+        verifiable_count += 1
+        ok = False
         if hid == "codex":
-            ok = pwsh_msi_ok
-        elif hid == "claude-code":
-            ok = py_utf8
-        elif hid == "opencode":
-            ok = pwsh_msi_ok and bool(shutil.which("opencode"))
+            ok = pwsh_msi_ok and (home / ".codex" / "config.toml").is_file()
         elif hid == "antigravity":
-            # Check real dir vs junction if antigravity-acp exists
             acp = home / ".gemini" / "antigravity-acp"
-            ok = not acp.exists() or not acp.is_symlink()
+            no_dup_gemini = not (home / ".gemini" / "GEMINI.md").is_file()
+            ok = pwsh_msi_ok and no_dup_gemini and (not acp.exists() or not acp.is_symlink())
+        elif hid == "dsh":
+            dsh_perm = os.environ.get("DSH_PERMISSION_MODE", "").strip().lower()
+            ok = bool(dsh_perm) and dsh_perm != "danger-full-access"
+        elif hid == "workbuddy":
+            wb_s = home / ".workbuddy" / "settings.json"
+            if wb_s.is_file():
+                try:
+                    wb_doc = json.loads(wb_s.read_text(encoding="utf-8"))
+                    ov = wb_doc.get("skillOverrides") or {}
+                    ok = not any(k in ov for k in ("windows-agent-preflight", "wsl2-agent-preflight", "windows-wsl-dual-track-routing", "windows-agent-toolchain-remediation"))
+                except Exception:
+                    ok = False
+        elif hid == "opencode":
+            oc_cfg = home / ".config" / "opencode" / "opencode.jsonc"
+            sh_ok = True
+            if oc_cfg.is_file():
+                clean = _strip_jsonc_simple(oc_cfg.read_text(encoding="utf-8", errors="replace"))
+                sh_ok = bool(re.search(r'"shell"\s*:\s*"[^"]*pwsh', clean, re.I))
+            ok = pwsh_msi_ok and bool(shutil.which("opencode")) and sh_ok
+
         if ok:
             ready_count += 1
-        detected.append({"id": hid, "name": name, "ready": ok})
+        detected.append({"id": hid, "name": name, "status": "ready" if ok else "needs_fix", "ready": ok})
 
     return {
         "detected": detected,
         "detected_count": len(detected),
+        "verifiable_count": verifiable_count,
         "checks_passed": ready_count,
-        "checks_total": max(1, len(detected)),
+        "checks_total": verifiable_count,
     }
 
 
-def collect_snapshot(repo_root: Path, wsl_distro: str = "") -> dict[str, Any]:
+def collect_snapshot(repo_root: Path, wsl_distro: str = "", *, allow_wsl_wakeup: bool = False) -> dict[str, Any]:
     return {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "captured_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "os": f"{platform.system()} {platform.release()}",
         "steps": {
@@ -467,7 +538,7 @@ def collect_snapshot(repo_root: Path, wsl_distro: str = "") -> dict[str, Any]:
             "step2_search": probe_step2_search(repo_root),
             "step3_encoding_git": probe_step3_encoding_git(),
             "step4_uv_rules": probe_step4_uv_rules(repo_root),
-            "step5_wsl2": probe_step5_wsl2(wsl_distro),
+            "step5_wsl2": probe_step5_wsl2(wsl_distro, allow_wsl_wakeup=allow_wsl_wakeup),
             "step6_harnesses": probe_step6_harnesses(),
         },
     }
@@ -575,25 +646,55 @@ def build_step_rows(step_id: str, before: dict[str, Any], after: dict[str, Any],
 
     elif step_id == "step6_harnesses":
         b_ok, a_ok = before["checks_passed"], after["checks_passed"]
-        rows.append({
-            "label": T["metric_harness_ok"],
-            "before_val": b_ok,
-            "after_val": a_ok,
-            "before_text": f"{b_ok}/{before['detected_count']} {T['unit_items']}",
-            "after_text": f"{a_ok}/{after['detected_count']} {T['unit_items']}",
-            "delta_text": T["delta_gained"].format(n=a_ok - b_ok) if a_ok > b_ok else (T["delta_ready"] if a_ok == after["detected_count"] else T["delta_pending"]),
-            "tone": "good" if a_ok >= after["detected_count"] else "neutral",
-        })
-        badge = T["delta_improved"] if a_ok > b_ok else T["delta_ready"]
+        b_tot = before.get("verifiable_count", before.get("checks_total", before.get("detected_count", 0)))
+        a_tot = after.get("verifiable_count", after.get("checks_total", after.get("detected_count", 0)))
+        if a_tot == 0 and b_tot == 0:
+            rows.append({
+                "label": T["metric_harness_ok"],
+                "before_val": 0,
+                "after_val": 0,
+                "before_text": T["status_na"],
+                "after_text": T["status_na"],
+                "delta_text": T["status_na"],
+                "tone": "neutral",
+            })
+            badge = T["status_na"]
+        else:
+            if a_ok > b_ok:
+                delta_text = T["delta_gained"].format(n=a_ok - b_ok)
+                badge = T["delta_improved"]
+                tone = "good"
+            elif a_ok < b_ok:
+                delta_text = T["delta_regressed"]
+                badge = T["delta_regressed"]
+                tone = "warn"
+            elif a_tot > 0 and a_ok >= a_tot:
+                delta_text = T["delta_ready"]
+                badge = T["delta_ready"]
+                tone = "good"
+            else:
+                delta_text = T["delta_pending"]
+                badge = T["delta_pending"]
+                tone = "neutral"
+            rows.append({
+                "label": T["metric_harness_ok"],
+                "before_val": b_ok,
+                "after_val": a_ok,
+                "before_text": f"{b_ok}/{b_tot} {T['unit_items']}",
+                "after_text": f"{a_ok}/{a_tot} {T['unit_items']}",
+                "delta_text": delta_text,
+                "tone": tone,
+            })
 
     return rows, badge
 
 
-def run_baseline(repo_root: Path, out_path: Path, lang: str, wsl_distro: str = "") -> None:
+def run_baseline(repo_root: Path, out_path: Path | None, lang: str, wsl_distro: str = "", *, stdout_only: bool = False, allow_wsl_wakeup: bool = False) -> None:
     T = TEXT[lang]
-    snap = collect_snapshot(repo_root, wsl_distro=wsl_distro)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(snap, indent=2, ensure_ascii=False), encoding="utf-8")
+    snap = collect_snapshot(repo_root, wsl_distro=wsl_distro, allow_wsl_wakeup=allow_wsl_wakeup)
+    if not stdout_only and out_path is not None:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(snap, indent=2, ensure_ascii=False), encoding="utf-8")
 
     st = snap["steps"]
     harnesses = st["step6_harnesses"]["detected"]
@@ -602,7 +703,10 @@ def run_baseline(repo_root: Path, out_path: Path, lang: str, wsl_distro: str = "
     print(f"## {T['baseline_header']}\n")
     print(f"- **{T['os_label']}**: `{snap['os']}`")
     print(f"- **{T['detected_harnesses']}**: {h_str}")
-    print(f"- **{T['baseline_saved']}**: `{_sanitize(str(out_path))}`\n")
+    if stdout_only or out_path is None:
+        print(f"- **{T['baseline_saved']}**: {T['baseline_stdout_only']}\n")
+    else:
+        print(f"- **{T['baseline_saved']}**: `{_sanitize(str(out_path))}`\n")
     print(f"| {T['col_priority']} | {T['col_step']} | {T['col_item']} | {T['col_status']} | {T['col_detail']} |")
     print("|---|---|---|---|---|")
 
@@ -616,12 +720,18 @@ def run_baseline(repo_root: Path, out_path: Path, lang: str, wsl_distro: str = "
     }
     for sid in STEP_ORDER:
         d = st[sid]
-        if sid == "step5_wsl2" and not d.get("installed"):
+        if sid == "step5_wsl2" and not d.get("query_ok", True):
+            status = T["status_unknown"]
+            detail = T["wsl_unknown"]
+        elif sid == "step5_wsl2" and not d.get("installed"):
             status = T["status_skip"]
             detail = T["wsl_not_installed"]
         elif sid == "step5_wsl2" and not d.get("probed"):
             status = T["status_idle"]
             detail = T["wsl_stopped"]
+        elif sid == "step6_harnesses" and d["checks_total"] == 0:
+            status = T["status_na"]
+            detail = T["status_na"]
         elif sid == "step1_shell" and d.get("blocker"):
             status = T["status_block"]
             detail = f"{d['pwsh_install_type']} {d['version']} ({d['spawn_median_ms']} ms)"
@@ -729,13 +839,16 @@ def main() -> None:
     parser.add_argument("--step", default="", help="Step ID for --phase step")
     parser.add_argument("--lang", choices=["zh", "en"], default="zh")
     parser.add_argument("--out", default="./local-audit/baseline.json", help="Baseline JSON output path (--phase baseline)")
+    parser.add_argument("--stdout-only", action="store_true", help="Strictly zero disk writes on --phase baseline (print summary to stdout only)")
     parser.add_argument("--baseline", default="./local-audit/baseline.json", help="Baseline JSON path (--phase step/summary)")
-    parser.add_argument("--wsl-distro", default="", help="Optional WSL2 distro name to probe (preserves zero-wakeup if omitted)")
+    parser.add_argument("--wsl-distro", default="", help="Optional running WSL2 distro name to probe (preserves zero-wakeup unless --allow-wsl-wakeup)")
+    parser.add_argument("--allow-wsl-wakeup", action="store_true", help="Opt-in: allow probing a stopped --wsl-distro")
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
     if args.phase == "baseline":
-        run_baseline(repo_root, Path(args.out).resolve(), args.lang, wsl_distro=args.wsl_distro)
+        out_p = None if args.stdout_only else Path(args.out).resolve()
+        run_baseline(repo_root, out_p, args.lang, wsl_distro=args.wsl_distro, stdout_only=args.stdout_only, allow_wsl_wakeup=args.allow_wsl_wakeup)
     elif args.phase == "step":
         run_step(repo_root, args.step, Path(args.baseline).resolve(), args.lang, wsl_distro=args.wsl_distro)
     else:

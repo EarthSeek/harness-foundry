@@ -10,16 +10,20 @@ permissions:
 
 jobs:
   validate-linux:
-    name: Linux — Schema, Zero-PII, Links, Raw SHA-256, Skills & Unit Tests
+    name: Linux (Python ${{ matrix.python-version }}) — Schema, Zero-PII, Links, Raw SHA-256 & Tests
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up Python 3.12
+      - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Compile-check all Python scripts
         run: python3 -X utf8 -m py_compile scripts/*.py bench/*.py tests/*.py
@@ -27,26 +31,70 @@ jobs:
       - name: Run unified stdlib-only repo validator
         run: python3 -X utf8 bench/validate_repo.py
 
+      - name: Run strict Draft 2020-12 JSON Schema validation (CI-only dependency)
+        run: |
+          python3 -m pip install --quiet jsonschema
+          python3 -X utf8 -c "
+          import json, pathlib
+          from jsonschema import Draft202012Validator
+          pairs = [
+              ('schemas/desired-state.schema.json', ['spec/desired-state.json']),
+              ('schemas/compatibility-matrix.schema.json', ['data/compatibility/harnesses-matrix.json']),
+              ('schemas/playbooks.schema.json', ['data/playbooks/optimization-playbooks.json']),
+              ('schemas/tier0-benchmark.schema.json', sorted(str(p) for p in pathlib.Path('data/benchmarks/tier0').glob('*.json'))),
+              ('schemas/tier1-ab-run.schema.json', sorted(str(p) for p in pathlib.Path('data/benchmarks/tier1').glob('*.json'))),
+          ]
+          for s_path, d_paths in pairs:
+              schema = json.loads(pathlib.Path(s_path).read_text(encoding='utf-8'))
+              v = Draft202012Validator(schema)
+              for d_path in d_paths:
+                  doc = json.loads(pathlib.Path(d_path).read_text(encoding='utf-8'))
+                  v.validate(doc)
+                  print(f'SCHEMA_OK {d_path} <= {s_path}')
+          "
+
       - name: Run cross-platform stdlib unit tests
         run: python3 -X utf8 -m unittest discover -s tests -v
 
   validate-windows:
-    name: Windows — Unit Tests & ConstrainedLanguage Skill Smoke
+    name: Windows (Python ${{ matrix.python-version }}) — Tests, Quickstart & ConstrainedLanguage Smoke
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up Python 3.12
+      - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Run unified repo validator on Windows
         run: python -X utf8 bench/validate_repo.py
 
       - name: Run unit tests on Windows
         run: python -X utf8 -m unittest discover -s tests -v
+
+      - name: Smoke-test all 3 README read-only quickstart commands (zero writes)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -X utf8 scripts/audit.py --phase baseline --lang en --stdout-only
+          if ($LASTEXITCODE -ne 0) { throw "audit.py baseline failed: $LASTEXITCODE" }
+          if (Test-Path './local-audit') { throw "audit.py --stdout-only unexpectedly created ./local-audit" }
+
+          python -X utf8 scripts/reconcile.py --mode plan
+          if ($LASTEXITCODE -ne 0) { throw "reconcile.py plan failed: $LASTEXITCODE" }
+
+          $sOut = python -X utf8 scripts/sentinel.py --once
+          if ($LASTEXITCODE -ne 0) { throw "sentinel.py --once failed: $LASTEXITCODE" }
+          $sObj = $sOut | ConvertFrom-Json
+          if ($sObj.mode -ne 'dry_run_readonly' -or $sObj.state_written -ne $false) {
+            throw "sentinel.py --once violated zero-write default"
+          }
 
       - name: Smoke-test preflight.ps1 & audit.ps1 under real ConstrainedLanguage
         shell: pwsh

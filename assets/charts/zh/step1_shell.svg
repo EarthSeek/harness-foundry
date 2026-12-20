@@ -6,33 +6,33 @@
   <text x="26" y="34" class="t" font-size="15.5" font-weight="700" fill="#f8fafc">步骤 1（P0）：Shell 沙箱止血 — MSIX Error 5 到系统级 MSI</text>
   <text x="26" y="56" class="t" font-size="11.5" fill="#94a3b8">同机隔离封装形态：用户级 MSIX（WindowsApps）对比系统级 MSI（Program Files\PowerShell\7）</text>
   <rect x="692" y="15" width="204" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-width="1"/>
-  <text x="794" y="31" text-anchor="middle" class="t" font-size="11.5" font-weight="700" fill="#10b981">沙箱错误彻底清零</text>
+  <text x="794" y="31" text-anchor="middle" class="t" font-size="11.5" font-weight="700" fill="#10b981">沙箱阻断清零 · Bash 5.75×</text>
   <rect x="710" y="49" width="10" height="10" rx="2" fill="#f43f5e"/>
   <text x="726" y="58" class="t" font-size="11" fill="#94a3b8">优化前</text>
   <rect x="802" y="49" width="10" height="10" rx="2" fill="#10b981"/>
   <text x="818" y="58" class="t" font-size="11" fill="#94a3b8">优化后</text>
   <line x1="24" y1="78" x2="896" y2="78" stroke="#334155" stroke-width="1"/>
   <rect x="24" y="88" width="872" height="64" rx="9" fill="#162033" stroke="#334155" stroke-opacity="0.55" stroke-width="1"/>
-  <text x="38" y="114" class="t" font-size="13" font-weight="600" fill="#f8fafc">Codex 沙箱命令通过率</text>
-  <text x="38" y="133" class="t" font-size="11" fill="#94a3b8">连续 5 项实测（通过次数）</text>
+  <text x="38" y="114" class="t" font-size="13" font-weight="600" fill="#f8fafc">Codex elevated 沙箱通过率</text>
+  <text x="38" y="133" class="t" font-size="11" fill="#94a3b8">MSIX 2 入口全败 → 7.6.10 MSI 5 项全通</text>
   <rect x="276" y="99" width="340" height="16" rx="4" fill="#1e293b"/>
   <rect x="276" y="99" width="3" height="16" rx="4" fill="#f43f5e"/>
-  <text x="630" y="111" class="m" font-size="11.5" fill="#94a3b8">0 / 5（全部 Error 5）</text>
+  <text x="630" y="111" class="m" font-size="11.5" fill="#94a3b8">0 / 2（均报 Error 5）</text>
   <rect x="276" y="122" width="340" height="16" rx="4" fill="#1e293b"/>
   <rect x="276" y="122" width="340" height="16" rx="4" fill="#10b981"/>
-  <text x="630" y="134" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">5 / 5（全部退出码 0）</text>
+  <text x="630" y="134" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">5 / 5（均退出码 0）</text>
   <rect x="782" y="106" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
   <text x="838" y="124" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">0% → 100%</text>
   <rect x="24" y="162" width="872" height="64" rx="9" fill="#162033" stroke="#334155" stroke-opacity="0.55" stroke-width="1"/>
-  <text x="38" y="188" class="t" font-size="13" font-weight="600" fill="#f8fafc">启动配置加载开销</text>
-  <text x="38" y="207" class="t" font-size="11" fill="#94a3b8">PowerShell 7 常规启动 vs 无配置极速启动</text>
+  <text x="38" y="188" class="t" font-size="13" font-weight="600" fill="#f8fafc">Git Bash 启动耗时（8 轮中位）</text>
+  <text x="38" y="207" class="t" font-size="11" fill="#94a3b8">登录态 -lc（83 个 __git*）→ 非登录 -c / 守卫</text>
   <rect x="276" y="173" width="340" height="16" rx="4" fill="#1e293b"/>
   <rect x="276" y="173" width="340" height="16" rx="4" fill="#f43f5e"/>
-  <text x="630" y="185" class="m" font-size="11.5" fill="#94a3b8">244.8 毫秒</text>
+  <text x="630" y="185" class="m" font-size="11.5" fill="#94a3b8">1,069.0 毫秒</text>
   <rect x="276" y="196" width="340" height="16" rx="4" fill="#1e293b"/>
-  <rect x="276" y="196" width="254" height="16" rx="4" fill="#10b981"/>
-  <text x="630" y="208" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">182.9 毫秒</text>
+  <rect x="276" y="196" width="59" height="16" rx="4" fill="#10b981"/>
+  <text x="630" y="208" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">185.9 毫秒</text>
   <rect x="782" y="180" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
-  <text x="838" y="198" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">降耗 25.3%</text>
-  <text x="26" y="272" class="t" font-size="11" fill="#94a3b8">实测依据：Codex MXC 受限令牌沙箱连续 5 项测试（详见 research/topics/powershell-7.6-vs-7.7.md）</text>
+  <text x="838" y="198" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">提速 5.75×</text>
+  <text x="26" y="272" class="t" font-size="11" fill="#94a3b8">实测依据：Codex elevated 沙箱 0/2→5/5 及 Git Bash 登录态 8 轮实测（PHASE3A_EMPIRICAL_REPORT.md）</text>
 </svg>

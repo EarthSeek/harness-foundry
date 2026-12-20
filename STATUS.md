@@ -1,7 +1,7 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-20
-- **当前阶段**：**`v2.0.2` 已发布至 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) — 公开仓库普适化去个人化（剥离私有 DSH 插件配置与个人本机约束）、7 端一等覆盖（含 OpenCode）、`auto:*` 声明式自发现、跨平台单测与双 OS 绿灯 CI 全部闭环**
+- **当前阶段**：**`v2.1.0` 已发布至 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) — 已全部闭环独立 Codex 终审报告中的 Blocker（B1/B2）、High（H1–H8）、Medium（M1–M5）与 Nit（N1–N3），完成 26 项全内存反例单测与 Python 3.10+3.12 / Draft 2020-12 Schema 双 OS 绿灯 CI**
 - **当前负责人**：Antigravity（Project Lead）
 - **下一接力角色**：可立即交由独立 Codex 会话按 `reconcile.py --mode verify --strict` 与 `audit.ps1` 复核本机及仓库交付；用户现场完成 WorkBuddy / DSH / Codex GUI 交互体验复验
 - **宿主机与 Git 状态**：
@@ -142,3 +142,11 @@
 - **补齐 OpenCode 第七款 Harness（全仓库 6 端 → 7 端一等覆盖）**：新增 [`docs/harnesses/opencode.md`](docs/harnesses/opencode.md)、[`EV-H18`](research/EVIDENCE_LEDGER.md)、`data/compatibility/harnesses-matrix.json` 的 `opencode` 条目与 `data/playbooks/optimization-playbooks.json` 的 `OC-L1-01`（总计 20 项）；同步接入 `scripts/audit.py`、`scripts/reconcile.py`、`spec/desired-state.json`、`llms.txt`、`README.md`、`README.en.md`、`docs/harnesses/README.md`、`docs/AGENT_SELF_AUDIT_PROMPT.md` 及 `windows-agent-preflight/SKILL.md`。
 - **彻底去本机硬编码与去个人化（公开开源标准）**：将 `spec/desired-state.json`、`scripts/reconcile.py` 与 `scripts/sentinel.py` 升级为 `auto:*` 路径与 SSH/WSL 自动发现模式；剥离私有自定义插件检查及单机特定启动限制，替换为通用的 `dsh_hygiene` 与被动审计不自动拉起交互式付费 CLI 原则。
 - **跨平台标准库测试与双 OS 绿灯 CI**：新增 [`tests/test_harness_foundry.py`](tests/test_harness_foundry.py) 单元测试套件（含公开仓库防私有泄露回归门禁）；升级 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 为 `ubuntu-latest` + `windows-latest`（`actions/checkout@v7` + `setup-python@v7`，含真实 `ConstrainedLanguage` 实跑 `preflight.ps1` 与 `audit.ps1`）双 OS 零警告绿灯持续集成。
+
+### 2026-12-20 — Session 24（Project Lead: Antigravity — 闭环独立 Codex 终审全部仓库发现 `v2.1.0`）
+- **独立终审受理与全量仓库修复（闭环 B1/B2/H3–H8/M1–M5/N1–N3）**：
+  - **B1（哨兵默认只读零唤醒）**：重构 [`scripts/sentinel.py`](scripts/sentinel.py) 默认 `--once` 为严格只读零写入/零唤醒 `dry_run_readonly`；主动写状态/预热/回收均需显式 opt-in；校验 `wsl.exe` 与 `tasklist.exe` 退出码；修复 SSH 注释解析与任务注册前备份；[`scripts/wsl_agy_prewarm.py`](scripts/wsl_agy_prewarm.py) 新增 GCS `x-goog-hash` MD5 校验、SHA-256 校验与 `.prev` 备份。
+  - **B2（A/B 评测隔离）**：重构 [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) 绝不在宿主执行被测代理可写的测试文件，改为 `evaluate_patch_isolated()`（校验 `git status` 防篡改、仅拷贝目标源文件至无凭据黄金 `python -I -m unittest` 隔离目录、校验退出码/回合完成/推理 Token）；加固 `bench/validate_repo.py` 质量门禁真值校验。
+  - **H3–H7（收敛器、审计器、修复器与分节 `.wslconfig`）**：`reconcile.py` 修复绝对路径调用（消除 `WinError 2`）、排他随机拒写探针（区分 `WinError 112` 与权限拒绝）、`(DENY)`/SID 解析、`--strict` 纳入 `uv` 缓存状态与分节 INI 更新回读；`audit.ps1` 修复旧 `$LASTEXITCODE` 继承与取消 `LEN_` 回退；`apply.ps1` 强制 WinGet 包前缀验证、变更前 ACL 备份、逐条 `icacls` 退出码校验与脱敏输出；`audit.py` 新增 `--stdout-only`、修复 Step 6 回退徽章与 `wsl.exe` 失败未知态。
+  - **H8 / M1–M5 / N1–N3（数据溯源、图表重绘与 CI 升级）**：按原始实证报告对齐 `step-before-after.json`（修正 Codex `elevated` `0/2→5/5`、`4,051` 文件检索、`P2-14` 同卷 `uv` 缓存、`4,050` 文件 `9P→ext4`）并重绘 14 张中英 SVG；修正 `OC-L1-01` JSONC 安全探测、ZCode `static-only` 矩阵口径与 PS 5.1 拆分命令；扩展 [`tests/test_harness_foundry.py`](tests/test_harness_foundry.py) 至 26 项反例回归单测，升级 `.github/workflows/ci.yml` 覆盖 Python `3.10 + 3.12`、Draft 2020-12 `jsonschema` 实测与 3 条上手命令冒烟。
+  - **宿主机受控收口（经用户明确授权）**：`.wslconfig` 备份后分节纠偏（`autoMemoryReclaim=gradual` / `sparseVhd=true` 迁至 `[experimental]`）、同步更新 `\HarnessFoundry-Sentinel` 计划任务显式 opt-in 参数、本机共享 Python 树非管理员写权对象经单次 UAC `/reset` 由 `512 → 0`（含 ACL 备份与回滚脚本），并将本地审查原文归档至 `.gitignore` 忽略目录避免隐私外泄。

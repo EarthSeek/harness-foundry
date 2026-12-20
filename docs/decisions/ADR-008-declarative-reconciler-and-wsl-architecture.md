@@ -25,11 +25,12 @@
 
 ### 2. Declarative Desired-State Spec (`spec/desired-state.json`) + Reconciler (`scripts/reconcile.py`) + Zero-Wakeup Sentinel (`scripts/sentinel.py`)
 - Consolidate workstation invariants into a single portable, schema-validated manifest (`spec/desired-state.json` + `schemas/desired-state.schema.json`) using `auto:*` runtime discovery tokens.
-- `scripts/reconcile.py` provides `--mode plan` (read-only diff), `--mode verify` (behavioral + negative write-refusal), and `--mode apply-user --approve` (backup-first user self-healing).
-- `scripts/sentinel.py` runs at logon + hourly under Limited privileges (`<300 ms` steady-state no-op, strictly zero-wakeup for stopped WSL distros):
-  - Triggers 20-stream `scripts/wsl_agy_prewarm.py` **only** when local Antigravity `app.asar` version changes (eliminating recurring 15-minute SSH timeouts);
-  - Reclaims idle ZCode WSL daemon RAM (`zcode stop --json`, `#1303`) **only** when a ZCode-managed WSL distro is running and `ZCode.exe` is not running;
-  - Writes sanitized drift status to `%LOCALAPPDATA%\HarnessFoundry\last-sentinel.json`.
+- `scripts/reconcile.py` provides `--mode plan` (read-only diff), `--mode verify` (absolute-path behavioral checks + exclusive negative write-refusal), and `--mode apply-user --approve` (backup-first section-aware INI/JSON self-healing with read-back verification).
+- `scripts/sentinel.py` is **strictly read-only dry-run by default** (`--once` writes zero files and wakes zero WSL distros); active automation requires explicit `--write-state`, `--allow-prewarm`, and `--allow-zcode-reap` flags:
+  - Triggers 20-stream `scripts/wsl_agy_prewarm.py` **only** when local Antigravity `app.asar` version changes and the target distro is already running (unless `--allow-cold-start` is passed);
+  - Reclaims idle ZCode WSL daemon RAM (`zcode stop --json`, `#1303`) **only** when WSL running-list query succeeds, the distro is running, and `tasklist` confirms `ZCode.exe` is stopped;
+  - Writes sanitized drift status to `%LOCALAPPDATA%\HarnessFoundry\last-sentinel.json` only when `--write-state` is enabled.
+- `.wslconfig` rules strictly respect Microsoft INI sections (`[wsl2]` for `localhostForwarding=false`; `[experimental]` for opt-in workload-dependent `autoMemoryReclaim=gradual` and `sparseVhd=true`).
 
 ### 3. Universal Pattern: In-Process Early-Exit Fast-Path for Custom PreToolUse Hooks
 - When users run custom PreToolUse policy hooks on Windows, spawning `cmd.exe → python.exe` per tool call incurs `~260 ms` P50 process-spawn overhead even in directories where the hook's target marker file is absent.

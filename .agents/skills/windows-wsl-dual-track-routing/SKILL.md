@@ -11,7 +11,7 @@ description: >-
   mirroring. Use when choosing Windows vs WSL2 for a project, configuring GUI +
   WSL2 backends, or wiring CC Switch usage tracking across WSL2 distros.
 license: MIT
-compatibility: Windows 11 + WSL2 with Windows OpenSSH (ssh.exe), Python 3, and any of Antigravity, ZCode, Codex, DeepSeek Harness, Claude Code, or WorkBuddy.
+compatibility: Windows 11 + WSL2 with Windows OpenSSH (ssh.exe), Python 3, and any of Antigravity, ZCode, Codex, DeepSeek Harness, Claude Code, WorkBuddy, or OpenCode (Windows-native / standalone WSL2 CLI).
 metadata:
   author: EarthSeek
   version: "1.1"

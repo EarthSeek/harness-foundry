@@ -12,22 +12,22 @@
   <text x="848" y="100" text-anchor="middle" class="t" font-size="11.5" font-weight="700" fill="#38bdf8">优化效果</text>
   <rect x="24" y="116" width="912" height="40" rx="7" fill="#162033" stroke="#334155" stroke-opacity="0.4" stroke-width="1"/>
   <text x="36" y="141" class="t" font-size="12.5" font-weight="600" fill="#f8fafc">Shell 沙箱止血</text>
-  <text x="306" y="141" class="m" font-size="11.5" fill="#fda4af">MSIX 沙箱 0/5（Error 5）</text>
+  <text x="306" y="141" class="m" font-size="11.5" fill="#fda4af">MSIX 沙箱 0/2（Error 5）</text>
   <text x="540" y="141" class="m" font-size="11.5" font-weight="700" fill="#6ee7b7">7.6.10 MSI 5/5 全通</text>
   <rect x="762" y="124" width="172" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
   <text x="848" y="140" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#10b981">阻断彻底消除</text>
   <rect x="24" y="162" width="912" height="40" rx="7" fill="#121c2e" stroke="#334155" stroke-opacity="0.4" stroke-width="1"/>
   <text x="36" y="187" class="t" font-size="12.5" font-weight="600" fill="#f8fafc">检索工具链替代</text>
-  <text x="306" y="187" class="m" font-size="11.5" fill="#fda4af">Select-String 815.7 毫秒</text>
-  <text x="540" y="187" class="m" font-size="11.5" font-weight="700" fill="#6ee7b7">rg 240.3 毫秒</text>
+  <text x="306" y="187" class="m" font-size="11.5" fill="#fda4af">Select-String 6,581 毫秒</text>
+  <text x="540" y="187" class="m" font-size="11.5" font-weight="700" fill="#6ee7b7">rg 479.3 毫秒</text>
   <rect x="762" y="170" width="172" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
-  <text x="848" y="186" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#10b981">提速 3.4×</text>
+  <text x="848" y="186" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#10b981">提速 13.7×</text>
   <rect x="24" y="208" width="912" height="40" rx="7" fill="#162033" stroke="#334155" stroke-opacity="0.4" stroke-width="1"/>
-  <text x="36" y="233" class="t" font-size="12.5" font-weight="600" fill="#f8fafc">Python 依赖同步与缓存</text>
-  <text x="306" y="233" class="m" font-size="11.5" fill="#fda4af">冷装 420 毫秒（pip 秒级）</text>
-  <text x="540" y="233" class="m" font-size="11.5" font-weight="700" fill="#6ee7b7">uv 暖缓存 37 毫秒</text>
+  <text x="36" y="233" class="t" font-size="12.5" font-weight="600" fill="#f8fafc">Python uv 同卷硬链接缓存治理</text>
+  <text x="306" y="233" class="m" font-size="11.5" fill="#fda4af">跨卷缓存 1,732.6 毫秒（告警）</text>
+  <text x="540" y="233" class="m" font-size="11.5" font-weight="700" fill="#6ee7b7">同卷缓存 1,136.7 毫秒（零告警）</text>
   <rect x="762" y="216" width="172" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
-  <text x="848" y="232" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#10b981">提速 11.4×</text>
+  <text x="848" y="232" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#10b981">提速 1.52×</text>
   <rect x="24" y="254" width="912" height="40" rx="7" fill="#121c2e" stroke="#334155" stroke-opacity="0.4" stroke-width="1"/>
   <text x="36" y="279" class="t" font-size="12.5" font-weight="600" fill="#f8fafc">WSL2 边界治理</text>
   <text x="306" y="279" class="m" font-size="11.5" fill="#fda4af">9P 4,921 毫秒 / PATH 247.8 毫秒</text>

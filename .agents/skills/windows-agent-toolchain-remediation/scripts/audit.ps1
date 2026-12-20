@@ -67,28 +67,35 @@ function Test-HasDriveRootInPath {
     return $false
 }
 
-function Find-WinGetBinary {
+function Find-WinGetBinaries {
     param([string]$ExeName)
-    if (-not $env:LOCALAPPDATA) { return '' }
+    if (-not $env:LOCALAPPDATA) { return @() }
     $pkgs = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'
-    if (-not (Test-Path -LiteralPath $pkgs -ErrorAction SilentlyContinue)) { return '' }
-    $hit = Get-ChildItem -LiteralPath $pkgs -Filter $ExeName -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($hit) { return [string]$hit.FullName }
-    return ''
+    if (-not (Test-Path -LiteralPath $pkgs -ErrorAction SilentlyContinue)) { return @() }
+    $hits = @(Get-ChildItem -LiteralPath $pkgs -Filter $ExeName -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.FullName })
+    return $hits
 }
 
 function Get-SafeHash {
     param([string]$FilePath)
     if (-not $FilePath -or -not (Test-Path -LiteralPath $FilePath -PathType Leaf -ErrorAction SilentlyContinue)) { return '' }
     try {
-        $h = Get-FileHash -LiteralPath $FilePath -Algorithm SHA256 -ErrorAction SilentlyContinue
+        $h = Get-FileHash -LiteralPath $FilePath -Algorithm SHA256 -ErrorAction Stop
         if ($h -and $h.Hash) { return [string]$h.Hash }
     } catch {}
-    try {
-        $it = Get-Item -LiteralPath $FilePath -ErrorAction SilentlyContinue
-        if ($it) { return 'LEN_' + [string]$it.Length }
-    } catch {}
     return ''
+}
+
+function Invoke-NativeVersionProbe {
+    param([string]$CmdPath)
+    if (-not $CmdPath) { return 'MISSING' }
+    $global:LASTEXITCODE = 0
+    try {
+        $null = & $CmdPath --version 2>&1
+        return [string]$LASTEXITCODE
+    } catch {
+        return 'EXEC_ERROR'
+    }
 }
 
 $findingsArr = @()
@@ -161,27 +168,19 @@ if ($bashFirst -like '*System32\bash.exe*') { Add-Finding 'BASH_WSL_FIRST' }
 # Check jq presence
 if (-not (Get-Command jq -ErrorAction SilentlyContinue)) { Add-Finding 'JQ_MISSING' }
 
-# Python / Scripts broken stubs (read-only exit code probes)
-$pyExit = 'MISSING'
-$py3Exit = 'MISSING'
-$pipExit = 'MISSING'
+# Python / Scripts broken stubs (read-only exit code probes; explicitly distinguishes launch failures from rc=0)
 $pyCmd = Get-Command python -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($pyCmd) {
-    $null = & $pyCmd.Source --version 2>&1
-    $pyExit = [string]$LASTEXITCODE
-}
+$pyExit = Invoke-NativeVersionProbe -CmdPath $(if ($pyCmd) { [string]$pyCmd.Source } else { '' })
+if ($pyExit -ne 'MISSING' -and $pyExit -ne '0') { Add-Finding 'PYTHON_BROKEN_STUBS' }
+
 $py3Cmd = Get-Command python3 -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($py3Cmd) {
-    $null = & $py3Cmd.Source --version 2>&1
-    $py3Exit = [string]$LASTEXITCODE
-    if ($LASTEXITCODE -ne 0) { Add-Finding 'PYTHON_BROKEN_STUBS' }
-}
+$py3Exit = Invoke-NativeVersionProbe -CmdPath $(if ($py3Cmd) { [string]$py3Cmd.Source } else { '' })
+if ($py3Exit -ne 'MISSING' -and $py3Exit -ne '0') { Add-Finding 'PYTHON_BROKEN_STUBS' }
+
 $pipCmd = Get-Command pip -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($pipCmd) {
-    $null = & $pipCmd.Source --version 2>&1
-    $pipExit = [string]$LASTEXITCODE
-    if ($LASTEXITCODE -ne 0) { Add-Finding 'PYTHON_BROKEN_STUBS' }
-}
+$pipExit = Invoke-NativeVersionProbe -CmdPath $(if ($pipCmd) { [string]$pipCmd.Source } else { '' })
+if ($pipExit -ne 'MISSING' -and $pipExit -ne '0') { Add-Finding 'PYTHON_BROKEN_STUBS' }
+
 Write-Output ("probe_python_exit={0}" -f $pyExit)
 Write-Output ("probe_python3_exit={0}" -f $py3Exit)
 Write-Output ("probe_pip_exit={0}" -f $pipExit)
@@ -189,25 +188,44 @@ Write-Output ("probe_pip_exit={0}" -f $pipExit)
 $uvWarn = 'na'
 $uvCmd = Get-Command uv -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($uvCmd) {
-    $uvOut = (& $uvCmd.Source python list --only-installed 2>&1) -join ' '
-    if ($uvOut -match 'warning:|failed to locate pyvenv\.cfg|exit code: 106') {
-        $uvWarn = 'true'
+    try {
+        $global:LASTEXITCODE = 0
+        $uvOut = (& $uvCmd.Source python list --only-installed 2>&1) -join ' '
+        if ($LASTEXITCODE -ne 0 -or $uvOut -match 'warning:|failed to locate pyvenv\.cfg|exit code: 106') {
+            $uvWarn = 'true'
+            Add-Finding 'PYTHON_BROKEN_STUBS'
+        } else {
+            $uvWarn = 'false'
+        }
+    } catch {
+        $uvWarn = 'exec_error'
         Add-Finding 'PYTHON_BROKEN_STUBS'
-    } else {
-        $uvWarn = 'false'
     }
 }
 Write-Output ("probe_uv_python_warning={0}" -f $uvWarn)
 
-# Machine tool directory ACL (require RX AND forbid non-admin write/modify/full-control!) & WinGet mirror drift
+# Machine tool directory ACL (require ALLOW RX AND forbid ALLOW non-admin write/modify/full-control; ignore DENY lines)
+function Test-AclHasAllowRx {
+    param([string]$AclText, [string[]]$PrincipalPatterns)
+    if (-not $AclText) { return $false }
+    foreach ($ln in ($AclText -split "`r?`n")) {
+        $s = $ln.Trim()
+        if (-not $s -or $s -match '\(\s*(DENY|N)\s*\)') { continue }
+        foreach ($pat in $PrincipalPatterns) {
+            if ($s -match ($pat + ':[^\r\n]*\((RX|F|M)\)')) { return $true }
+        }
+    }
+    return $false
+}
+
 function Test-AclHasNonAdminWrite {
     param([string]$AclText)
     if (-not $AclText) { return $false }
     foreach ($ln in ($AclText -split "`r?`n")) {
         $s = $ln.Trim()
-        if (-not $s) { continue }
-        if ($s -like '*NT AUTHORITY\SYSTEM*' -or $s -like '*BUILTIN\Administrators*' -or $s -like '*TrustedInstaller*') { continue }
-        if ($s -match '(Authenticated Users|BUILTIN\\Users|Everyone|CodexSandboxUsers|S-1-5-21-[0-9-]+):[^\r\n]*\(([A-Z,]*?(F|M|W|WD|AD|WA|WEA|DC)[A-Z,]*?)\)') {
+        if (-not $s -or $s -match '\(\s*(DENY|N)\s*\)') { continue }
+        if ($s -like '*NT AUTHORITY\SYSTEM*' -or $s -like '*BUILTIN\Administrators*' -or $s -like '*TrustedInstaller*' -or $s -like '*S-1-5-18:*' -or $s -like '*S-1-5-32-544:*') { continue }
+        if ($s -match '(Authenticated Users|BUILTIN\\Users|Everyone|CodexSandboxUsers|S-1-5-11|S-1-1-0|S-1-5-32-545|S-1-5-21-[0-9-]+):[^\r\n]*\(([A-Z,]*?(F|M|W|WD|AD|WA|WEA|DC)[A-Z,]*?)\)') {
             return $true
         }
     }
@@ -221,11 +239,12 @@ $aclCodexRx = 'unknown'
 $aclAppPkgRx = 'unknown'
 $aclNonAdminWrite = 'unknown'
 if ($toolsExists) {
+    $global:LASTEXITCODE = 0
     $aclLines = (& icacls.exe $ToolsDir 2>$null) -join "`n"
-    if ($aclLines) {
-        $aclUsersRx = ([string]($aclLines -match 'BUILTIN\\Users:[^\r\n]*\((RX|F|M)\)')).ToLower()
-        $aclCodexRx = ([string]($aclLines -match 'CodexSandboxUsers:[^\r\n]*\((RX|F|M)\)')).ToLower()
-        $aclAppPkgRx = ([string]($aclLines -match 'ALL APPLICATION PACKAGES:[^\r\n]*\((RX|F|M)\)')).ToLower()
+    if ($LASTEXITCODE -eq 0 -and $aclLines) {
+        $aclUsersRx = ([string](Test-AclHasAllowRx -AclText $aclLines -PrincipalPatterns @('BUILTIN\\Users', 'S-1-5-32-545'))).ToLower()
+        $aclCodexRx = ([string](Test-AclHasAllowRx -AclText $aclLines -PrincipalPatterns @('CodexSandboxUsers'))).ToLower()
+        $aclAppPkgRx = ([string](Test-AclHasAllowRx -AclText $aclLines -PrincipalPatterns @('ALL APPLICATION PACKAGES', 'S-1-15-2-1'))).ToLower()
         $hasBadWrite = Test-AclHasNonAdminWrite -AclText $aclLines
         $aclNonAdminWrite = ([string]$hasBadWrite).ToLower()
         if ($hasBadWrite) { Add-Finding 'ACL_NON_ADMIN_WRITABLE' }
@@ -236,13 +255,19 @@ if ($toolsExists) {
             Write-Output ("mirror_status_{0}=missing" -f $mt)
             if ($wingetTools -contains $mt) { Add-Finding 'WINGET_PER_USER_ACL' }
         } else {
-            $wgSrc = Find-WinGetBinary -ExeName ($mt + '.exe')
-            if (-not $wgSrc) {
+            $wgHits = @(Find-WinGetBinaries -ExeName ($mt + '.exe'))
+            if ($wgHits.Count -eq 0) {
                 Write-Output ("mirror_status_{0}=present_no_winget_src" -f $mt)
+            } elseif ($wgHits.Count -gt 1) {
+                Write-Output ("mirror_status_{0}=ambiguous_winget_src" -f $mt)
+                Add-Finding 'TOOLS_MIRROR_DRIFT'
             } else {
                 $hMir = Get-SafeHash -FilePath $mir
-                $hWg = Get-SafeHash -FilePath $wgSrc
-                if ($hMir -and $hWg -and ($hMir -ne $hWg)) {
+                $hWg = Get-SafeHash -FilePath $wgHits[0]
+                if (-not $hMir -or -not $hWg) {
+                    Write-Output ("mirror_status_{0}=unreadable_hash" -f $mt)
+                    Add-Finding 'TOOLS_MIRROR_DRIFT'
+                } elseif ($hMir -ne $hWg) {
                     Write-Output ("mirror_status_{0}=drifted" -f $mt)
                     Add-Finding 'TOOLS_MIRROR_DRIFT'
                 } else {
@@ -265,8 +290,9 @@ Write-Output ("tools_dir_acl_non_admin_writable={0}" -f $aclNonAdminWrite)
 $rgParentDir = Split-Path -Parent $RipgrepConfigPath
 $rgDirWritable = 'unknown'
 if ($rgParentDir -and (Test-Path -LiteralPath $rgParentDir -PathType Container -ErrorAction SilentlyContinue)) {
+    $global:LASTEXITCODE = 0
     $rgAcl = (& icacls.exe $rgParentDir 2>$null) -join "`n"
-    if ($rgAcl) {
+    if ($LASTEXITCODE -eq 0 -and $rgAcl) {
         $rgBad = Test-AclHasNonAdminWrite -AclText $rgAcl
         $rgDirWritable = ([string]$rgBad).ToLower()
         if ($rgBad) { Add-Finding 'ACL_NON_ADMIN_WRITABLE' }

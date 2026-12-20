@@ -4,7 +4,7 @@
   </defs>
   <rect x="1" y="1" width="918" height="436" rx="14" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
   <text x="26" y="34" class="t" font-size="15.5" font-weight="700" fill="#f8fafc">Real A/B #2: Stale Bloated Docs → Concise Rules + .ripgreprc</text>
-  <text x="26" y="56" class="t" font-size="11.5" fill="#94a3b8">Both arms have sandbox-readable rg/fd; isolates 380-line stale AGENTS.md + raw rg vs 5-line rules + .ripgreprc</text>
+  <text x="26" y="56" class="t" font-size="11.5" fill="#94a3b8">Both arms have sandbox-readable rg/fd; isolates bloated stale AGENTS.md + raw rg vs 5-rule concise AGENTS.md + .ripgreprc</text>
   <rect x="692" y="15" width="204" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-width="1"/>
   <text x="794" y="31" text-anchor="middle" class="t" font-size="11.5" font-weight="700" fill="#10b981">Fresh Tok -63.2% · Output -56.4%</text>
   <rect x="710" y="49" width="10" height="10" rx="2" fill="#f43f5e"/>

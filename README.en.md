@@ -19,24 +19,24 @@ Paste the single block below to any AI coding agent on your machine (includes a 
 
 ```text
 Please optimize my Windows / WSL2 AI coding agent environment using https://github.com/EarthSeek/harness-foundry:
-1. If the repo is not yet on disk, run `git clone https://github.com/EarthSeek/harness-foundry.git && cd harness-foundry`, then read `llms.txt` first.
-2. Phase 1 (strictly read-only): run `python -X utf8 scripts/audit.py --phase baseline --lang en --out ./local-audit/baseline.json`. Show me the detected Harnesses, Before Baseline summary, and prioritized plan (P0 → L1 → L2 → L3), then STOP and ask which steps I approve.
+1. If the repo is not yet on disk, run `git clone https://github.com/EarthSeek/harness-foundry.git` and then `cd harness-foundry` (two separate commands for PowerShell 5.1 compatibility), then read `llms.txt` first.
+2. Phase 1 (zero host-config changes; writes only the `--out` report file, or add `--stdout-only` for zero disk writes): run `python -X utf8 scripts/audit.py --phase baseline --lang en --out ./local-audit/baseline.json`. Show me the detected Harnesses, Before Baseline summary, and prioritized plan (P0 → L1 → L2 → L3), then STOP and ask which steps I approve.
 3. Phase 2 (step-by-step + immediate visual proof): apply one approved step at a time. Right after EACH step, run `python -X utf8 scripts/audit.py --phase step --step <STEP_ID> --baseline ./local-audit/baseline.json --lang en` and display its Before-vs-After table, bar visual, and generated SVG before moving on.
 4. Phase 3 (executive summary): once done, run `python -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang en` and present the final Before-vs-After comparison report.
 ```
 
 > Also ships 4 verified cross-agent Skills under [`.agents/skills/`](docs/SKILLS.md) (AAIF `agentskills.io` spec).
 
-### 3-Command Zero-Dependency CLI Quickstart
+### 3-Command Zero-Dependency Read-Only Quickstart
 
 ```powershell
-# 1. Read-only baseline & prioritized plan (zero writes, zero WSL cold-start, zero secrets)
-python -X utf8 scripts/audit.py --phase baseline --lang en --out ./local-audit/baseline.json
+# 1. Strictly zero-write baseline audit (stdout only; pass --out ./local-audit/baseline.json to save a comparison baseline)
+python -X utf8 scripts/audit.py --phase baseline --lang en --stdout-only
 
-# 2. v2.0 portable desired-state verification (auto-discovers Python/Git/Node/uv + live write-refusal test)
-python -X utf8 scripts/reconcile.py --mode verify
+# 2. v2.1 portable desired-state read-only plan (auto-discovers Python/Git/Node/uv; use --mode verify after hardening for live write-refusal checks)
+python -X utf8 scripts/reconcile.py --mode plan
 
-# 3. Zero-wakeup background self-healing sentinel (add --install-task --approve for logon/hourly automation)
+# 3. Zero-wakeup sentinel dry-run (strictly zero disk writes & zero WSL wakeups by default; opt in with --write-state --allow-prewarm --allow-zcode-reap)
 python -X utf8 scripts/sentinel.py --once
 ```
 
@@ -48,14 +48,14 @@ python -X utf8 scripts/sentinel.py --once
 
 | Optimization Step | Before | After | Measured Impact | Reproducible Data / Script |
 |---|---|---|---|---|
-| **Step 1 (P0): Shell Sandbox Fix** | Per-user MSIX `Error 5` (`0 / 5`) | System-wide `PS 7.6.10 MSI` (`5 / 5` pass) | **0 sandbox errors** | [`step-before-after.json`](data/comparisons/step-before-after.json) |
-| **Step 2 (L1): Search Toolchain** | `Select-String` `815.7 ms` (4,000 files) | `rg` `240.3 ms` / `fd` `182.0 ms` | **1.8× – 3.4× faster** | [`bench/run_tier0_env_bench.py`](bench/run_tier0_env_bench.py) |
-| **Step 3 (L1): Python Env & Cache** | `python -m venv` `401.7 ms` / cold `420 ms` | `uv venv` `113.4 ms` / warm `37 ms` | **3.5× – 11.4× faster** | [`step-before-after.json`](data/comparisons/step-before-after.json) |
-| **Step 5 (L3): WSL2 Boundary & PATH** | `/mnt/` 9P `4,921 ms` / PATH `247.8 ms` | Native `ext4` `46.5 ms` / PATH `6.67 ms` | **37.2× – 106× faster** | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) |
+| **Step 1 (P0): Shell Sandbox Fix** | Codex `elevated` MSIX `0 / 2` (`Error 5`) | System-wide `PS 7.6.10 MSI` `5 / 5`; Bash `-lc→-c` `5.75×` | **0 sandbox errors** | [`step-before-after.json`](data/comparisons/step-before-after.json) |
+| **Step 2 (L1): Search Toolchain** | `Select-String` `6,581.1 ms` (4,051 files) | `rg` `479.3 ms` / `fd` `124.3 ms` | **8.4× – 13.7× faster** | [`PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md) |
+| **Step 3 (L1/L2): Python uv Cache** | Cross-vol `C:→D:` `1,732.6 ms` (hardlink warn) | Same-vol `UV_CACHE_DIR` `1,136.7 ms` (Flask warm sync `37 ms`) | **1.52× · 0 warnings** | [`step-before-after.json`](data/comparisons/step-before-after.json) |
+| **Step 5 (L3): WSL2 Boundary & PATH** | `/mnt/` 9P `rg 4,921 ms` / `fd 699 ms` / PATH `247.8 ms` | Native `ext4` `rg 46.5 ms` / `fd 16.6 ms` / PATH `6.67 ms` | **37.2× – 106× faster** | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) |
 | **Real A/B #1 (Sandbox-Readable Stack)** | `110.0s` · `32,905` fresh tok · `758.9 KB` stdout | **`76.4s` · `16,948` fresh tok · `5.0 KB` stdout** | **-30.6% time · -48.5% fresh tok** | [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) |
 | **Real A/B #2 (Anti-Poisoning + `.ripgreprc`)** | `110.7s` · `43,784` fresh tok · `630` reasoning | **`76.5s` · `16,129` fresh tok · `68` reasoning** | **-30.9% time · -63.2% fresh tok** | [`codex-ab-token-runs.json`](data/comparisons/codex-ab-token-runs.json) |
 
-> **Scope & Honesty Note**: Both real Codex A/B pairs locked identical `gpt-6-luna` / `high` reasoning, identical repo commit, identical prompt, and the real Windows `elevated` sandbox (`4 / 4` passed independent external `unittest` verification). Because each is an `n = 1` paired workstation measurement, anyone can reproduce and submit multi-machine runs via [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py).
+> **Scope & Honesty Note**: Both real Codex A/B pairs (recorded 2026-12-08) locked identical `gpt-6-luna` / `high` reasoning, identical prompt, and the real Windows `elevated` sandbox (`4 / 4` passed independent external test verification). Each is an `n = 1` paired workstation measurement (not a statistical-significance or cross-machine billing guarantee). The v2.1 reproducer [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) grades only the allowed target source file inside an isolated golden stdlib-`unittest` sandbox.
 
 ---
 
@@ -151,8 +151,8 @@ Across a realistic 620+ file repo (including 6 minified JS bundles & 300 vendor 
 | **DeepSeek Harness (DSH)** | Unset `DSH_PERMISSION_MODE` defaults to `danger-full-access`; large-repo Git index churn (`#13245`); custom plugins/hooks can override permissions or add per-call spawn tax | Persist `DSH_PERMISSION_MODE=workspace-write`, hit system-wide `PS 7.6.10 MSI`, ignore large data dirs, and audit third-party plugins/hooks (prefer in-process early-exit fast-paths) | [`deepseek-harness.md`](docs/harnesses/deepseek-harness.md) |
 | **Tencent WorkBuddy** | `skillOverrides: user-invocable-only` hiding mounted Skills; checking stale `.codebuddy`; `CODEBUDDY.md` skipping `AGENTS.md` | Clear unintended `skillOverrides`; document host env token boundary; keep `enableModelOptimization=false`; root `AGENTS.md` only | [`workbuddy.md`](docs/harnesses/workbuddy.md) |
 | **OpenAI Codex** | Per-user MSIX `pwsh` Error 5; per-user WinGet `rg`/`fd` unreadable in sandbox; inherited `Authenticated Users:M` write hole on `C:\Tools` | System-wide `PS 7.6.10 MSI` + non-inheriting hardened `C:\Tools\bin` (`Users` + `CodexSandboxUsers` + `ALL APPLICATION PACKAGES:RX`) + live negative write-refusal check | [`codex.md`](docs/harnesses/codex.md) |
-| **Google Antigravity** | 15-min timeout pulling `267 MiB` remote server on Desktop updates; `wslrelay` OAuth port clash; sandbox hiding `~/.ripgreprc` | Loopback SSH + `ProxyCommand` + `/etc/ripgreprc` + `localhostForwarding=false` + `2.42+` dynamic parallel pre-warmer & zero-wakeup sentinel; real-dir `antigravity-acp` for CC Switch | [`antigravity.md`](docs/harnesses/antigravity.md) |
-| **OpenCode** | Bundled `opencode-cli.exe` hidden inside versioned `%APPDATA%` directory (`where opencode` fails); CP936 console encoding friction | Bind `"shell": "pwsh"` in `~/.config/opencode/opencode.jsonc` (`PS 7.6.10 MSI`) + version-resilient `C:\Tools\bin\opencode.cmd` shim + 4/4 `~/.agents/skills/` live-verified (zero child-env token leak) | [`opencode.md`](docs/harnesses/opencode.md) |
+| **Google Antigravity** | On throttled networks, Desktop updates pulling `267 MiB` remote server can hit the 15-min timeout; `wslrelay` OAuth port clash; sandbox hiding `~/.ripgreprc` | Loopback SSH + `ProxyCommand` + `/etc/ripgreprc` + `[wsl2] localhostForwarding=false` + `2.42+` dynamic parallel pre-warmer & zero-wakeup sentinel; real-dir `antigravity-acp` for CC Switch | [`antigravity.md`](docs/harnesses/antigravity.md) |
+| **OpenCode** | Bundled `opencode-cli.exe` hidden inside versioned `%APPDATA%` directory (`where opencode` fails); CP936 console encoding friction | Bind `"shell": "pwsh"` (or explicit path) in `~/.config/opencode/opencode.jsonc` + version-resilient `C:\Tools\bin\opencode.cmd` shim + 4/4 `~/.agents/skills/` live-verified (`audit.ps1` common token-suffix check = `false`) | [`opencode.md`](docs/harnesses/opencode.md) |
 | **Zhipu ZCode** | Idle WSL daemon retaining 1.5–1.8 GB RAM after closing GUI; GUI-only without headless CLI | Verify `nativeSearchEnhancementsEnabled`, native WSL CLI tools, sentinel auto-reap (`zcode stop --json`); **runtime explicitly marked unverified** | [`zcode.md`](docs/harnesses/zcode.md) |
 | **Anthropic Claude Code** | Git Bash login shell loading 83 `__git*` functions (>1s cold start); dual-process Windows PS tool overhead | 4-line non-interactive guard in `~/.bashrc` (`83 → 0`, full interactive preserved); optional `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` and `idleCompaction: false` | [`claude-code.md`](docs/harnesses/claude-code.md) |
 

@@ -2,6 +2,15 @@
 
 All notable empirical milestones, architectural decisions, and repository releases are documented in this file.
 
+## [2.1.0] - 2026-12-20 — Independent Codex Review Closure (B1/B2/H3-H8/M1-M5/N1-N3)
+
+### Security & Safety Fixes
+- **B1 — Strictly Zero-Write / Zero-Wakeup `sentinel.py` Default**: Default `sentinel.py --once` now runs in strictly read-only `dry_run_readonly` mode (zero directory creation, zero state writes, zero WSL wakeups, zero process actions). Active actions require explicit opt-in flags (`--write-state`, `--allow-prewarm`, `--allow-zcode-reap`), check `wsl.exe` / `tasklist.exe` exit codes, skip `#` comments in `~/.ssh/config`, verify GCS `x-goog-hash` MD5 + SHA-256 in `wsl_agy_prewarm.py` (with `.prev` backup), and back up pre-existing ScheduledTask XML prior to registration.
+- **B2 — Isolated Golden Evaluator for `bench/run_codex_ab_bench.py`**: Replaced outer-host `pytest` execution on agent-writable fixtures with `evaluate_patch_isolated()`, which checks `git status --porcelain` for test/config tampering, copies ONLY the single allowed target source file into a fresh credential-free golden stdlib-`unittest` directory (`python -I`), and validates exit code, turn completion, and `reasoning_output_tokens`. Strengthened `bench/validate_repo.py` quality-gate assertions.
+- **H3/H4/H5 — Hardened `reconcile.py` & `audit.ps1`**: Fixed `WinError 2` bare-command crash in `run_verify` via absolute-path resolution + timeouts; distinguished `PermissionError` / `WinError 5` from disk-full `WinError 112` via exclusive random-file probes (`os.O_CREAT | os.O_EXCL`); fixed `(DENY)` ACE and SID (`S-1-5-11` / `S-1-5-32-545`) parsing; eliminated `LEN_` hash fallback and stale `$LASTEXITCODE` inheritance in `audit.ps1`; upgraded `.wslconfig` spec/reconciler to section-aware INI parsing & in-place upsert with read-back verification (`[wsl2]` vs `[experimental]`).
+- **H6 — Hardened `apply.ps1`**: Enforced WinGet package-prefix verification (no silent PATH fallback without `-AllowNonWinGetPath`), pre-mutation ACL backup + reparse-point check, per-call `icacls` exit-code checks, managed-file-only ACL reset, redacted outputs, and `-SetMachineRipgrepConfigPath` alignment.
+- **H7/H8/M1-M5 — Honest Metrics, Provenance-Locked Charts & Expanded CI**: Added `--stdout-only` to `audit.py`, fixed Step 6 regression badges & per-Harness verification, aligned `step-before-after.json` + all 14 bilingual SVGs to traceable `source_run_id`/`source_metric_ids` (`Codex elevated 0/2→5/5`, `4,051`-file `fd`/`rg`, `P2-14` `uv` cache, `4,050`-file `9P→ext4`), fixed `OC-L1-01` JSONC check, expanded `tests/test_harness_foundry.py` to 26 cross-platform tests, and upgraded `.github/workflows/ci.yml` to Python `3.10 + 3.12` matrix + real Draft 2020-12 `jsonschema` validation + live 3-command quickstart smoke.
+
 ## [2.0.2] - 2026-12-20 — Public-Repo Universalization & Privacy Cleanup
 
 ### Changed & Cleaned

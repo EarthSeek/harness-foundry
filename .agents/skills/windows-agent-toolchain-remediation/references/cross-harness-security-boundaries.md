@@ -1,6 +1,6 @@
 # Cross-Harness Security Boundaries & Task Routing Reference
 
-> Scope: Windows 11 multi-Harness AI coding agent workstation (`OpenCode`, `DeepSeek Harness (DSH)`, `WorkBuddy`, `Codex`, `Antigravity`, `ZCode`).
+> Scope: Windows 11 multi-Harness AI coding agent workstation (`OpenCode`, `DeepSeek Harness (DSH)`, `WorkBuddy`, `Codex`, `Antigravity`, `ZCode`; `Claude Code` is tracked separately as static-only in `docs/harnesses/claude-code.md` because passive audits do not auto-launch interactive paid CLIs).
 > Evidence grades: **[A]** official docs/source/release, **[B]** controlled benchmark, **[C]** reproducible single-host observation, **[未验证]** explicitly untested.
 > Security note: This reference documents **boundary mechanics and boolean presence only** — never store or print credentials, API keys, or proxy tokens.
 

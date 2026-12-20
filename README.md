@@ -20,23 +20,23 @@
 ```text
 请根据开源仓库 https://github.com/EarthSeek/harness-foundry 优化我这台电脑的 AI Agent 执行环境：
 1. 若本机尚无该仓库，请先执行 `git clone https://github.com/EarthSeek/harness-foundry.git` 并进入目录，随后优先阅读根目录 `llms.txt`。
-2. 第一阶段（严格只读零写入）：运行 `python -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json`，向我汇报本机已识别的 Harness、优化前基线与按 P0 → L1 → L2 → L3 排序的待优化清单，**暂停等我勾选批准**。
+2. 第一阶段（不改宿主机配置，仅按 `--out` 输出本地报告；加 `--stdout-only` 则严格零落盘）：运行 `python -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json`，向我汇报本机已识别的 Harness、优化前基线与按 P0 → L1 → L2 → L3 排序的待优化清单，**暂停等我勾选批准**。
 3. 第二阶段（逐步落地 + 即时对比可视化）：每完成 1 项我批准的优化，立即运行 `python -X utf8 scripts/audit.py --phase step --step <步骤编号> --baseline ./local-audit/baseline.json --lang zh`，当场给我看该步的「优化前 vs 优化后」对比表格、比例条形图和生成的对比图，再推进下一步。
 4. 第三阶段（全景总结）：全部批准步骤完成后，运行 `python -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang zh` 输出总结对比可视化报告。
 ```
 
 > 同样支持通过标准 Agent Skills 分发（4 项实证 Skill 位于 [`.agents/skills/`](docs/SKILLS.md)，兼容 Codex / Antigravity / DSH / OpenCode / Claude Code / ZCode / WorkBuddy）。
 
-### 三条命令零依赖直跑（不经 AI 也能 1 分钟自检）
+### 三条命令零依赖直跑（不经 AI 也能 1 分钟只读自检）
 
 ```powershell
-# 1. 只读摸底基线 + 优先级清单（零写入、零冷启 WSL、零密钥输出）
-python -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json
+# 1. 严格零写入基线摸底（仅输出到 stdout；加 --out ./local-audit/baseline.json 可保存后续步骤对比基线）
+python -X utf8 scripts/audit.py --phase baseline --lang zh --stdout-only
 
-# 2. v2.0 声明式期望状态验证（自动发现本机 Python/Git/Node/uv 路径，含负向非提权拒写测试）
-python -X utf8 scripts/reconcile.py --mode verify
+# 2. v2.1 声明式期望状态只读规划（自动发现 Python/Git/Node/uv 路径，零写入；加固后可用 --mode verify 跑负向拒写实测）
+python -X utf8 scripts/reconcile.py --mode plan
 
-# 3. 零唤醒后台自愈哨兵单次体检（可选 --install-task --approve 注册登录/每小时自动预热与漂移检测）
+# 3. 零唤醒哨兵只读预演（默认严格零落盘、零冷启 WSL、零进程操作；显式传 --write-state --allow-prewarm --allow-zcode-reap 才激活自愈）
 python -X utf8 scripts/sentinel.py --once
 ```
 
@@ -48,14 +48,14 @@ python -X utf8 scripts/sentinel.py --once
 
 | 优化维度 | 优化前 | 优化后 | 实测变化 | 复现脚本 / 原始数据 |
 |---|---|---|---|---|
-| **步骤 1（P0）Shell 沙箱止血** | 每用户 MSIX 报 `Error 5`（`0 / 5`） | 系统级 `PS 7.6.10 MSI`（`5 / 5` 全通） | **沙箱阻断清零** | [`step-before-after.json`](data/comparisons/step-before-after.json) |
-| **步骤 2（L1）检索工具链替代** | `Select-String` `815.7 毫秒`（4,000 文件） | `rg` `240.3 毫秒` / `fd` `182.0 毫秒` | **提速 1.8× ~ 3.4×** | [`bench/run_tier0_env_bench.py`](bench/run_tier0_env_bench.py) |
-| **步骤 3（L1）Python 依赖与环境** | `python -m venv` `401.7 毫秒` / 冷装 `420 毫秒` | `uv venv` `113.4 毫秒` / 暖缓存 `37 毫秒` | **提速 3.5× ~ 11.4×** | [`step-before-after.json`](data/comparisons/step-before-after.json) |
-| **步骤 5（L3）WSL2 边界与 PATH** | `/mnt/` 9P `4,921 毫秒` / PATH `247.8 毫秒` | 原生 `ext4` `46.5 毫秒` / PATH `6.67 毫秒` | **提速 37.2× ~ 106×** | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) |
+| **步骤 1（P0）Shell 沙箱止血** | Codex `elevated` 每用户 MSIX `0 / 2`（`Error 5`） | 系统级 `PS 7.6.10 MSI` `5 / 5` 全通；Bash `-lc→-c` `5.75×` | **沙箱阻断清零** | [`step-before-after.json`](data/comparisons/step-before-after.json) |
+| **步骤 2（L1）检索工具链替代** | `Select-String` `6,581.1 毫秒`（4,051 文件） | `rg` `479.3 毫秒` / `fd` `124.3 毫秒` | **提速 8.4× ~ 13.7×** | [`PHASE3A_EMPIRICAL_REPORT.md`](docs/PHASE3A_EMPIRICAL_REPORT.md) |
+| **步骤 3（L1/L2）Python uv 缓存** | 跨卷 `C:→D:` `1,732.6 毫秒`（硬链接告警） | 同卷 `UV_CACHE_DIR` `1,136.7 毫秒`（Flask 14 包暖同步 `37 ms`） | **同卷 1.52× · 0 告警** | [`step-before-after.json`](data/comparisons/step-before-after.json) |
+| **步骤 5（L3）WSL2 边界与 PATH** | `/mnt/` 9P `rg 4,921 ms` / `fd 699 ms` / PATH `247.8 ms` | 原生 `ext4` `rg 46.5 ms` / `fd 16.6 ms` / PATH `6.67 ms` | **提速 37.2× ~ 106×** | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) |
 | **真机 A/B 1（工具链与沙箱可读性）** | `110.0 秒` · 新增 Token `32,905` · 输出 `758.9 KB` | **`76.4 秒` · 新增 Token `16,948` · 输出 `5.0 KB`** | **耗时 -30.6% · Token -48.5%** | [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) |
 | **真机 A/B 2（防毒化规则与截断）** | `110.7 秒` · 新增 Token `43,784` · 推理 `630` | **`76.5 秒` · 新增 Token `16,129` · 推理 `68`** | **耗时 -30.9% · Token -63.2%** | [`codex-ab-token-runs.json`](data/comparisons/codex-ab-token-runs.json) |
 
-> **口径声明**：两组真机 A/B 实验锁定同一模型 `gpt-6-luna`、同一思考强度 `high`、同一代码提交与真实 Windows `elevated` 沙箱，4/4 次独立外部 `unittest` 质量门禁全部通过；由于为单机单对（`n = 1` 对）实证，欢迎社区使用 [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) 在不同机器上复现并提交数据。
+> **口径声明**：两组真机 Codex A/B（2026-12-08）锁定同一模型 `gpt-6-luna`、同一思考强度 `high`、同一任务提示词与真实 Windows `elevated` 沙箱，4/4 次独立外部单测门禁全部通过；由于为单机单对（`n = 1` 对）实证，不作统计显著性或跨机账单承诺。v2.1 复现脚本 [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) 采用黄金只读隔离 stdlib `unittest` 评测器，绝不在宿主执行被测代理可写的测试文件。
 
 ---
 
@@ -151,8 +151,8 @@ python -X utf8 scripts/sentinel.py --once
 | **DeepSeek Harness (DSH)** | 未设 `DSH_PERMISSION_MODE` 时默认回落全权限；大仓默认全目录索引卡顿；三方插件/钩子可能覆写权限或引入高频子进程延迟 | 持久化 `DSH_PERMISSION_MODE=workspace-write`、`resolvePwshPath()` 命中 `PS 7.6.10 MSI`、大仓排数据目录、审计第三方插件/钩子（非触发目录采用进程内早退快路径） | [`docs/harnesses/deepseek-harness.md`](docs/harnesses/deepseek-harness.md) |
 | **腾讯 WorkBuddy** | `skillOverrides: user-invocable-only` 静默隐藏已挂载 Skill；误查 `.codebuddy`；建 `CODEBUDDY.md` 跳过 `AGENTS.md` | 清理意外 `skillOverrides`、核查 `%USERPROFILE%\.workbuddy\settings.json` 与进程内 Token 边界、关闭自动降模、仅维护 `AGENTS.md` | [`docs/harnesses/workbuddy.md`](docs/harnesses/workbuddy.md) |
 | **OpenAI Codex** | 每用户 MSIX `pwsh` 报 `Error 5`；每用户 `%LOCALAPPDATA%` WinGet `rg`/`fd` 沙箱不可见；`C:\Tools` 继承写权隐患 | 系统级 `PS 7.6.10 MSI` + 断继承加固 `C:\Tools\bin`（含 `CodexSandboxUsers` 与 `ALL APPLICATION PACKAGES:RX`）+ 负向拒写实测通过 | [`docs/harnesses/codex.md`](docs/harnesses/codex.md) |
-| **Google Antigravity** | 升级后单流拉 `267 MiB` 远端服务端必撞 15 分钟超时；`wslrelay` 抢占 OAuth 端口；WSL 沙箱不挂 `~/.ripgreprc` | 回环 SSH + `ProxyCommand` + `/etc/ripgreprc` + `localhostForwarding=false` + `2.42+` 动态并行预热器与零唤醒哨兵；`antigravity-acp` 用真实目录入账 CC Switch | [`docs/harnesses/antigravity.md`](docs/harnesses/antigravity.md) |
-| **OpenCode** | 内置 `opencode-cli.exe` 位于带版本号的 `%APPDATA%` 目录导致 `where opencode` 失败；默认子进程代码页 `936` 易乱码 | `~/.config/opencode/opencode.jsonc` 绑定 `"shell": "pwsh"`（`7.6.10 MSI`）+ 版本自适配 `C:\Tools\bin\opencode.cmd` 包装器 + `~/.agents/skills/` 4 项 Skill 实机验通（子进程 0 Token 泄漏） | [`docs/harnesses/opencode.md`](docs/harnesses/opencode.md) |
+| **Google Antigravity** | 弱网下桌面升级后单流拉 `267 MiB` 远端服务端易撞 15 分钟超时；`wslrelay` 抢占 OAuth 端口；WSL 沙箱不挂 `~/.ripgreprc` | 回环 SSH + `ProxyCommand` + `/etc/ripgreprc` + `[wsl2] localhostForwarding=false` + `2.42+` 动态并行预热器与零唤醒哨兵；`antigravity-acp` 用真实目录入账 CC Switch | [`docs/harnesses/antigravity.md`](docs/harnesses/antigravity.md) |
+| **OpenCode** | 内置 `opencode-cli.exe` 位于带版本号的 `%APPDATA%` 目录导致 `where opencode` 失败；默认子进程代码页 `936` 易乱码 | `~/.config/opencode/opencode.jsonc` 绑定 `"shell": "pwsh"`（或绝对路径）+ 版本自适配 `C:\Tools\bin\opencode.cmd` 包装器 + `~/.agents/skills/` 4 项 Skill 实机验通（`audit.ps1` 常见 Token 后缀检测为 `false`） | [`docs/harnesses/opencode.md`](docs/harnesses/opencode.md) |
 | **智谱 ZCode** | 退出桌面端后 WSL 守护进程滞留 1.5–1.8 GB 内存；GUI-only 无无头 CLI | 核查 `nativeSearchEnhancementsEnabled`、WSL 盘补齐原生 CLI、哨兵自动回收闲置守护内存（`zcode stop --json`）；**运行态诚实标注未验证** | [`docs/harnesses/zcode.md`](docs/harnesses/zcode.md) |
 | **Anthropic Claude Code** | Git Bash 登录态加载 83 个 `__git*` 函数致冷启超 1 秒；Windows PS 工具双进程开销 | `~/.bashrc` 加 4 行非交互守卫（`83 → 0` 个，交互态完整保留）；按需 `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` 与 `idleCompaction: false` | [`docs/harnesses/claude-code.md`](docs/harnesses/claude-code.md) |
 
