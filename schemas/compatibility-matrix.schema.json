@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://earthseek.local/schemas/compatibility-matrix.schema.json",
-  "title": "Six-Harness Windows + WSL2 Compatibility Matrix",
+  "title": "Seven-Harness Windows + WSL2 Compatibility Matrix",
   "type": "object",
   "required": ["schema_version", "updated_at", "reference_os_build", "entries"],
   "properties": {

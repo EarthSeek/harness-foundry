@@ -1,10 +1,15 @@
-# Windows AI Agent Execution Optimization
+# Harness Foundry — Windows & WSL2 AI Agent Execution Optimization
 
-[简体中文](README.md) | **English** | [AI Entrypoint `llms.txt`](llms.txt) | [Copy-Paste Prompt](docs/AGENT_SELF_AUDIT_PROMPT.md)
+[![Repo Validation CI](https://github.com/EarthSeek/harness-foundry/actions/workflows/ci.yml/badge.svg)](https://github.com/EarthSeek/harness-foundry/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.10+ Stdlib Only](https://img.shields.io/badge/Python-3.10%2B%20Stdlib%20Only-3776AB.svg)](scripts/audit.py)
+[![Agent Skills: AAIF](https://img.shields.io/badge/Agent%20Skills-agentskills.io-00A86B.svg)](docs/SKILLS.md)
+
+[简体中文](README.md) | **English** | [AI Entrypoint `llms.txt`](llms.txt) | [Copy-Paste Prompt](docs/AGENT_SELF_AUDIT_PROMPT.md) | [4 Cross-Harness Skills](docs/SKILLS.md)
 
 > **Make AI coding agents on Windows 11 & WSL2 faster, leaner on real Tokens, and free of sandbox errors — with ZERO model downgrade, ZERO reasoning downgrade, and ZERO sandbox/antivirus weakening.**
 >
-> Covers all 6 major Harnesses with equal depth: **OpenAI Codex, DeepSeek Harness (DSH), Tencent WorkBuddy, Google Antigravity, Zhipu ZCode, and Anthropic Claude Code**. Every chart and table in this repo is a strict **Before vs After** controlled comparison — no unrelated historical vanity metrics, no bloated frontend dashboard.
+> Covers all 7 major Harnesses with equal depth: **OpenAI Codex, DeepSeek Harness (DSH), Tencent WorkBuddy, Google Antigravity, OpenCode, Zhipu ZCode, and Anthropic Claude Code**. Every chart and table in this repo is a strict **Before vs After** controlled comparison — no unrelated historical vanity metrics, no bloated frontend dashboard.
 
 ---
 
@@ -20,7 +25,20 @@ Please optimize my Windows / WSL2 AI coding agent environment using https://gith
 4. Phase 3 (executive summary): once done, run `python -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang en` and present the final Before-vs-After comparison report.
 ```
 
-> Also ships standard cross-agent Skills under [`.agents/skills/`](docs/SKILLS.md) (AAIF `agentskills.io` spec).
+> Also ships 4 verified cross-agent Skills under [`.agents/skills/`](docs/SKILLS.md) (AAIF `agentskills.io` spec).
+
+### 3-Command Zero-Dependency CLI Quickstart
+
+```powershell
+# 1. Read-only baseline & prioritized plan (zero writes, zero WSL cold-start, zero secrets)
+python -X utf8 scripts/audit.py --phase baseline --lang en --out ./local-audit/baseline.json
+
+# 2. v2.0 portable desired-state verification (auto-discovers Python/Git/Node/uv + live write-refusal test)
+python -X utf8 scripts/reconcile.py --mode verify
+
+# 3. Zero-wakeup background self-healing sentinel (add --install-task --approve for logon/hourly automation)
+python -X utf8 scripts/sentinel.py --once
+```
 
 ---
 
@@ -62,8 +80,9 @@ Each step below embeds its empirical Before-vs-After comparison right where you 
   1. Stock Windows lacks `rg` and `fd`, forcing agents onto slow recursive PowerShell or unbounded `git grep`;
   2. **Empirical Windows Sandbox Pitfall**: Even if you ran default `winget install BurntSushi.ripgrep.MSVC`, WinGet puts `rg.exe`/`fd.exe` inside per-user `%LOCALAPPDATA%\Microsoft\WinGet\Packages\`, which **Codex's Windows `elevated` sandbox account (`CodexSandboxUsers`) cannot read** — causing `rg` to fail silently and fall back to `git grep` dumping hundreds of KB of minified bundles into context!
 - **Fix**:
-  1. Install `rg` and `fd` (for Codex Windows sandbox users, place binaries in a sandbox-readable directory such as `C:\Tools\bin` on system PATH);
-  2. Configure `.ripgreprc` (`--max-columns=240`, `--max-columns-preview`, `--smart-case`, ignore build/vendor dirs) via `RIPGREP_CONFIG_PATH` (e.g. `C:\ProgramData\ripgrep\ripgreprc` for sandbox visibility).
+  1. Install `rg` and `fd` (for Codex Windows sandbox users, mirror binaries to `C:\Tools\bin` on system PATH while preserving WinGet originals);
+  2. **Critical Windows Additive-ACL Trap**: Folders under `C:\`, `D:\`, or `C:\ProgramData` inherit `Authenticated Users:(M)/(F)` or `Users:(W)` — running only `icacls /grant RX` leaves write access open to sandbox accounts! Break inheritance (`icacls /inheritance:r`) using the hardened `C:\Program Files\` ACE template (`SYSTEM/Administrators:F`, `Users/CodexSandboxUsers/ALL APPLICATION PACKAGES:RX`) and prove closure with `python -X utf8 scripts/reconcile.py --mode verify` (see [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md));
+  3. Configure `.ripgreprc` (`--max-columns=150`, `--max-columns-preview`, `--smart-case`) via `RIPGREP_CONFIG_PATH` (`C:\ProgramData\ripgrep\ripgreprc` for sandbox visibility).
 - **Rollback**: Remove the added PATH entry and `RIPGREP_CONFIG_PATH`.
 - **Verify live**: `python -X utf8 scripts/audit.py --phase step --step step2_search --baseline ./local-audit/baseline.json --lang en`
 
@@ -123,17 +142,18 @@ Across a realistic 620+ file repo (including 6 minified JS bundles & 300 vendor 
 
 ---
 
-### Step 6 (Per-Harness): Targeted Fixes Across All 6 Harnesses
+### Step 6 (Per-Harness): Targeted Fixes Across All 7 Harnesses
 
 `scripts/audit.py` automatically detects which Harnesses are installed on your machine and scopes recommendations strictly to them. Full check/fix/rollback commands live in [`data/playbooks/optimization-playbooks.json`](data/playbooks/optimization-playbooks.json) and `docs/harnesses/`:
 
 | Harness | Common Unoptimized Pitfall | Verified Optimized State | Guide |
 |---|---|---|---|
-| **DeepSeek Harness (DSH)** | Fail-open default permission mode (`danger-full-access`); `minimal` persistent pwsh bugs; huge untracked diffs | Persist `DSH_PERMISSION_MODE=workspace-write`; use `Standard` + `PS 7.6.10 MSI`; clean `.gitignore` | [`deepseek-harness.md`](docs/harnesses/deepseek-harness.md) |
-| **Tencent WorkBuddy** | Checking stale `.codebuddy` instead of real `.workbuddy`; unintended model downgrade toggle; `CODEBUDDY.md` skipping `AGENTS.md` | Audit `%USERPROFILE%\.workbuddy\settings.json` sandbox rules; keep `enableModelOptimization=false`; root `AGENTS.md` only | [`workbuddy.md`](docs/harnesses/workbuddy.md) |
-| **OpenAI Codex** | Per-user MSIX `pwsh` Error 5; per-user `%LOCALAPPDATA%` WinGet `rg`/`fd` unreadable in elevated sandbox; `\\wsl.localhost` mounts | System-wide `PS 7.6.10 MSI` + sandbox-readable `rg`/`fd`/`.ripgreprc`; stay on Windows Native track with sandbox enabled | [`codex.md`](docs/harnesses/codex.md) |
-| **Google Antigravity** | Duplicate `GEMINI.md` double-loading; WSL2 Linux sandbox hiding `~/.ripgreprc` (`os error 2`); CC Switch skipping Junction | Keep `AGENTS.md` only; loopback SSH + `ProxyCommand` + `/etc/ripgreprc` (`0644`); real directory `~/.gemini/antigravity-acp` | [`antigravity.md`](docs/harnesses/antigravity.md) |
-| **Zhipu ZCode** | `System32\bash.exe` PATH hijack stalling cold boots; idle WSL daemon retaining 1.5–1.8 GB RAM | Verify `nativeSearchEnhancementsEnabled`; complete WSL CLI tools; reclaim idle RAM via `zcode stop --json` | [`zcode.md`](docs/harnesses/zcode.md) |
+| **DeepSeek Harness (DSH)** | Plugins forcing `danger-full-access` & global persona overwrite; `263 ms/call` hook spawn tax on non-RE repos | Standard mode keeps clean identity + 6-line rules; `dsh-purge` scoped to redteam main/subagents only; UI permissions honored; `dsh-hooks-bridge` in-process fast-path (`263.5 ms → 0.41 ms`, **`643×`**) | [`deepseek-harness.md`](docs/harnesses/deepseek-harness.md) |
+| **Tencent WorkBuddy** | `skillOverrides: user-invocable-only` hiding mounted Skills; checking stale `.codebuddy`; `CODEBUDDY.md` skipping `AGENTS.md` | Clear unintended `skillOverrides`; document host env token boundary; keep `enableModelOptimization=false`; root `AGENTS.md` only | [`workbuddy.md`](docs/harnesses/workbuddy.md) |
+| **OpenAI Codex** | Per-user MSIX `pwsh` Error 5; per-user WinGet `rg`/`fd` unreadable in sandbox; inherited `Authenticated Users:M` write hole on `C:\Tools` | System-wide `PS 7.6.10 MSI` + non-inheriting hardened `C:\Tools\bin` (`Users` + `CodexSandboxUsers` + `ALL APPLICATION PACKAGES:RX`) + live negative write-refusal check | [`codex.md`](docs/harnesses/codex.md) |
+| **Google Antigravity** | 15-min timeout pulling `267 MiB` remote server on Desktop updates; `wslrelay` OAuth port clash; sandbox hiding `~/.ripgreprc` | Loopback SSH + `ProxyCommand` + `/etc/ripgreprc` + `localhostForwarding=false` + `2.42+` dynamic parallel pre-warmer & zero-wakeup sentinel; real-dir `antigravity-acp` for CC Switch | [`antigravity.md`](docs/harnesses/antigravity.md) |
+| **OpenCode** | Bundled `opencode-cli.exe` hidden inside versioned `%APPDATA%` directory (`where opencode` fails); CP936 console encoding friction | Bind `"shell": "pwsh"` in `~/.config/opencode/opencode.jsonc` (`PS 7.6.10 MSI`) + version-resilient `C:\Tools\bin\opencode.cmd` shim + 4/4 `~/.agents/skills/` live-verified (zero child-env token leak) | [`opencode.md`](docs/harnesses/opencode.md) |
+| **Zhipu ZCode** | Idle WSL daemon retaining 1.5–1.8 GB RAM after closing GUI; GUI-only without headless CLI | Verify `nativeSearchEnhancementsEnabled`, native WSL CLI tools, sentinel auto-reap (`zcode stop --json`); **runtime explicitly marked unverified** | [`zcode.md`](docs/harnesses/zcode.md) |
 | **Anthropic Claude Code** | Git Bash login shell loading 83 `__git*` functions (>1s cold start); dual-process Windows PS tool overhead | 4-line non-interactive guard in `~/.bashrc` (`83 → 0`, full interactive preserved); optional `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` | [`claude-code.md`](docs/harnesses/claude-code.md) |
 
 ---
@@ -165,17 +185,19 @@ harness-foundry/
 ├── spec/desired-state.json           # Single declarative desired-state manifest (schema-validated)
 ├── assets/charts/{zh,en}/            # Pure-Chinese & Pure-English Before/After & Summary SVGs
 ├── data/comparisons/                 # Controlled step micro-benchmarks & real Codex A/B Token runs
-├── data/playbooks/                   # 19 prioritized (P0→L1→L2→L3→P3) 6-Harness playbooks
+├── data/playbooks/                   # 20 prioritized (P0→L1→L2→L3→P3) 7-Harness playbooks
 ├── bench/                            # Reproducible Tier-0, Codex A/B, and unified CI gate validator
-├── .agents/skills/                   # AAIF reusable Skills (Windows / WSL2 / Dual-Track)
-├── docs/                             # Deep reports, 6-Harness guides, ADR-001~007
+├── tests/                            # Cross-platform stdlib unit tests (ACL/redaction/auto-discovery)
+├── .agents/skills/                   # AAIF reusable Skills (Windows / WSL2 / Dual-Track / Remediation)
+├── docs/                             # Deep reports, 7-Harness guides, ADR-001~008
 └── research/                         # Immutable raw archives (SHA-256 locked) & evidence ledger
 ```
 
 ---
 
-## Reproduce & Contribute
+## Safety Guarantee, Dual-OS CI & Contributing
 
-Run `python -X utf8 bench/validate_repo.py` locally before opening a PR (CI enforces Schema, Zero-PII, Zero-Broken-Links, Bilingual SVG parity, and Chinese localization purity). See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CHANGELOG.md`](CHANGELOG.md).
-
+- **Safety & Reversibility First**: Every audit script is strictly zero-write; every mutation script requires explicit approval, backs up targets first (`icacls /save`, `reg export`, timestamped `.bak`), and prints exact rollback commands. Zero credentials/tokens printed, zero Defender or sandbox downgrades.
+- **Dual-OS CI**: Every push and PR runs [`bench/validate_repo.py`](bench/validate_repo.py), cross-platform stdlib unit tests ([`tests/test_harness_foundry.py`](tests/test_harness_foundry.py)), and live `windows-latest` PowerShell **`ConstrainedLanguage`** smoke tests.
+- Run locally before opening a PR: `python -X utf8 bench/validate_repo.py && python -X utf8 -m unittest discover -s tests -v`. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CHANGELOG.md`](CHANGELOG.md), and [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md).
 - **Public Repository**: [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) (MIT License)

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-08",
-  "reference_os_build": "Windows 11 24H2 (26100.4652)",
+  "updated_at": "2026-12-20",
+  "reference_os_build": "Windows 11 24H2 (26100.9711)",
   "entries": [
     {
       "harness_id": "antigravity",
@@ -108,8 +108,26 @@
       "evidence_grade": "A+C+",
       "evidence_ids": ["EV-H13", "EV-H14"],
       "verified_date": "2026-12-07",
-      "key_caveats": "Desktop 5.12.3 uses ~/.workbuddy/ (not ~/.codebuddy/); 60/90-day task retention is irreversible and belongs to L2 opt-in.",
+      "key_caveats": "Desktop 5.12.3 uses ~/.workbuddy/ (not ~/.codebuddy/); clear unintended skillOverrides; 60/90-day task retention is irreversible and belongs to L2 opt-in.",
       "doc_path": "docs/harnesses/workbuddy.md"
+    },
+    {
+      "harness_id": "opencode",
+      "harness_name": "OpenCode",
+      "tested_version": "Desktop / CLI 2.5.1-x64",
+      "recommended_track": "windows-native",
+      "win_native_status": "verified",
+      "win_sandbox": "Host-user execution (no OS kernel sandbox; verified zero token/secret env vars in child shell)",
+      "wsl2_gui_backend": "Windows native Desktop (supports standalone Linux CLI in WSL2 if desired)",
+      "wsl2_isolation_compat": "not-applicable",
+      "wsl2_sandbox": "N/A (or native Linux CLI inside WSL2)",
+      "cc_switch_dual_track": "not-applicable",
+      "skills_discovery": ".agents/skills/ + ~/.agents/skills/ (4/4 NTFS Junctions live-verified)",
+      "evidence_grade": "C+",
+      "evidence_ids": ["EV-H18", "EV-PS03"],
+      "verified_date": "2026-12-20",
+      "key_caveats": "Bind \"shell\": \"pwsh\" in ~/.config/opencode/opencode.jsonc; place version-resilient C:\\Tools\\bin\\opencode.cmd wrapper resolving %APPDATA%\\ai.opencode.desktop\\cli\\*\\opencode-cli.exe; use python -X utf8 under CP936 console.",
+      "doc_path": "docs/harnesses/opencode.md"
     }
   ]
 }

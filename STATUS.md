@@ -1,7 +1,7 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-20
-- **当前阶段**：**`v2.0.0` 已发布至 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) — 第一性原理全面加固与自动化闭环：全部共享工具/运行时 ACL 按 `C:\Program Files\` 模板断继承收口并过负向拒写实测、Machine PATH 盘根清零、DSH 进程内快路径提速 `643×`、声明式期望状态引擎 `reconcile.py` + 零唤醒自愈哨兵 `sentinel.py` 上线**
+- **当前阶段**：**`v2.0.1` 已发布至 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) — 公开仓库普适性脱硬编码（`auto:*` 自动发现）、跨平台单元测试套件、`ubuntu-latest` + `windows-latest` 双 OS GitHub Actions 实时 CI 与开源 README/Playbooks 抛光全部闭环，进入独立 Codex 终审就绪态**
 - **当前负责人**：Antigravity（Project Lead）
 - **下一接力角色**：可立即交由独立 Codex 会话按 `reconcile.py --mode verify --strict` 与 `audit.ps1` 复核本机及仓库交付；用户现场完成 WorkBuddy / DSH / Codex GUI 交互体验复验
 - **宿主机与 Git 状态**：
@@ -137,3 +137,9 @@
   - **盘根 PATH 彻底清零（A2 + A3）**：安全复制运行中 ZCode 锁定的 `D:\node.exe` 并整组迁移 `npm/npx/corepack/node_modules` 至加固的 `D:\Tools\node24`，将 Machine PATH 中的 `D:\` 替换为 `D:\Tools\node24`（完整保留 `D:\python*.exe` 保护计划任务与 `gate.cmd`）；归档 14 项 `D:\` 非运行安装包至 `D:\SoftwareInstallers\`（带回滚脚本）；新建版本自适配 `C:\Tools\bin\opencode.cmd`（实测 `opencode v2.5.1` `RC=0`）。
   - **任务与内存治理（B1 + B2）**：4 项既有用户计划任务全部 XML + SHA-256 备份并保持 `Ready`；`.wslconfig` 备份后启用 `autoMemoryReclaim=gradual` 与 `sparseVhd=true`（零冷启运行中发行版）。
   - **第一性原理 100× 自动化（C1 + C2 + C3 + C4）**：① 落地 [`spec/desired-state.json`](spec/desired-state.json) + [`scripts/reconcile.py`](scripts/reconcile.py)（实测 `--mode verify --strict` **`drift_count=0`、5/5 负向拒写通过、12/12 工具 `RC=0`**）；② 部署零唤醒自愈哨兵 [`scripts/sentinel.py`](scripts/sentinel.py) 与计划任务 `\HarnessFoundry-Sentinel`；③ DSH `dsh-hooks-bridge` 落地进程内 `ledger.jsonl` 快路径（100 次非逆向实测 `P50=0.41 ms / P95=0.63 ms`，较 `263.5 ms` **提速 `643×`**，4/4 安全门禁测试全过）；④ 完成 Antigravity `2.42` 原生 `--wsl-distro` 与 Codex `0.179` MXC 隔离评测并定稿 `ADR-008`；⑤ 升级 `windows-agent-toolchain-remediation` 至 `v2.0`（新增非管理员写权检测与断继承模板）并推送 `v2.0.0` 至 `EarthSeek/harness-foundry`。
+
+### 2026-12-20 — Session 23（Project Lead: Antigravity — `v2.0.1` 补齐 OpenCode 第七端一等公民、公开仓库普适性重构、跨平台单元测试与双 OS CI 闭环）
+- **补齐 OpenCode 第七款 Harness（全仓库 6 端 → 7 端一等覆盖）**：新增 [`docs/harnesses/opencode.md`](docs/harnesses/opencode.md)、[`EV-H18`](research/EVIDENCE_LEDGER.md)、`data/compatibility/harnesses-matrix.json` 的 `opencode` 条目与 `data/playbooks/optimization-playbooks.json` 的 `OC-L1-01`（总计 20 项）；同步接入 `scripts/audit.py`、`scripts/reconcile.py`、`spec/desired-state.json`、`llms.txt`、`README.md`、`README.en.md`、`docs/harnesses/README.md`、`docs/AGENT_SELF_AUDIT_PROMPT.md` 及 `windows-agent-preflight/SKILL.md`。
+- **去本机硬编码（零配置开箱即用）**：将 [`spec/desired-state.json`](spec/desired-state.json)、[`scripts/reconcile.py`](scripts/reconcile.py) 与 [`scripts/sentinel.py`](scripts/sentinel.py) 升级为 `auto:python_root` / `auto:git_root` / `auto:node_root` / `auto:uv_cache` 与 SSH `ProxyCommand`/WSL 发行版自动发现模式，清除全部 `D:\` 与个人发行版硬编码；对未安装的可选 Harness（WorkBuddy / DSH / OpenCode）与无 WSL 机器提供优雅跳过；补齐 `try: import winreg` 跨平台安全导入与动态 `pythonw.exe` 定位。
+- **跨平台标准库测试与双 OS CI**：新增 [`tests/test_harness_foundry.py`](tests/test_harness_foundry.py) 单元测试套件（14 项用例覆盖非管理员写权正则、零硬编码契约、PII 脱敏、`auto:*` 路径解析、WSL UTF-16LE 解码、SSH `ProxyCommand` 解析、7 端覆盖契约与全部 Skills/JSON 资产）；升级 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 为 `ubuntu-latest` + `windows-latest`（含真实 `ConstrainedLanguage` 实跑 `preflight.ps1` 与 `audit.ps1`）双 OS 持续集成。
+- **高 Star 开源文档与可操作性抛光**：同步更新 [`README.md`](README.md)、[`README.en.md`](README.en.md)、[`data/playbooks/optimization-playbooks.json`](data/playbooks/optimization-playbooks.json)、[`docs/SKILLS.md`](docs/SKILLS.md) 与 [`CONTRIBUTING.md`](CONTRIBUTING.md)（新增 GitHub 徽章、3 命令 CLI 极速上手、`R-01` 断继承防叠加写权警示、7 端实证状态与安全回滚承诺）。

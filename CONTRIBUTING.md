@@ -1,10 +1,10 @@
-# Contributing to Windows AI Agent Execution Optimization
+# Contributing to Harness Foundry (`EarthSeek/harness-foundry`)
 
 欢迎向本仓库提交多机控制变量实测对比数据、真机 A/B Token 对比实验、Harness 版本兼容性变更以及经过实证的可复用 Agent Skills！
 
 ## 1. 核心贡献纪律（CI 门禁强制校验）
 
-所有 PR 必须通过 `python -X utf8 bench/validate_repo.py`：
+所有 PR 必须通过 `python -X utf8 bench/validate_repo.py` 与 `python -X utf8 -m unittest discover -s tests -v`（双平台 GitHub Actions CI 在 `ubuntu-latest` 与 `windows-latest` `ConstrainedLanguage` 下自动强制执行）：
 1. **严格对比原则（禁止无关数据陈列）**：所有图表与数据必须清晰给出同一机器/同一任务下的 **优化前 (Before) vs 优化后 (After)** 对比，不接受无对照基准的孤立历史统计。
 2. **零 PII / 零凭据泄露**：禁止包含真实用户名、主机名、私钥、API Token、未脱敏真实 UUID 或私密项目路径（统一使用 `%USERPROFILE%`、`<user>`、`<uuid>` 与硬件匿名哈希 `machine_id`）。
 3. **真实计费口径与安全红线**：

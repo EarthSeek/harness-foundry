@@ -2,7 +2,7 @@
 """Single-entry zero-dependency Windows + WSL2 AI Agent auditor & step-by-step visualizer.
 
 Phases:
-  1. --phase baseline : Read-only host & 6-Harness probe -> saves baseline.json + prints prioritized checklist.
+  1. --phase baseline : Read-only host & 7-Harness probe -> saves baseline.json + prints prioritized checklist.
   2. --phase step     : Re-probes one step -> immediately renders Before-vs-After Markdown bars + step SVG.
   3. --phase summary  : Aggregates full Before-vs-After state -> renders Executive Summary SVG + minimal HTML report.
 
@@ -77,7 +77,7 @@ TEXT = {
             "step3_encoding_git": "步骤 3（L1）：UTF-8 编码与 Git 提速卫生",
             "step4_uv_rules": "步骤 4（L1/L2）：极速包管理 uv 与精简执行规则",
             "step5_wsl2": "步骤 5（L3）：WSL2 隔离边界与 PATH 净化",
-            "step6_harnesses": "步骤 6（六端专项）：已安装 Harness 针对性校验",
+            "step6_harnesses": "步骤 6（七端专项）：已安装 Harness 针对性校验",
         },
         "step_subs": {
             "step1_shell": "核查系统级 MSI 版 PowerShell 7 与启动耗时，避开用户级 MSIX 沙箱 Error 5",
@@ -414,6 +414,7 @@ def probe_step6_harnesses() -> dict[str, Any]:
     """Detect installed Harnesses passively (directory/binary existence ONLY, zero secrets, never launches claude)."""
     home = Path.home()
     local_app = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
+    roaming_app = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming"))
     detected: list[dict[str, Any]] = []
 
     checks = [
@@ -421,6 +422,7 @@ def probe_step6_harnesses() -> dict[str, Any]:
         ("antigravity", "Google Antigravity", (home / ".gemini" / "antigravity").exists() or (local_app / "Programs" / "antigravity").exists(), "check_no_dup_gemini"),
         ("dsh", "DeepSeek Harness (DSH)", (home / ".dsh").exists() or bool(shutil.which("dsh")), "check_dsh_ptc"),
         ("workbuddy", "WorkBuddy", (home / ".workbuddy").exists(), "check_no_dup_codebuddy"),
+        ("opencode", "OpenCode", (home / ".config" / "opencode").exists() or (roaming_app / "ai.opencode.desktop").exists() or bool(shutil.which("opencode")), "check_opencode_cli_pwsh"),
         ("zcode", "ZCode", (home / ".zcode").exists(), "check_zcode_wsl"),
         ("claude-code", "Claude Code", (home / ".claude").exists(), "check_claude_utf8"),
     ]
@@ -437,6 +439,8 @@ def probe_step6_harnesses() -> dict[str, Any]:
             ok = pwsh_msi_ok
         elif hid == "claude-code":
             ok = py_utf8
+        elif hid == "opencode":
+            ok = pwsh_msi_ok and bool(shutil.which("opencode"))
         elif hid == "antigravity":
             # Check real dir vs junction if antigravity-acp exists
             acp = home / ".gemini" / "antigravity-acp"

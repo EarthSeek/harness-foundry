@@ -1,11 +1,12 @@
 {
   "schema_version": "2.0",
-  "spec_id": "earthseek-harness-foundry-win11-wsl2",
-  "description": "Declarative desired-state specification for hardened Windows 11 + WSL2 multi-Harness AI coding agent workstations.",
+  "spec_id": "earthseek-harness-foundry-portable-win11-wsl2",
+  "description": "Portable declarative desired-state specification for hardened Windows 11 + WSL2 multi-Harness AI coding agent workstations. Uses auto-discovery tokens so any machine works out of the box without hardcoded drive letters or usernames.",
   "protected_readonly_dirs": [
     {
       "id": "tools_bin",
       "path": "C:\\Tools\\bin",
+      "optional_if_missing": false,
       "require_rx": ["BUILTIN\\Users", "CodexSandboxUsers"],
       "require_appcontainer_rx": true,
       "forbid_non_admin_write": true,
@@ -14,31 +15,35 @@
     {
       "id": "ripgrep_cfg_dir",
       "path": "C:\\ProgramData\\ripgrep",
+      "optional_if_missing": false,
       "require_rx": ["BUILTIN\\Users", "CodexSandboxUsers"],
       "require_appcontainer_rx": true,
       "forbid_non_admin_write": true,
       "negative_write_refusal": true
     },
     {
-      "id": "python314_dir",
-      "path": "D:\\Python314",
-      "require_rx": ["BUILTIN\\Users", "CodexSandboxUsers"],
+      "id": "python_root",
+      "path": "auto:python_root",
+      "optional_if_missing": true,
+      "require_rx": ["BUILTIN\\Users"],
       "require_appcontainer_rx": true,
       "forbid_non_admin_write": true,
       "negative_write_refusal": true
     },
     {
-      "id": "git_dir",
-      "path": "D:\\Git",
-      "require_rx": ["BUILTIN\\Users", "CodexSandboxUsers"],
+      "id": "git_root",
+      "path": "auto:git_root",
+      "optional_if_missing": true,
+      "require_rx": ["BUILTIN\\Users"],
       "require_appcontainer_rx": true,
       "forbid_non_admin_write": true,
       "negative_write_refusal": true
     },
     {
-      "id": "node24_dir",
-      "path": "D:\\Tools\\node24",
-      "require_rx": ["BUILTIN\\Users", "CodexSandboxUsers"],
+      "id": "node_root",
+      "path": "auto:node_root",
+      "optional_if_missing": true,
+      "require_rx": ["BUILTIN\\Users"],
       "require_appcontainer_rx": true,
       "forbid_non_admin_write": true,
       "negative_write_refusal": true
@@ -47,7 +52,7 @@
   "private_user_cache_dirs": [
     {
       "id": "uv_cache",
-      "path": "D:\\.uv-cache",
+      "path": "auto:uv_cache",
       "forbid_other_users": true
     }
   ],
@@ -55,10 +60,7 @@
     "forbid_machine_drive_root": true,
     "forbid_user_drive_root": true,
     "required_machine_entries": [
-      "C:\\Tools\\bin",
-      "D:\\Python314\\current",
-      "D:\\Python314\\current\\Scripts",
-      "D:\\Tools\\node24"
+      "C:\\Tools\\bin"
     ]
   },
   "winget_mirror_sync": {
@@ -72,6 +74,7 @@
     "required_flags": ["--max-columns=150", "--max-columns-preview", "--smart-case"]
   },
   "workbuddy_hygiene": {
+    "optional_if_not_installed": true,
     "forbid_skill_overrides": [
       "windows-agent-preflight",
       "wsl2-agent-preflight",
@@ -80,22 +83,29 @@
     ]
   },
   "dsh_isolation": {
+    "optional_if_not_installed": true,
     "desktop_harness_rel": "dsh-desktop\\harness",
     "require_redteam_only": true,
     "require_force_full_access_false": true,
     "require_hooks_fastpath": true,
     "preserve_prompt_inject_md": true
   },
+  "opencode_hygiene": {
+    "optional_if_not_installed": true,
+    "require_cli_on_path": true,
+    "recommended_shell": "pwsh"
+  },
   "wsl_and_antigravity": {
+    "optional_if_no_wsl": true,
     "wslconfig_required": {
       "localhostForwarding": "false",
       "autoMemoryReclaim": "gradual",
       "sparseVhd": "true"
     },
-    "antigravity_wsl_distro": "Ubuntu",
-    "antigravity_wsl_user": "dev",
-    "zcode_idle_reap_distro": "Ubuntu-ZCode",
-    "zcode_idle_reap_user": "glm"
+    "antigravity_wsl_distro": "auto",
+    "antigravity_wsl_user": "auto",
+    "zcode_idle_reap_distro": "auto",
+    "zcode_idle_reap_user": "auto"
   },
   "excluded_harnesses": ["claude"]
 }

@@ -1,7 +1,7 @@
 # 发给本机 AI Agent 的一键接入提示词 / One-Line Prompt for Your Local AI Agent
 
 > **怎么确保你本机的 AI 真的能找到这个仓库、按步骤自查并在每步优化后给出前后对比图？**
-> 直接把仓库地址（以及无联网兜底的 `git clone` 命令）发给任意 AI 编程 Agent（**OpenAI Codex / DeepSeek Harness (DSH) / 腾讯 WorkBuddy / Google Antigravity / 智谱 ZCode / Anthropic Claude Code / Cursor**）。
+> 直接把仓库地址（以及无联网兜底的 `git clone` 命令）发给任意 AI 编程 Agent（**OpenAI Codex / DeepSeek Harness (DSH) / 腾讯 WorkBuddy / Google Antigravity / OpenCode / 智谱 ZCode / Anthropic Claude Code / Cursor**）。
 > Agent 会自动读取根目录 [`llms.txt`](../llms.txt) 并调用零依赖单入口脚本 [`scripts/audit.py`](../scripts/audit.py)，严格走完：
 > **`只读摸底（保存优化前基线）→ 由你勾选批准 → 每做完 1 步立刻给出该步优化前后对比图 → 全部完成后给出总结对比报告`**。
 

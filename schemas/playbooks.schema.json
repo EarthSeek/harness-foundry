@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://earthseek.local/schemas/playbooks.schema.json",
-  "title": "Prioritized Six-Harness Optimization Playbooks",
+  "title": "Prioritized Seven-Harness Optimization Playbooks",
   "type": "object",
   "required": ["schema_version", "updated_at", "items"],
   "properties": {
@@ -29,7 +29,7 @@
         ],
         "properties": {
           "id": { "type": "string" },
-          "scope": { "enum": ["global-win", "global-wsl2", "codex", "deepseek-harness", "workbuddy", "antigravity", "zcode", "claude-code"] },
+          "scope": { "enum": ["global-win", "global-wsl2", "codex", "deepseek-harness", "workbuddy", "antigravity", "opencode", "zcode", "claude-code"] },
           "priority": { "enum": ["P0", "L1", "L2", "L3", "P3"] },
           "title_zh": { "type": "string" },
           "title_en": { "type": "string" },

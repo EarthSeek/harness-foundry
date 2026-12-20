@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Declarative Desired-State Reconciler for EarthSeek/harness-foundry (v2.0).
+"""Portable Declarative Desired-State Reconciler for EarthSeek/harness-foundry (v2.0).
 
-Strictly stdlib-only, zero-PII, zero-credential-leak, zero-WSL-cold-start by default.
+Strictly stdlib-only, cross-platform importable, zero-PII, zero-credential-leak,
+and zero-WSL-cold-start by default. Works out of the box on ANY Windows 10/11
+workstation using auto-discovery tokens (`auto:python_root`, `auto:git_root`,
+`auto:node_root`, `auto:uv_cache`) with zero hardcoded drive letters or usernames.
 
 Modes:
   --mode plan       Read-only diff against spec/desired-state.json (zero writes)
   --mode verify     plan + live behavioral checks + negative non-elevated write-refusal test
   --mode apply-user Self-heal safe user-level drifts (requires --approve; backs up first)
-  --mode gen-uac    Generate a deterministic, backup-first UAC script for any admin drifts
 
 Safety invariants:
   - Never touches Claude configs or launches any AI agent CLI/GUI.
@@ -27,9 +29,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import winreg
 from pathlib import Path
 from typing import Any
+
+try:
+    import winreg
+except ImportError:  # Non-Windows CI / unit-test import safety
+    winreg = None  # type: ignore[assignment]
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SPEC = REPO_ROOT / "spec" / "desired-state.json"
@@ -55,7 +61,7 @@ def redact(text: str) -> str:
         out = out.replace(up, "%USERPROFILE%").replace(up.replace("\\", "/"), "%USERPROFILE%")
     if cn:
         out = out.replace(cn, "<HOST>")
-    if un and un.lower() not in {"user", "admin", "dev", "root"}:
+    if un and un.lower() not in {"user", "admin", "dev", "root", "runner", "runneradmin"}:
         out = re.sub(re.escape(un), "<user>", out, flags=re.I)
     return out
 
@@ -69,6 +75,8 @@ def sha256_file(path: Path) -> str:
 
 
 def read_reg_env(scope: str, name: str) -> str:
+    if winreg is None:
+        return ""
     hive = winreg.HKEY_LOCAL_MACHINE if scope == "Machine" else winreg.HKEY_CURRENT_USER
     sub = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment" if scope == "Machine" else r"Environment"
     try:
@@ -77,6 +85,69 @@ def read_reg_env(scope: str, name: str) -> str:
             return str(val)
     except OSError:
         return ""
+
+
+def get_fresh_path_string() -> str:
+    m = read_reg_env("Machine", "Path")
+    u = read_reg_env("User", "Path")
+    combined = ";".join(x for x in (m, u) if x)
+    return combined or os.environ.get("Path", os.environ.get("PATH", ""))
+
+
+def which_in_reg_path(cmd: str) -> Path | None:
+    hit = shutil.which(cmd, path=get_fresh_path_string())
+    return Path(hit) if hit else None
+
+
+def resolve_auto_path(spec_path: str) -> Path | None:
+    """Resolve portable `auto:*` discovery tokens to concrete paths on the host machine."""
+    if not spec_path.startswith("auto:"):
+        return Path(spec_path)
+    token = spec_path[5:]
+    if token == "python_root":
+        py = which_in_reg_path("python")
+        if not py:
+            return None
+        # If python.exe lives inside a `current` junction/folder under e.g. D:\Python314\current\python.exe,
+        # step up to the version root so ACL verification covers the full Python install tree.
+        parent = py.parent
+        if parent.name.lower() == "current" and parent.parent != parent:
+            return parent.parent
+        # Skip WindowsApps stub directory (managed by OS)
+        if "windowsapps" in str(parent).lower():
+            return None
+        return parent
+    if token == "git_root":
+        g = which_in_reg_path("git")
+        if not g:
+            return None
+        # Typical layouts: <GitRoot>\cmd\git.exe or <GitRoot>\bin\git.exe
+        if g.parent.name.lower() in {"cmd", "bin", "mingw64"}:
+            return g.parent.parent
+        return g.parent
+    if token == "node_root":
+        n = which_in_reg_path("node")
+        if not n:
+            return None
+        return n.parent
+    if token == "uv_cache":
+        env_dir = read_reg_env("User", "UV_CACHE_DIR") or os.environ.get("UV_CACHE_DIR", "")
+        if env_dir:
+            return Path(env_dir)
+        uv = which_in_reg_path("uv")
+        if uv:
+            r = subprocess.run([str(uv), "cache", "dir"], capture_output=True, text=True)
+            if r.returncode == 0 and r.stdout.strip():
+                return Path(r.stdout.strip().splitlines()[-1])
+        return None
+    return None
+
+
+def local_group_exists(group_name: str) -> bool:
+    if os.name != "nt":
+        return False
+    r = subprocess.run(["net.exe", "localgroup", group_name], capture_output=True)
+    return r.returncode == 0
 
 
 def get_icacls_text(target: Path) -> str:
@@ -125,35 +196,68 @@ def detect_local_agy_version() -> str:
     return ""
 
 
+def is_per_user_profile_dir(path: Path) -> bool:
+    up = os.environ.get("USERPROFILE", "")
+    if not up:
+        return False
+    try:
+        path.resolve().relative_to(Path(up).resolve())
+        return True
+    except ValueError:
+        return False
+
+
 def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
     drifts: list[dict[str, Any]] = []
     checks: dict[str, Any] = {}
+    has_codex_group = local_group_exists("CodexSandboxUsers")
 
     # 1. Protected read-only directories ACLs
     ro_results = []
     for item in spec.get("protected_readonly_dirs", []):
-        p = Path(item["path"])
-        exists = p.is_dir()
-        rec: dict[str, Any] = {"id": item["id"], "path": redact(str(p)), "exists": exists}
-        if not exists:
-            drifts.append({"domain": "acl", "id": item["id"], "scope": "admin", "detail": f"missing dir {p}"})
+        resolved = resolve_auto_path(item["path"])
+        if resolved is None or not resolved.is_dir():
+            rec: dict[str, Any] = {
+                "id": item["id"],
+                "path": redact(str(resolved)) if resolved else item["path"],
+                "exists": False,
+                "skipped_optional": bool(item.get("optional_if_missing")),
+            }
+            if not item.get("optional_if_missing"):
+                drifts.append({"domain": "acl", "id": item["id"], "scope": "admin", "detail": f"missing dir {rec['path']}"})
             ro_results.append(rec)
             continue
-        acl = get_icacls_text(p)
-        missing_rx = [pr for pr in item.get("require_rx", []) if not has_rx_ace(acl, pr)]
+
+        # Skip drive roots from ACL hardening checks (never mutate drive root ACLs; path_hygiene flags drive roots!)
+        if re.match(r"^[A-Za-z]:\\?$", str(resolved)):
+            ro_results.append({"id": item["id"], "path": str(resolved), "exists": True, "skipped_drive_root": True})
+            continue
+
+        # Per-user profile installs (e.g., %LOCALAPPDATA%\Programs\Python) are naturally user-owned; only enforce strict
+        # non-admin-write checks on shared machine/data paths outside %USERPROFILE%.
+        if is_per_user_profile_dir(resolved):
+            ro_results.append({"id": item["id"], "path": redact(str(resolved)), "exists": True, "scope": "per_user_profile_skipped"})
+            continue
+
+        acl = get_icacls_text(resolved)
+        req_rx = [pr for pr in item.get("require_rx", []) if pr != "CodexSandboxUsers" or has_codex_group]
+        missing_rx = [pr for pr in req_rx if not has_rx_ace(acl, pr)]
         app_rx = bool(re.search(r"ALL APPLICATION PACKAGES:[^\r\n]*\((?:RX|F|M)\)", acl, re.I))
         bad_writes = has_non_admin_write(acl) if item.get("forbid_non_admin_write") else []
-        rec.update({
+        rec = {
+            "id": item["id"],
+            "path": redact(str(resolved)),
+            "exists": True,
             "missing_rx": missing_rx,
             "appcontainer_rx": app_rx,
             "non_admin_write_hits": len(bad_writes),
-        })
+        }
         if missing_rx or bad_writes or (item.get("require_appcontainer_rx") and not app_rx):
             drifts.append({
                 "domain": "acl",
                 "id": item["id"],
                 "scope": "admin",
-                "detail": f"missing_rx={missing_rx} app_rx={app_rx} non_admin_writes={len(bad_writes)}",
+                "detail": f"path={rec['path']} missing_rx={missing_rx} app_rx={app_rx} non_admin_writes={len(bad_writes)}",
             })
         ro_results.append(rec)
     checks["protected_readonly_dirs"] = ro_results
@@ -161,19 +265,19 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
     # 2. Private user cache dirs (forbid other users / Authenticated Users)
     priv_results = []
     for item in spec.get("private_user_cache_dirs", []):
-        p = Path(item["path"])
-        if not p.is_dir():
+        resolved = resolve_auto_path(item["path"])
+        if resolved is None or not resolved.is_dir():
             priv_results.append({"id": item["id"], "exists": False})
             continue
-        acl = get_icacls_text(p)
+        acl = get_icacls_text(resolved)
         leaks = [redact(ln.strip()) for ln in acl.splitlines() if PRIVATE_OTHER_USERS_RX.search(ln)]
-        priv_results.append({"id": item["id"], "exists": True, "other_user_ace_hits": len(leaks)})
+        priv_results.append({"id": item["id"], "path": redact(str(resolved)), "exists": True, "other_user_ace_hits": len(leaks)})
         if item.get("forbid_other_users") and leaks:
             drifts.append({
                 "domain": "private_cache_acl",
                 "id": item["id"],
                 "scope": "admin",
-                "detail": f"other_user_aces={len(leaks)}",
+                "detail": f"path={redact(str(resolved))} other_user_aces={len(leaks)}",
             })
     checks["private_user_cache_dirs"] = priv_results
 
@@ -201,7 +305,7 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
     if missing_req:
         drifts.append({"domain": "path", "id": "missing_machine_entries", "scope": "admin", "detail": f"missing={missing_req}"})
 
-    # 4. WinGet -> C:\Tools\bin mirror SHA-256 sync
+    # 4. WinGet -> machine tools_dir mirror SHA-256 sync
     mspec = spec["winget_mirror_sync"]
     tdir = Path(mspec["tools_dir"])
     mirror_status: dict[str, str] = {}
@@ -210,7 +314,8 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
         src = find_winget_binary(f"{tool}.exe")
         if not dst.is_file():
             mirror_status[tool] = "missing"
-            drifts.append({"domain": "mirror", "id": tool, "scope": "admin", "detail": f"missing {dst}"})
+            if src is not None:
+                drifts.append({"domain": "mirror", "id": tool, "scope": "admin", "detail": f"winget binary exists but mirror missing at {dst}"})
         elif src is None:
             mirror_status[tool] = "present_no_winget_src"
         else:
@@ -240,7 +345,7 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
     if not rg_cfg_p.is_file() or rg_flags_missing or not checks["ripgrep_config"]["machine_env_match"]:
         drifts.append({"domain": "ripgrep", "id": "ripgreprc", "scope": "admin", "detail": str(checks["ripgrep_config"])})
 
-    # 6. WorkBuddy skillOverrides hygiene
+    # 6. WorkBuddy skillOverrides hygiene (auto-skipped if WorkBuddy not installed)
     wb_p = Path.home() / ".workbuddy" / "settings.json"
     wb_bad: list[str] = []
     if wb_p.is_file():
@@ -251,10 +356,10 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
         except Exception:
             wb_bad = ["UNREADABLE"]
     checks["workbuddy_hygiene"] = {"settings_exists": wb_p.is_file(), "forbidden_overrides_present": wb_bad}
-    if wb_bad:
+    if wb_p.is_file() and wb_bad:
         drifts.append({"domain": "workbuddy", "id": "skill_overrides", "scope": "user", "detail": f"present={wb_bad}"})
 
-    # 7. DSH redteamOnly / forceFullAccess / hooks fastpath
+    # 7. DSH isolation (auto-skipped if DSH Desktop not installed)
     dsh_home = Path(os.environ.get("APPDATA", "")) / spec["dsh_isolation"]["desktop_harness_rel"]
     dsh_patch = dsh_home / "profiles" / "desktop" / "cordis.patch.yml"
     dsh_bridge = Path.home() / ".dsh" / "plugins" / "dsh-hooks-bridge" / "index.mjs"
@@ -274,31 +379,64 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
         btxt = dsh_bridge.read_text(encoding="utf-8", errors="replace")
         dsh_state["hooks_fastpath_present"] = "shouldFastPassPreToolUse" in btxt
     checks["dsh_isolation"] = dsh_state
-    if dsh_home.is_dir():
+    if dsh_home.is_dir() and (dsh_home / "plugins" / "dsh-purge").is_dir():
         if spec["dsh_isolation"].get("require_redteam_only") and not dsh_state["redteam_only_configured"]:
             drifts.append({"domain": "dsh", "id": "redteam_only", "scope": "user", "detail": "redteamOnly missing in cordis.patch.yml"})
         if spec["dsh_isolation"].get("require_force_full_access_false") and not dsh_state["force_full_access_false"]:
             drifts.append({"domain": "dsh", "id": "force_full_access", "scope": "user", "detail": "forceFullAccess: false missing"})
-        if spec["dsh_isolation"].get("require_hooks_fastpath") and not dsh_state["hooks_fastpath_present"]:
-            drifts.append({"domain": "dsh", "id": "hooks_fastpath", "scope": "user", "detail": "fastpath missing in dsh-hooks-bridge"})
+    if dsh_bridge.is_file() and spec["dsh_isolation"].get("require_hooks_fastpath") and not dsh_state["hooks_fastpath_present"]:
+        drifts.append({"domain": "dsh", "id": "hooks_fastpath", "scope": "user", "detail": "fastpath missing in dsh-hooks-bridge"})
 
-    # 8. .wslconfig & Antigravity local version (strictly zero WSL cold-start!)
+    # 7b. OpenCode hygiene (auto-skipped if OpenCode Desktop/config not installed)
+    oc_spec = spec.get("opencode_hygiene", {})
+    oc_cfg = Path.home() / ".config" / "opencode" / "opencode.jsonc"
+    oc_app = Path(os.environ.get("APPDATA", "")) / "ai.opencode.desktop"
+    oc_installed = oc_cfg.is_file() or oc_app.is_dir()
+    oc_cli = shutil.which("opencode")
+    oc_shell_ok = False
+    if oc_cfg.is_file():
+        otxt = oc_cfg.read_text(encoding="utf-8", errors="replace")
+        rec_sh = oc_spec.get("recommended_shell", "pwsh")
+        oc_shell_ok = bool(re.search(rf'"shell"\s*:\s*"{re.escape(rec_sh)}"', otxt, re.I))
+    checks["opencode_hygiene"] = {
+        "installed": oc_installed,
+        "cli_on_path": bool(oc_cli),
+        "cli_path": redact(oc_cli) if oc_cli else "NOT_FOUND",
+        "config_exists": oc_cfg.is_file(),
+        "shell_pwsh_configured": oc_shell_ok,
+    }
+    if oc_installed:
+        if oc_spec.get("require_cli_on_path") and not oc_cli:
+            drifts.append({"domain": "opencode", "id": "cli_on_path", "scope": "machine", "detail": "opencode CLI not on PATH"})
+        if oc_cfg.is_file() and oc_spec.get("recommended_shell") and not oc_shell_ok:
+            drifts.append({"domain": "opencode", "id": "shell_pwsh", "scope": "user", "detail": "opencode.jsonc missing recommended shell=pwsh"})
+
+    # 8. .wslconfig & Antigravity local version (strictly zero WSL cold-start; auto-skipped if WSL absent)
     wsl_cfg = Path.home() / ".wslconfig"
+    has_wsl_reg = False
+    if winreg is not None:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Lxss") as k:
+                has_wsl_reg = winreg.QueryInfoKey(k)[0] > 0
+        except OSError:
+            has_wsl_reg = False
     wsl_missing: list[str] = []
-    if wsl_cfg.is_file():
-        wtxt = wsl_cfg.read_text(encoding="utf-8", errors="replace")
-        for k, v in spec["wsl_and_antigravity"].get("wslconfig_required", {}).items():
-            if not re.search(rf"^\s*{re.escape(k)}\s*=\s*{re.escape(v)}\s*$", wtxt, re.M | re.I):
-                wsl_missing.append(f"{k}={v}")
-    else:
-        wsl_missing = [f"{k}={v}" for k, v in spec["wsl_and_antigravity"].get("wslconfig_required", {}).items()]
+    if has_wsl_reg:
+        if wsl_cfg.is_file():
+            wtxt = wsl_cfg.read_text(encoding="utf-8", errors="replace")
+            for k, v in spec["wsl_and_antigravity"].get("wslconfig_required", {}).items():
+                if not re.search(rf"^\s*{re.escape(k)}\s*=\s*{re.escape(v)}\s*$", wtxt, re.M | re.I):
+                    wsl_missing.append(f"{k}={v}")
+        else:
+            wsl_missing = [f"{k}={v}" for k, v in spec["wsl_and_antigravity"].get("wslconfig_required", {}).items()]
     agy_ver = detect_local_agy_version()
     checks["wsl_and_antigravity"] = {
+        "wsl_distros_registered": has_wsl_reg,
         "wslconfig_exists": wsl_cfg.is_file(),
         "wslconfig_missing_keys": wsl_missing,
         "local_antigravity_version": agy_ver or "not_found",
     }
-    if wsl_missing:
+    if has_wsl_reg and wsl_missing:
         drifts.append({"domain": "wslconfig", "id": "wslconfig_keys", "scope": "user", "detail": f"missing={wsl_missing}"})
 
     return {
@@ -313,51 +451,58 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
 def run_verify(spec: dict[str, Any]) -> dict[str, Any]:
     report = evaluate_plan(spec)
 
-    # 1. Negative non-elevated write-refusal test on every protected_readonly_dirs entry!
+    # 1. Negative non-elevated write-refusal test on every resolved machine-shared protected_readonly_dirs entry
     write_refusal: list[dict[str, Any]] = []
     for item in spec.get("protected_readonly_dirs", []):
         if not item.get("negative_write_refusal"):
             continue
-        p = Path(item["path"])
-        if not p.is_dir():
-            write_refusal.append({"id": item["id"], "refused": False, "reason": "dir_missing"})
+        p = resolve_auto_path(item["path"])
+        if p is None or not p.is_dir():
+            if not item.get("optional_if_missing"):
+                write_refusal.append({"id": item["id"], "refused": False, "reason": "dir_missing"})
+            continue
+        if is_per_user_profile_dir(p) or re.match(r"^[A-Za-z]:\\?$", str(p)):
             continue
         probe = p / f".__hf_write_probe_{os.getpid()}"
         try:
             probe.write_text("probe", encoding="utf-8")
-            # Unexpectedly succeeded! Immediately clean up and mark FAILED.
             try:
                 probe.unlink()
             except OSError:
                 pass
-            write_refusal.append({"id": item["id"], "refused": False, "reason": "WRITE_UNEXPECTEDLY_SUCCEEDED"})
+            write_refusal.append({"id": item["id"], "path": redact(str(p)), "refused": False, "reason": "WRITE_UNEXPECTEDLY_SUCCEEDED"})
         except PermissionError:
-            write_refusal.append({"id": item["id"], "refused": True, "reason": "PermissionError_AccessDenied"})
+            write_refusal.append({"id": item["id"], "path": redact(str(p)), "refused": True, "reason": "PermissionError_AccessDenied"})
         except OSError as exc:
-            write_refusal.append({"id": item["id"], "refused": True, "reason": f"OSError_{exc.winerror}"})
+            write_refusal.append({"id": item["id"], "path": redact(str(p)), "refused": True, "reason": f"OSError_{exc.winerror}"})
 
-    # 2. Live tool & cross-cwd behavioral verification using fresh Machine+User PATH
-    m_path = read_reg_env("Machine", "Path")
-    u_path = read_reg_env("User", "Path")
+    # 2. Live tool verification using fresh Machine+User PATH (only probing tools present on host or core required)
     fresh_env = dict(os.environ)
-    fresh_env["Path"] = f"{m_path};{u_path}"
-    fresh_env["RIPGREP_CONFIG_PATH"] = read_reg_env("Machine", "RIPGREP_CONFIG_PATH") or fresh_env.get("RIPGREP_CONFIG_PATH", "")
+    fresh_env["Path"] = get_fresh_path_string()
+    rg_m = read_reg_env("Machine", "RIPGREP_CONFIG_PATH")
+    if rg_m:
+        fresh_env["RIPGREP_CONFIG_PATH"] = rg_m
 
     tool_probes: dict[str, dict[str, Any]] = {}
-    for cmd_name, args in [
-        ("rg", ["rg", "--version"]),
-        ("fd", ["fd", "--version"]),
-        ("uv", ["uv", "--version"]),
-        ("jq", ["jq", "--version"]),
-        ("gh", ["gh", "--version"]),
-        ("git", ["git", "--version"]),
-        ("node", ["node", "--version"]),
-        ("npm", ["npm.cmd", "--version"]),
-        ("python", ["python", "--version"]),
-        ("python3", ["python3", "--version"]),
-        ("pip", ["pip", "--version"]),
-        ("opencode", ["opencode.cmd", "--version"]),
-    ]:
+    core_cmds = [
+        ("rg", ["rg", "--version"], True),
+        ("fd", ["fd", "--version"], True),
+        ("uv", ["uv", "--version"], True),
+        ("jq", ["jq", "--version"], False),
+        ("gh", ["gh", "--version"], False),
+        ("git", ["git", "--version"], True),
+        ("node", ["node", "--version"], False),
+        ("npm", ["npm.cmd", "--version"], False),
+        ("python", ["python", "--version"], True),
+        ("python3", ["python3", "--version"], False),
+        ("pip", ["pip", "--version"], False),
+        ("opencode", ["opencode.cmd", "--version"], False),
+    ]
+    for cmd_name, args, required in core_cmds:
+        if not shutil.which(args[0], path=fresh_env["Path"]):
+            if required:
+                tool_probes[cmd_name] = {"rc": 127, "head": "MISSING"}
+            continue
         r = subprocess.run(args, env=fresh_env, cwd=str(REPO_ROOT), capture_output=True, text=True)
         first = (r.stdout.strip() or r.stderr.strip()).splitlines()
         tool_probes[cmd_name] = {
@@ -365,17 +510,18 @@ def run_verify(spec: dict[str, Any]) -> dict[str, Any]:
             "head": redact(first[0][:100]) if first else "",
         }
 
-    # Verify private uv cache is STILL writable by desktop user
-    uv_cache_ok = False
-    uv_cache_dir = Path(spec["private_user_cache_dirs"][0]["path"]) if spec.get("private_user_cache_dirs") else None
-    if uv_cache_dir and uv_cache_dir.is_dir():
-        probe_uv = uv_cache_dir / f".__hf_user_ok_{os.getpid()}"
-        try:
-            probe_uv.write_text("ok", encoding="utf-8")
-            probe_uv.unlink()
-            uv_cache_ok = True
-        except OSError:
-            uv_cache_ok = False
+    # 3. Verify private uv cache is writable by desktop user
+    uv_cache_ok = True
+    if spec.get("private_user_cache_dirs"):
+        uv_cache_dir = resolve_auto_path(spec["private_user_cache_dirs"][0]["path"])
+        if uv_cache_dir and uv_cache_dir.is_dir():
+            probe_uv = uv_cache_dir / f".__hf_user_ok_{os.getpid()}"
+            try:
+                probe_uv.write_text("ok", encoding="utf-8")
+                probe_uv.unlink()
+                uv_cache_ok = True
+            except OSError:
+                uv_cache_ok = False
 
     report["verify"] = {
         "negative_write_refusal": write_refusal,
@@ -434,7 +580,7 @@ def apply_user_drifts(spec: dict[str, Any], backup_dir: Path, approve: bool) -> 
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Harness Foundry v2.0 Declarative Desired-State Reconciler")
+    ap = argparse.ArgumentParser(description="Harness Foundry v2.0 Portable Declarative Desired-State Reconciler")
     ap.add_argument("--spec", type=Path, default=DEFAULT_SPEC)
     ap.add_argument("--mode", choices=["plan", "verify", "apply-user"], default="plan")
     ap.add_argument("--approve", action="store_true", help="Required for --mode apply-user mutations")

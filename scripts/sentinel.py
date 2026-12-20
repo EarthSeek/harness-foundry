@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Zero-Wakeup Self-Healing Background Sentinel for EarthSeek/harness-foundry (v2.0).
+"""Portable Zero-Wakeup Self-Healing Background Sentinel for EarthSeek/harness-foundry (v2.0).
 
-Designed to run at logon / hourly under Limited user privileges (<300ms steady-state no-op):
+Designed to run at logon / hourly under Limited user privileges (<1s steady-state no-op):
   1. Antigravity Version Drift Pre-Warm (ZERO WSL wakeup when version unchanged):
      Compares local Antigravity app.asar version against %LOCALAPPDATA%\\HarnessFoundry\\sentinel-state.json.
      ONLY when a version bump is detected does it invoke scripts/wsl_agy_prewarm.py (20-stream parallel),
      permanently eliminating post-update 15-minute SSH timeouts.
   2. Idle ZCode WSL Daemon RAM Reclaim (ZERO WSL wakeup):
-     Checks `wsl.exe --list --running --quiet` (raw bytes UTF-16LE safe). ONLY if the configured
-     ZCode distro is already running AND no Windows `ZCode.exe` process exists does it invoke
+     Checks `wsl.exe --list --running --quiet` (raw bytes UTF-16LE safe). ONLY if a ZCode WSL distro
+     is already running AND no Windows `ZCode.exe` process exists does it invoke
      `~/.zcode/server/bin/zcode stop --json` to reclaim ~1.5-1.8 GB idle daemon RAM (#1303).
   3. Desired-State Drift Snapshot:
      Runs scripts/reconcile.py --mode plan (read-only) and saves sanitized status to
@@ -26,6 +26,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -42,15 +43,50 @@ STATUS_FILE = STATE_DIR / "last-sentinel.json"
 TASK_NAME = "HarnessFoundry-Sentinel"
 
 
+def decode_wsl_output(raw: bytes) -> str:
+    """Decode wsl.exe stdout/stderr safely whether UTF-16LE or UTF-8."""
+    if not raw:
+        return ""
+    if b"\x00" in raw:
+        return raw.decode("utf-16le", errors="replace").lstrip("\ufeff")
+    return raw.decode("utf-8", errors="replace").lstrip("\ufeff")
+
+
 def list_running_wsl_distros() -> list[str]:
     """Zero-wakeup query of currently running WSL distros (UTF-16LE safe)."""
     try:
         r = subprocess.run(["wsl.exe", "--list", "--running", "--quiet"], capture_output=True, timeout=10)
     except Exception:
         return []
-    raw = r.stdout
-    text = raw.decode("utf-16le", errors="replace") if b"\x00" in raw else raw.decode("utf-8", errors="replace")
-    return [ln.strip().lstrip("\ufeff") for ln in text.splitlines() if ln.strip()]
+    text = decode_wsl_output(r.stdout)
+    return [ln.strip() for ln in text.splitlines() if ln.strip()]
+
+
+def detect_ssh_wsl_target() -> tuple[str, str]:
+    """Auto-discover Antigravity WSL distro & user from ~/.ssh/config ProxyCommand (`wsl.exe -d <D> -u <U>`)."""
+    ssh_cfg = Path.home() / ".ssh" / "config"
+    if not ssh_cfg.is_file():
+        return "", ""
+    txt = ssh_cfg.read_text(encoding="utf-8", errors="replace")
+    m = re.search(r"ProxyCommand[^\r\n]*wsl\.exe[^\r\n]*-d\s+([^\s]+)[^\r\n]*-u\s+([^\s]+)", txt, re.I)
+    if m:
+        return m.group(1).strip(), m.group(2).strip()
+    return "", ""
+
+
+def resolve_wsl_target(cfg_distro: str, cfg_user: str, running: list[str], *, kind: str) -> tuple[str, str]:
+    if cfg_distro != "auto" and cfg_user != "auto":
+        return cfg_distro, cfg_user
+    if kind == "antigravity":
+        d, u = detect_ssh_wsl_target()
+        return (d if cfg_distro == "auto" else cfg_distro), (u if cfg_user == "auto" else cfg_user)
+    if kind == "zcode":
+        z_distros = [d for d in running if "zcode" in d.lower()]
+        d = z_distros[0] if z_distros else ""
+        # Empty user lets wsl.exe use the distro's default user configured in /etc/wsl.conf
+        u = "" if cfg_user == "auto" else cfg_user
+        return (d if cfg_distro == "auto" else cfg_distro), u
+    return "", ""
 
 
 def is_process_running(image_name: str) -> bool:
@@ -71,19 +107,25 @@ def run_once(spec_path: Path, *, allow_prewarm: bool = True, allow_zcode_reap: b
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
     state = json.loads(STATE_FILE.read_text(encoding="utf-8")) if STATE_FILE.is_file() else {}
+    running = list_running_wsl_distros()
 
     events: list[str] = []
 
     # 1. Antigravity version drift -> trigger parallel pre-warm ONLY when version changed
     local_agy_ver = reconcile.detect_local_agy_version()
     last_agy_ver = str(state.get("last_prewarmed_agy_version", ""))
-    if local_agy_ver and local_agy_ver != last_agy_ver:
+    wa = spec["wsl_and_antigravity"]
+    agy_distro, agy_user = resolve_wsl_target(
+        wa.get("antigravity_wsl_distro", "auto"),
+        wa.get("antigravity_wsl_user", "auto"),
+        running,
+        kind="antigravity",
+    )
+    if local_agy_ver and agy_distro and agy_user and local_agy_ver != last_agy_ver:
         if allow_prewarm:
-            distro = spec["wsl_and_antigravity"]["antigravity_wsl_distro"]
-            user = spec["wsl_and_antigravity"]["antigravity_wsl_user"]
             prewarm_script = REPO_ROOT / "scripts" / "wsl_agy_prewarm.py"
             r = subprocess.run(
-                [sys.executable, "-X", "utf8", str(prewarm_script), "--distro", distro, "--user", user, "--mode", "all"],
+                [sys.executable, "-X", "utf8", str(prewarm_script), "--distro", agy_distro, "--user", agy_user, "--mode", "all"],
                 capture_output=True,
                 text=True,
             )
@@ -94,21 +136,25 @@ def run_once(spec_path: Path, *, allow_prewarm: bool = True, allow_zcode_reap: b
                 events.append(f"prewarm_failed:{local_agy_ver}:rc={r.returncode}")
         else:
             events.append(f"antigravity_version_drift_detected:{last_agy_ver or 'none'}->{local_agy_ver}")
+    elif not agy_distro:
+        events.append("antigravity_wsl_ssh_not_configured_skip")
     else:
         events.append(f"antigravity_version_synced:{local_agy_ver or 'none'}")
 
     # 2. Idle ZCode WSL daemon RAM reclaim (zero wakeup!)
-    z_distro = spec["wsl_and_antigravity"].get("zcode_idle_reap_distro", "")
-    z_user = spec["wsl_and_antigravity"].get("zcode_idle_reap_user", "")
-    running = list_running_wsl_distros()
-    if allow_zcode_reap and z_distro and z_user and (z_distro in running):
+    z_distro, z_user = resolve_wsl_target(
+        wa.get("zcode_idle_reap_distro", "auto"),
+        wa.get("zcode_idle_reap_user", "auto"),
+        running,
+        kind="zcode",
+    )
+    if allow_zcode_reap and z_distro and (z_distro in running):
         if not is_process_running("ZCode.exe"):
-            r_stop = subprocess.run(
-                ["wsl.exe", "-d", z_distro, "-u", z_user, "--exec", "bash", "-lc",
-                 "if [ -x ~/.zcode/server/bin/zcode ]; then ~/.zcode/server/bin/zcode stop --json 2>/dev/null || true; fi"],
-                capture_output=True,
-                timeout=20,
-            )
+            cmd = ["wsl.exe", "-d", z_distro]
+            if z_user:
+                cmd += ["-u", z_user]
+            cmd += ["--exec", "bash", "-lc", "if [ -x ~/.zcode/server/bin/zcode ]; then ~/.zcode/server/bin/zcode stop --json 2>/dev/null || true; fi"]
+            r_stop = subprocess.run(cmd, capture_output=True, timeout=20)
             events.append(f"zcode_idle_reap:{z_distro}:rc={r_stop.returncode}")
         else:
             events.append(f"zcode_active_skip_reap:{z_distro}")
@@ -137,21 +183,19 @@ def run_once(spec_path: Path, *, allow_prewarm: bool = True, allow_zcode_reap: b
 
 
 def install_task(approve: bool, backup_dir: Path) -> int:
-    pyw = Path(r"D:\Python314\current\pythonw.exe")
+    pyw = Path(sys.executable).with_name("pythonw.exe")
     if not pyw.is_file():
-        pyw = Path(sys.executable).with_name("pythonw.exe")
-        if not pyw.is_file():
-            pyw = Path(sys.executable)
+        pyw = Path(sys.executable)
     script = REPO_ROOT / "scripts" / "sentinel.py"
     xml_out = backup_dir / f"{TASK_NAME}.xml"
     ps_cmd = (
         "$ErrorActionPreference = 'Stop'; "
-        f"$userId = \"$env:USERDOMAIN\\$env:USERNAME\"; "
+        "$userId = \"$env:USERDOMAIN\\$env:USERNAME\"; "
         f"$act = New-ScheduledTaskAction -Execute '{pyw}' -Argument '\"{script}\" --once'; "
-        f"$t1 = New-ScheduledTaskTrigger -AtLogOn -User $userId; "
-        f"$t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1); "
-        f"$pr = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited; "
-        f"$set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 15); "
+        "$t1 = New-ScheduledTaskTrigger -AtLogOn -User $userId; "
+        "$t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1); "
+        "$pr = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited; "
+        "$set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 15); "
         f"Register-ScheduledTask -TaskName '{TASK_NAME}' -Action $act -Trigger @($t1,$t2) -Principal $pr -Settings $set -Force | Out-Null; "
         f"Export-ScheduledTask -TaskName '{TASK_NAME}' | Out-File -FilePath '{xml_out}' -Encoding UTF8; "
         f"Write-Output 'TASK_INSTALLED={TASK_NAME}'"
@@ -178,12 +222,15 @@ def uninstall_task(approve: bool) -> int:
         capture_output=True,
         text=True,
     )
-    print(r.stdout.strip(), r.stderr.strip())
+    if r.stdout.strip():
+        print(r.stdout.strip())
+    if r.stderr.strip():
+        print(r.stderr.strip(), file=sys.stderr)
     return r.returncode
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Harness Foundry v2.0 Zero-Wakeup Self-Healing Sentinel")
+    ap = argparse.ArgumentParser(description="Harness Foundry v2.0 Portable Zero-Wakeup Self-Healing Sentinel")
     ap.add_argument("--spec", type=Path, default=reconcile.DEFAULT_SPEC)
     ap.add_argument("--once", action="store_true", help="Run one sentinel pass")
     ap.add_argument("--no-prewarm", action="store_true", help="Detect Antigravity drift without running prewarm")

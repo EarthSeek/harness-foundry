@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-08",
+  "updated_at": "2026-12-20",
   "items": [
     {
       "id": "WIN-P0-01",
@@ -23,8 +23,8 @@
       "priority": "L1",
       "title_zh": "安装 rg / fd / uv 并配置 UTF-8、.ripgreprc 与同卷 UV_CACHE_DIR",
       "title_en": "Install rg / fd / uv with UTF-8, .ripgreprc truncation, and same-volume UV_CACHE_DIR",
-      "why_zh": "避免 Get-ChildItem/Select-String 慢速遍历与超长压缩行刷爆上下文；同卷 UV_CACHE_DIR 提速 1.52× 并消除硬链接退化。注意：Codex elevated 沙箱账户无权读取每用户 %LOCALAPPDATA% 下的 WinGet rg/fd 与 %USERPROFILE%\\.ripgreprc，Codex 用户需将 rg/fd 与 ripgreprc 放在沙箱可读的系统/工具目录（如 C:\\Tools\\bin 与 C:\\ProgramData\\ripgrep\\ripgreprc）。",
-      "why_en": "Replaces slow Get-ChildItem/Select-String scans and caps minified line explosions; same-volume UV_CACHE_DIR speeds installs 1.52x. Critical for Codex elevated sandbox: per-user %LOCALAPPDATA% WinGet rg/fd and %USERPROFILE%\\.ripgreprc are unreadable to CodexSandboxUsers — place rg/fd & ripgreprc in a sandbox-readable machine path (e.g. C:\\Tools\\bin & C:\\ProgramData\\ripgrep\\ripgreprc).",
+      "why_zh": "避免 Get-ChildItem/Select-String 慢速遍历与超长压缩行刷爆上下文；同卷 UV_CACHE_DIR 提速 1.52× 并消除硬链接退化。注意两项安全要点：① Codex elevated 沙箱无权读取每用户 %LOCALAPPDATA% 下的 WinGet rg/fd 与 %USERPROFILE%\\.ripgreprc，需镜像至 C:\\Tools\\bin 与 C:\\ProgramData\\ripgrep\\ripgreprc；② 在 C:\\ 或 D:\\ 下建目录会继承 Authenticated Users:(M)/(F)，必须用 icacls /inheritance:r 断继承并仅授予 SYSTEM/Admins:F 与 Users/CodexSandboxUsers/ALL APPLICATION PACKAGES:RX，防止沙箱反向覆写工具。",
+      "why_en": "Replaces slow Get-ChildItem/Select-String scans and caps minified line explosions; same-volume UV_CACHE_DIR speeds installs 1.52x. Two critical Windows sandbox rules: (1) per-user %LOCALAPPDATA% WinGet rg/fd and %USERPROFILE%\\.ripgreprc are unreadable to CodexSandboxUsers — mirror to C:\\Tools\\bin and C:\\ProgramData\\ripgrep\\ripgreprc; (2) break NTFS inheritance (/inheritance:r) to strip inherited Authenticated Users:(M)/(F) write ACEs so sandboxed processes cannot overwrite mirrored tools.",
       "check_cmd": "rg --version; fd --version; uv --version; [Environment]::GetEnvironmentVariable('PYTHONUTF8','User'); [Environment]::GetEnvironmentVariable('UV_CACHE_DIR','User')",
       "fix_zh": "winget 安装 BurntSushi.ripgrep.MSVC、sharkdp.fd、astral-sh.uv；持久化 User 级 PYTHONUTF8=1、PYTHONIOENCODING=utf-8、RIPGREP_CONFIG_PATH 与同工作区盘符的 UV_CACHE_DIR。",
       "fix_en": "Install rg/fd/uv via winget; persist User PYTHONUTF8=1, PYTHONIOENCODING=utf-8, RIPGREP_CONFIG_PATH (--max-columns=150 --smart-case), and UV_CACHE_DIR on the workspace volume.",
@@ -286,6 +286,21 @@
       "rollback_zh": "删除 ~/.bashrc 守卫、清空环境变量并用备份还原 settings.json。",
       "rollback_en": "Remove ~/.bashrc guard, clear env vars, and restore settings.json backup.",
       "evidence_ids": ["EV-H01", "EV-H02", "EV-H03"]
+    },
+    {
+      "id": "OC-L1-01",
+      "scope": "opencode",
+      "priority": "L1",
+      "title_zh": "OpenCode 绑定系统级 pwsh、部署版本自适配 opencode.cmd 并零复制挂载 ~/.agents/skills",
+      "title_en": "Bind OpenCode to system-wide pwsh, add version-resilient opencode.cmd shim, and mount ~/.agents/skills",
+      "why_zh": "OpenCode Desktop 内置 CLI 位于带版本号的 %APPDATA%\\ai.opencode.desktop\\cli\\<ver>-x64\\，默认不在 PATH 且升级会换目录；通过 C:\\Tools\\bin\\opencode.cmd 动态解析最新版并配 \"shell\": \"pwsh\"，即可零维护复用 PS 7.6.10 MSI 与全部 4 项跨端 Skill。",
+      "why_en": "OpenCode Desktop bundles its CLI under versioned %APPDATA%\\ai.opencode.desktop\\cli\\<ver>-x64\\ (not on PATH and shifts every upgrade); a dynamic C:\\Tools\\bin\\opencode.cmd wrapper plus \"shell\": \"pwsh\" ensures upgrade-proof CLI access, PS 7.6.10 MSI, and AAIF Skills.",
+      "check_cmd": "where.exe opencode; Get-Content \"$env:USERPROFILE\\.config\\opencode\\opencode.jsonc\" -ErrorAction SilentlyContinue | Select-String 'shell'",
+      "fix_zh": "在 ~/.config/opencode/opencode.jsonc 设 \"shell\": \"pwsh\"；在加固的 C:\\Tools\\bin\\opencode.cmd 写入版本自适配启动脚本；确认 ~/.agents/skills/ 含 4 项 Skill NTFS Junction。",
+      "fix_en": "Set \"shell\": \"pwsh\" in ~/.config/opencode/opencode.jsonc; place the dynamic opencode.cmd wrapper in hardened C:\\Tools\\bin; verify ~/.agents/skills/ NTFS Junctions.",
+      "rollback_zh": "删除 C:\\Tools\\bin\\opencode.cmd 并还原 opencode.jsonc 备份。",
+      "rollback_en": "Remove C:\\Tools\\bin\\opencode.cmd and restore the opencode.jsonc backup.",
+      "evidence_ids": ["EV-H18", "EV-PS03"]
     }
   ]
 }

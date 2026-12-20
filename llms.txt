@@ -1,6 +1,6 @@
 # Harness Foundry — Windows & WSL2 AI Agent Execution Optimization (`EarthSeek/harness-foundry`)
 
-> Empirical, reproducible, step-by-step optimization toolkit for Windows 11 & WSL2 AI coding agents (Codex, Antigravity, DeepSeek Harness / DSH, Tencent WorkBuddy, Zhipu ZCode, Claude Code).
+> Empirical, reproducible, step-by-step optimization toolkit for Windows 11 & WSL2 AI coding agents (Codex, Antigravity, DeepSeek Harness / DSH, Tencent WorkBuddy, OpenCode, Zhipu ZCode, Claude Code).
 > Every optimization is backed by controlled Before-vs-After benchmarks and real A/B Token measurements — zero model downgrade, zero reasoning downgrade, zero sandbox/AV weakening.
 
 ## Mandatory Agent Protocol (When a User Sends You This Repo)
@@ -16,7 +16,7 @@ Follow these 3 phases strictly in order. Do NOT skip Phase 1 or mutate host conf
 1. Run the single-entry read-only auditor:
    `python -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json`
    (Use `--lang en` for English users.)
-2. The script automatically probes the user's machine (PowerShell 7 MSI vs MSIX, `rg`/`fd`/`uv`/Git/UTF-8, `.ripgreprc`, WSL2 distros/`appendWindowsPath`/`bwrap`, and which of the 6 Harnesses are installed), records real `Before` micro-benchmarks, writes `baseline.json`, and prints a prioritized checklist (`P0 -> L1 -> L2 -> L3`).
+2. The script automatically probes the user's machine (PowerShell 7 MSI vs MSIX, `rg`/`fd`/`uv`/Git/UTF-8, `.ripgreprc`, WSL2 distros/`appendWindowsPath`/`bwrap`, and which of the 7 Harnesses are installed), records real `Before` micro-benchmarks, writes `baseline.json`, and prints a prioritized checklist (`P0 -> L1 -> L2 -> L3`).
 3. Present the concise **Before Summary** and prioritized action table to the user, and **STOP to ask which steps the user approves applying**.
 
 ### Phase 2: Step-by-Step Optimize + Immediate Before/After Visual Proof
@@ -41,7 +41,7 @@ After all approved steps finish:
 - Report every failure or skipped step honestly; never fabricate benchmark numbers.
 
 ## Repository Map
-- [README.md](README.md): Simplified Chinese primary guide (Executive Summary + Step-Embedded Before/After SVGs + 6-Harness guide).
+- [README.md](README.md): Simplified Chinese primary guide (Executive Summary + Step-Embedded Before/After SVGs + 7-Harness guide).
 - [README.en.md](README.en.md): Pure English primary guide (identical structure with pure-English SVGs).
 - [scripts/audit.py](scripts/audit.py): Single-entry zero-dependency Python auditor & step-by-step Before/After visualizer.
 - [scripts/reconcile.py](scripts/reconcile.py): Declarative desired-state reconciler (`--mode plan | verify | apply-user`) with live negative non-elevated write-refusal testing against `spec/desired-state.json`.
@@ -50,12 +50,12 @@ After all approved steps finish:
 - [scripts/render_visuals.py](scripts/render_visuals.py): Pure-stdlib bilingual (`zh` / `en`) SVG, terminal bar, and minimal HTML summary renderer.
 - [data/comparisons/step-before-after.json](data/comparisons/step-before-after.json): Structured Before-vs-After empirical metrics for Steps 1-5.
 - [data/comparisons/codex-ab-token-runs.json](data/comparisons/codex-ab-token-runs.json): Controlled on-device Codex (`gpt-6-luna`, `high`) paired A/B real Token, latency, and quality-gate runs.
-- [data/playbooks/optimization-playbooks.json](data/playbooks/optimization-playbooks.json): Prioritized (`P0/L1/L2/L3/P3`) playbooks across Windows, WSL2, and all 6 Harnesses.
-- [data/compatibility/harnesses-matrix.json](data/compatibility/harnesses-matrix.json): 6-Harness Windows + WSL2 compatibility matrix.
+- [data/playbooks/optimization-playbooks.json](data/playbooks/optimization-playbooks.json): Prioritized (`P0/L1/L2/L3/P3`) playbooks across Windows, WSL2, and all 7 Harnesses.
+- [data/compatibility/harnesses-matrix.json](data/compatibility/harnesses-matrix.json): 7-Harness Windows + WSL2 compatibility matrix.
 - [.agents/skills/windows-agent-preflight/SKILL.md](.agents/skills/windows-agent-preflight/SKILL.md): Reusable Windows preflight Skill (AAIF standard).
 - [.agents/skills/wsl2-agent-preflight/SKILL.md](.agents/skills/wsl2-agent-preflight/SKILL.md): Reusable WSL2 preflight Skill (AAIF standard).
 - [.agents/skills/windows-wsl-dual-track-routing/SKILL.md](.agents/skills/windows-wsl-dual-track-routing/SKILL.md): Reusable Windows GUI + WSL2 dual-track routing Skill.
 - [.agents/skills/windows-agent-toolchain-remediation/SKILL.md](.agents/skills/windows-agent-toolchain-remediation/SKILL.md): Reusable multi-Harness toolchain, WinGet ACL, PATH, Python stub, and security-boundary remediation Skill.
-- [docs/harnesses/](docs/harnesses/README.md): Per-Harness deep guides (Codex, Antigravity, DeepSeek Harness, WorkBuddy, ZCode, Claude Code).
+- [docs/harnesses/](docs/harnesses/README.md): Per-Harness deep guides (Codex, Antigravity, DeepSeek Harness, WorkBuddy, OpenCode, ZCode, Claude Code).
 - [research/EVIDENCE_LEDGER.md](research/EVIDENCE_LEDGER.md): Evidence grading ledger (A/B/C/D) and version applicability windows.
 - [research/UPSTREAM_REUSE.md](research/UPSTREAM_REUSE.md): Upstream reuse registry (preventing wheel reinvention).

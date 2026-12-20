@@ -1,0 +1,62 @@
+# OpenCode 专项优化方案（OpenCode Desktop + `opencode-cli`）
+
+- **文档状态**：`Stage E / v2.0.1 OpenCode Desktop 2.5.1 实机配置、Skills 与 CLI 封装验收已完成（2026-12-20）`
+- **本机实测版本**：OpenCode Desktop（`OPENCODE_CLIENT=desktop`）内置 CLI **`2.5.1-x64`**（位于 `%APPDATA%\ai.opencode.desktop\cli\2.5.1-x64\opencode-cli.exe`）
+- **关联证据**：`EV-H18`、`EV-PS03`、`EV-T11`
+
+---
+
+## 1. 架构与执行器摘要
+
+- **双形态关系**：OpenCode Desktop 将独立版本的 `opencode-cli.exe` 托管于 `%APPDATA%\ai.opencode.desktop\cli\<version>-x64\`；桌面端默认不会把该版本目录写入系统 `PATH`，因此在外部终端或脚本中执行 `where.exe opencode` 默认返回 `NOT_FOUND`。
+- **Windows 执行 Shell 与配置**：
+  - 全局配置文件：`%USERPROFILE%\.config\opencode\opencode.jsonc`；支持通过 `"shell": "pwsh"` 显式绑定至系统级 PowerShell `7.6.10 LTS MSI`（`C:\Program Files\PowerShell\7\pwsh.exe`），避免落回 PS 5.1。
+  - 控制台编码注意：实测 OpenCode 启动的 `pwsh` 子进程默认继承中文 Windows 代码页 `936 / gb2312`；跨工具调用 UTF-8 源码或 `icacls`/`wsl.exe` 输出时，建议统一使用 `python -X utf8` 或脚本内显式 UTF-8 解码，避免依赖隐式控制台编码。
+- **规则与跨端 Skills 发现**：
+  - 规则加载：支持项目根 `AGENTS.md` 与用户全局 `%USERPROFILE%\.claude\CLAUDE.md`（无需新增重复规则文件）。
+  - AAIF Agent Skills：原生扫描 `%USERPROFILE%\.agents\skills\`（实机验证经免管理员 NTFS Junction 挂载的 4 项 Skill 全部可见并可自然语言触发）。
+- **安全边界与环境变量卫生（实测）**：
+  - OpenCode Desktop 子进程在宿主当前用户权限下运行（无 Windows AppContainer / MXC 内核沙箱），详见 [`cross-harness-security-boundaries.md`](../../.agents/skills/windows-agent-toolchain-remediation/references/cross-harness-security-boundaries.md)；
+  - 经 `audit.ps1` 实测，OpenCode 子进程环境变量 **不暴露** API Token/密钥类变量（`proc_env_has_token_vars=false`），且 **不注入** 临时 shim 路径（`proc_path_has_harness_shim=false`），非常适合作为跨 Harness 只读复核与受控本机工程执行器。
+
+---
+
+## 2. L1 必做方案（完全可逆）
+
+1. **绑定系统级 PowerShell 7 LTS MSI（`EV-H18`、`EV-PS03`）**
+   - 在 `%USERPROFILE%\.config\opencode\opencode.jsonc` 中确认 `"shell": "pwsh"`，确保命中 `C:\Program Files\PowerShell\7\pwsh.exe`（`7.6.10+`）。
+   - 验证：`pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'`。
+2. **部署版本自适配 `opencode.cmd` 包装器（解决 CLI 不在 PATH 且免升级断链）**
+   - 不应硬编码 `%APPDATA%\ai.opencode.desktop\cli\2.5.1-x64` 到系统 PATH（桌面端每次升级版本号都会变化）；
+   - 在已加固只读的 `C:\Tools\bin\opencode.cmd` 放置动态查找脚本，每次调用自动定位 `%APPDATA%\ai.opencode.desktop\cli\*\opencode-cli.exe` 最新版本并透传参数 `%*`：
+     ```cmd
+     @echo off
+     setlocal enabledelayedexpansion
+     set "OC_CLI="
+     for /f "delims=" %%D in ('dir /b /ad /o-n "%APPDATA%\ai.opencode.desktop\cli" 2^>nul') do (
+       if not defined OC_CLI if exist "%APPDATA%\ai.opencode.desktop\cli\%%D\opencode-cli.exe" (
+         set "OC_CLI=%APPDATA%\ai.opencode.desktop\cli\%%D\opencode-cli.exe"
+       )
+     )
+     if not defined OC_CLI (
+       echo [opencode.cmd] opencode-cli.exe not found under "%APPDATA%\ai.opencode.desktop\cli" 1>&2
+       exit /b 127
+     )
+     "%OC_CLI%" %*
+     ```
+   - 验收：`where.exe opencode` 返回 `C:\Tools\bin\opencode.cmd`，`opencode --version` 返回 `2.5.1`（`RC=0`）。
+3. **零复制挂载跨端 Agent Skills**
+   - 通过免管理员 NTFS Junction 将本仓库 `.agents/skills/*` 挂载至 `%USERPROFILE%\.agents\skills\*`，与 Codex、DSH、Antigravity、WorkBuddy、ZCode 共享单一事实源。
+4. **回退**
+   - 删除 `C:\Tools\bin\opencode.cmd`（无需改写 PATH）；按备份还原 `%USERPROFILE%\.config\opencode\opencode.jsonc`；用 `rmdir` 卸载对应 NTFS Junction（不删除源目录）。
+
+---
+
+## 3. 安全边界与协同定位
+
+| 维度 | 实测状态（2026-12-20） | 建议分工 |
+|---|---|---|
+| **Windows 沙箱级别** | 宿主用户级执行（无 AppContainer / MXC 内核沙箱） | 适合受信任代码库开发、跨端只读审计（如独立复核报告）与交互式工程 |
+| **子进程密钥/PATH 卫生** | `proc_env_has_token_vars=false`、`proc_path_has_harness_shim=false` | 优于在子进程环境直接暴露平台 Token 的客户端，仍须严守“不打印凭据”红线 |
+| **不信任/高危命令执行** | 缺少 OS 内核写边界 | 建议交由 **Codex（Windows `elevated`/MXC 沙箱）** 或 **Antigravity（WSL2 Linux Namespace 沙箱）** 执行 |
+| **自动化验证** | 已纳入 `scripts/audit.py`、`scripts/reconcile.py` 与 `spec/desired-state.json` | 每次运行 `reconcile.py --mode verify` 自动核验 CLI 可解析性与 `opencode.jsonc` 配置 |

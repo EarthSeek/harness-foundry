@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  validate:
-    name: Schema, Zero-PII, Links, Raw SHA-256 & Skills Gate
+  validate-linux:
+    name: Linux — Schema, Zero-PII, Links, Raw SHA-256, Skills & Unit Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -21,5 +21,38 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run unified stdlib-only validator
+      - name: Compile-check all Python scripts
+        run: python3 -X utf8 -m py_compile scripts/*.py bench/*.py tests/*.py
+
+      - name: Run unified stdlib-only repo validator
         run: python3 -X utf8 bench/validate_repo.py
+
+      - name: Run cross-platform stdlib unit tests
+        run: python3 -X utf8 -m unittest discover -s tests -v
+
+  validate-windows:
+    name: Windows — Unit Tests & ConstrainedLanguage Skill Smoke
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unified repo validator on Windows
+        run: python -X utf8 bench/validate_repo.py
+
+      - name: Run unit tests on Windows
+        run: python -X utf8 -m unittest discover -s tests -v
+
+      - name: Smoke-test preflight.ps1 & audit.ps1 under real ConstrainedLanguage
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          pwsh -NoLogo -NoProfile -NonInteractive -Command '$ExecutionContext.SessionState.LanguageMode = "ConstrainedLanguage"; & ".agents/skills/windows-agent-preflight/scripts/preflight.ps1" -Format kv' | Select-Object -First 25
+          if ($LASTEXITCODE -ne 0) { throw "preflight.ps1 failed under ConstrainedLanguage: $LASTEXITCODE" }
+          pwsh -NoLogo -NoProfile -NonInteractive -Command '$ExecutionContext.SessionState.LanguageMode = "ConstrainedLanguage"; & ".agents/skills/windows-agent-toolchain-remediation/scripts/audit.ps1"' | Select-Object -First 25
+          if ($LASTEXITCODE -ne 0) { throw "audit.ps1 failed under ConstrainedLanguage: $LASTEXITCODE" }

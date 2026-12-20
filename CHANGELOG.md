@@ -2,6 +2,20 @@
 
 All notable empirical milestones, architectural decisions, and repository releases are documented in this file.
 
+## [2.0.1] - 2026-12-20 — 7-Harness Parity (+OpenCode), Portable Auto-Discovery Spec, Cross-Platform Unit Tests & Dual-OS CI
+
+### Changed & Added
+- **First-Class 7th Harness — OpenCode (`docs/harnesses/opencode.md`, `EV-H18`, `OC-L1-01`)**:
+  - Upgraded repository coverage from 6 → **7 Harnesses** (**Codex, Antigravity, DSH, WorkBuddy, OpenCode, ZCode, Claude Code**) across `docs/harnesses/`, `data/compatibility/harnesses-matrix.json`, `data/playbooks/optimization-playbooks.json` (20 playbooks), `scripts/audit.py`, `scripts/reconcile.py`, `spec/desired-state.json`, `llms.txt`, `README.md`, `README.en.md`, `docs/AGENT_SELF_AUDIT_PROMPT.md`, and `windows-agent-preflight/SKILL.md`.
+- **100% Portable Desired-State Engine (`spec/desired-state.json`, `scripts/reconcile.py`, `scripts/sentinel.py`, `schemas/desired-state.schema.json`)**:
+  - Replaced all workstation-specific `D:\` paths and personal WSL distro/user names with portable `auto:python_root` / `auto:git_root` / `auto:node_root` / `auto:uv_cache` tokens and dynamic `~/.ssh/config` `ProxyCommand` / WSL distro auto-discovery.
+  - Added graceful skipping for optional uninstalled Harnesses (WorkBuddy, DSH, OpenCode) and non-WSL machines, plus cross-platform `winreg` guard so unit tests run cleanly on Linux/macOS/Windows.
+- **Cross-Platform Stdlib Unit Tests & Dual-OS CI**:
+  - Added [`tests/test_harness_foundry.py`](tests/test_harness_foundry.py) (14 unit tests covering ACL non-admin-write regex, zero-hardcode portability gates, PII redaction, `auto:*` resolution, UTF-16LE `wsl.exe` decoding, SSH `ProxyCommand` parsing, 7-Harness matrix/playbook parity, and all Skills/JSON contracts).
+  - Upgraded [`.github/workflows/ci.yml`](.github/workflows/ci.yml) to dual-OS CI (`ubuntu-latest` + `windows-latest` with live `ConstrainedLanguage` smoke execution of `preflight.ps1` and `audit.ps1`).
+- **High-Star Open-Source README & Playbook Polish**:
+  - Upgraded [`README.md`](README.md), [`README.en.md`](README.en.md), [`data/playbooks/optimization-playbooks.json`](data/playbooks/optimization-playbooks.json), [`CONTRIBUTING.md`](CONTRIBUTING.md), and [`docs/SKILLS.md`](docs/SKILLS.md) with GitHub CI/MIT/AAIF badges, 3-command CLI quickstart, `R-01` additive-ACL hardening warning, updated 7-Harness matrix (keeping ZCode transparently marked `Unverified`), and explicit Safety & Rollback guarantees.
+
 ## [2.0.0] - 2026-12-20 — Declarative Desired-State Engine, Additive-ACL Closure, 643× DSH Fast-Path & Zero-Wakeup Sentinel
 
 ### Added

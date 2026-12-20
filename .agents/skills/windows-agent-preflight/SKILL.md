@@ -3,7 +3,7 @@ name: windows-agent-preflight
 description: >-
   Run a zero-write, zero-credential-leak passive preflight audit on a Windows 11
   workstation before optimizing or troubleshooting AI coding agents (Codex,
-  Antigravity, Claude Code, DeepSeek Harness, ZCode, WorkBuddy). Use when a user
+  Antigravity, Claude Code, DeepSeek Harness, OpenCode, ZCode, WorkBuddy). Use when a user
   asks to audit, diagnose, or optimize their Windows AI agent execution environment
   (PowerShell version/MSIX ACL, UTF-8 encoding, rg/fd/uv/Git settings, bash PATH
   order, CC Switch traps, or OS sandbox eligibility).
@@ -37,7 +37,7 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
 
 Replace `<skill-dir>` with the directory containing this `SKILL.md`. The script inspects **both** the active Harness process `PATH` (preserving shims such as `.desktop-bin` or bundled runtimes) and the persisted `Machine + User` registry `PATH` without overwriting host `PATH` first.
 
-> Optional (only when `cwd` is the `windows-agent-optimization` repository root and `Test-Path scripts/audit.py` is true): you may also run `python -X utf8 scripts/audit.py --phase baseline --lang zh` for repository-level Before/After visual reporting. Do not invoke `scripts/audit.py` from outside that repository.
+> Optional (only when `cwd` is the `harness-foundry` repository root and `Test-Path scripts/audit.py` is true): you may also run `python -X utf8 scripts/audit.py --phase baseline --lang zh` for repository-level Before/After visual reporting. Do not invoke `scripts/audit.py` from outside that repository.
 
 ### Step 2: Interpret Findings Against Verified Rules
 

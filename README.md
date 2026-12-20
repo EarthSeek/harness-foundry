@@ -1,10 +1,15 @@
-# Windows AI Agent 执行优化（实证对比 · 逐步可视化 · AI 即插即用）
+# Harness Foundry — Windows & WSL2 AI Agent 执行优化与自愈底座
 
-**简体中文** | [English](README.en.md) | [AI 机器入口 `llms.txt`](llms.txt) | [一键提示词](docs/AGENT_SELF_AUDIT_PROMPT.md)
+[![Repo Validation CI](https://github.com/EarthSeek/harness-foundry/actions/workflows/ci.yml/badge.svg)](https://github.com/EarthSeek/harness-foundry/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.10+ Stdlib Only](https://img.shields.io/badge/Python-3.10%2B%20Stdlib%20Only-3776AB.svg)](scripts/audit.py)
+[![Agent Skills: AAIF](https://img.shields.io/badge/Agent%20Skills-agentskills.io-00A86B.svg)](docs/SKILLS.md)
+
+**简体中文** | [English](README.en.md) | [AI 机器入口 `llms.txt`](llms.txt) | [一键提示词](docs/AGENT_SELF_AUDIT_PROMPT.md) | [4 项跨端 Skills](docs/SKILLS.md)
 
 > **让 Windows 11 与 WSL2 上的 AI 编程 Agent 跑得更快、更省 Token、更稳不报错——且绝不降模型、不降思考强度、不关闭系统沙箱。**
 >
-> 全面覆盖 **OpenAI Codex、DeepSeek Harness (DSH)、腾讯 WorkBuddy、Google Antigravity、智谱 ZCode、Anthropic Claude Code** 六款主流 Harness。仓库内**所有数据与图表均为同机控制变量「优化前 vs 优化后」实测对比**，无无关历史陈列、无花哨前端负担。
+> 全面覆盖 **OpenAI Codex、DeepSeek Harness (DSH)、腾讯 WorkBuddy、Google Antigravity、OpenCode、智谱 ZCode、Anthropic Claude Code** 七款主流 Harness。仓库内**所有数据与图表均为同机控制变量「优化前 vs 优化后」实测对比**，无无关历史陈列、无花哨前端负担。
 
 ---
 
@@ -20,7 +25,20 @@
 4. 第三阶段（全景总结）：全部批准步骤完成后，运行 `python -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang zh` 输出总结对比可视化报告。
 ```
 
-> 同样支持通过标准 Agent Skills 分发（`.agents/skills/`，兼容 Codex / Antigravity / DSH / Claude Code / ZCode / WorkBuddy）。
+> 同样支持通过标准 Agent Skills 分发（4 项实证 Skill 位于 [`.agents/skills/`](docs/SKILLS.md)，兼容 Codex / Antigravity / DSH / OpenCode / Claude Code / ZCode / WorkBuddy）。
+
+### 三条命令零依赖直跑（不经 AI 也能 1 分钟自检）
+
+```powershell
+# 1. 只读摸底基线 + 优先级清单（零写入、零冷启 WSL、零密钥输出）
+python -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json
+
+# 2. v2.0 声明式期望状态验证（自动发现本机 Python/Git/Node/uv 路径，含负向非提权拒写测试）
+python -X utf8 scripts/reconcile.py --mode verify
+
+# 3. 零唤醒后台自愈哨兵单次体检（可选 --install-task --approve 注册登录/每小时自动预热与漂移检测）
+python -X utf8 scripts/sentinel.py --once
+```
 
 ---
 
@@ -62,8 +80,9 @@
   1. 默认 Windows 环境缺少 `rg` 与 `fd`，Agent 退回 PowerShell `Get-ChildItem -Recurse` / `Select-String` 或 `git grep` 慢速扫描；
   2. **真机新发现（Codex 沙箱隐藏大坑）**：即使通过默认 `winget` 安装了 `rg`/`fd`，它们默认落在每用户 `%LOCALAPPDATA%\Microsoft\WinGet\Packages\`，**Codex Windows `elevated` 沙箱账户无权访问该目录**，沙箱内运行 `rg` 仍会报「术语 `rg` 不会被识别」并回退 `git grep` 把数百 KB 的压缩 JS 灌入上下文！
 - **怎么做**：
-  1. 安装 `rg` 与 `fd`（若使用 Codex Windows 沙箱，请放至沙箱可读目录如 `C:\Tools\bin` 并加入系统 PATH）；
-  2. 配置全局 `.ripgreprc`（`--max-columns=240`、`--max-columns-preview`、`--smart-case`，忽略构建产物与三方目录）并设置环境变量 `RIPGREP_CONFIG_PATH`（Codex 沙箱用户放 `C:\ProgramData\ripgrep\ripgreprc`）。
+  1. 安装 `rg` 与 `fd`（若使用 Codex Windows 沙箱，请镜像至 `C:\Tools\bin` 并加入系统 PATH，**保留 WinGet 原安装**）；
+  2. **关键安全要点（NTFS 叠加 ACL 陷阱）**：在 `C:\`、`D:\` 或 `C:\ProgramData` 下新建目录会默认继承 `Authenticated Users:(M)/(F)` 或 `Users:(W)`，仅做 `icacls /grant RX` 无法撤销写权！务必用 `icacls /inheritance:r` 断继承并按 `C:\Program Files\` 模板仅授予 `SYSTEM/Administrators:F` 与 `Users/CodexSandboxUsers/ALL APPLICATION PACKAGES:RX`，再用 `scripts/reconcile.py --mode verify` 实测负向拒写通过（详见 [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md)）；
+  3. 配置全局 `.ripgreprc`（`--max-columns=150`、`--max-columns-preview`、`--smart-case`）并设置环境变量 `RIPGREP_CONFIG_PATH`（Codex 沙箱用户放 `C:\ProgramData\ripgrep\ripgreprc`）。
 - **精确回退**：移除新增 PATH 目录与 `RIPGREP_CONFIG_PATH` 环境变量。
 - **本步实机验证命令**：`python -X utf8 scripts/audit.py --phase step --step step2_search --baseline ./local-audit/baseline.json --lang zh`
 
@@ -123,17 +142,18 @@
 
 ---
 
-### 步骤 6（全六端专项）：DSH / WorkBuddy / Codex / Antigravity / ZCode / Claude Code 逐端优化前后对照
+### 步骤 6（全七端专项）：DSH / WorkBuddy / Codex / Antigravity / OpenCode / ZCode / Claude Code 逐端优化前后对照
 
 `scripts/audit.py` 会自动识别你本机实际装了哪几款 Harness，只推送与你相关的项。详细操作与精确回退命令见对应专页及 [`data/playbooks/optimization-playbooks.json`](data/playbooks/optimization-playbooks.json)：
 
 | Harness | 优化前常见坑 | 优化后达标状态 | 专项指南 |
 |---|---|---|---|
-| **DeepSeek Harness (DSH)** | 默认权限缺口（易回落全权限）；`minimal` 持久 `pwsh` 吞错；大仓未忽略无用目录阻塞首步 | 持久化 `DSH_PERMISSION_MODE=workspace-write`；用 `Standard` 模式 + `PS 7.6.10 MSI`；大仓精简 `.gitignore` | [`docs/harnesses/deepseek-harness.md`](docs/harnesses/deepseek-harness.md) |
-| **腾讯 WorkBuddy** | 误查旧目录 `.codebuddy` 漏掉真实 `.workbuddy`；误开自动降级模型优化；建 `CODEBUDDY.md` 跳过 `AGENTS.md` | 核查真实 `%USERPROFILE%\.workbuddy\settings.json` 文件沙箱生效、关闭自动降模、仅维护 `AGENTS.md`、CLI 隔离 `CODEBUDDY_CONFIG_DIR` | [`docs/harnesses/workbuddy.md`](docs/harnesses/workbuddy.md) |
-| **OpenAI Codex** | 每用户 MSIX `pwsh` 报 `Error 5`；每用户 `%LOCALAPPDATA%` WinGet `rg`/`fd` 沙箱内不可见；混挂 `\\wsl.localhost` | 系统级 `PS 7.6.10 MSI` + 沙箱可读 `rg`/`fd`/`.ripgreprc`；稳守 Windows 原生轨与 `elevated`/MXC 沙箱；限制并发线程 | [`docs/harnesses/codex.md`](docs/harnesses/codex.md) |
-| **Google Antigravity** | 并存 `GEMINI.md` 造成指令双重加载；WSL2 SSH 沙箱内 `~/.ripgreprc` 不可见报 `os error 2`；CC Switch 跳过 Junction | 仅保留 `AGENTS.md`；WSL2 强隔离盘配回环 SSH + `ProxyCommand` + `/etc/ripgreprc`（`0644`）；`antigravity-acp` 用真实目录实现双轨入账 | [`docs/harnesses/antigravity.md`](docs/harnesses/antigravity.md) |
-| **智谱 ZCode** | `System32\bash.exe` 抢占 PATH 触发冷启卡顿；退出桌面端后 WSL 守护进程滞留 1.5–1.8 GB 内存 | 核查 `nativeSearchEnhancementsEnabled`；WSL 盘补齐原生 CLI 底座；空闲时 `zcode stop --json` 一键回收内存 | [`docs/harnesses/zcode.md`](docs/harnesses/zcode.md) |
+| **DeepSeek Harness (DSH)** | 默认权限缺口（易被插件覆写为全权限）；非逆向目录每次工具调用白烧 `263 ms` 钩子进程；全局注入污染标准模式 | 标准模式纯净身份 + 6 行效率守则、`dsh-purge` 仅红队主/子智能体按需加载、UI 权限如实生效；`dsh-hooks-bridge` 进程内快路径 `263.5 ms → 0.41 ms`（**`643×`**） | [`docs/harnesses/deepseek-harness.md`](docs/harnesses/deepseek-harness.md) |
+| **腾讯 WorkBuddy** | `skillOverrides: user-invocable-only` 静默隐藏已挂载 Skill；误查 `.codebuddy`；建 `CODEBUDDY.md` 跳过 `AGENTS.md` | 清理意外 `skillOverrides`、核查 `%USERPROFILE%\.workbuddy\settings.json` 与进程内 Token 边界、关闭自动降模、仅维护 `AGENTS.md` | [`docs/harnesses/workbuddy.md`](docs/harnesses/workbuddy.md) |
+| **OpenAI Codex** | 每用户 MSIX `pwsh` 报 `Error 5`；每用户 `%LOCALAPPDATA%` WinGet `rg`/`fd` 沙箱不可见；`C:\Tools` 继承写权隐患 | 系统级 `PS 7.6.10 MSI` + 断继承加固 `C:\Tools\bin`（含 `CodexSandboxUsers` 与 `ALL APPLICATION PACKAGES:RX`）+ 负向拒写实测通过 | [`docs/harnesses/codex.md`](docs/harnesses/codex.md) |
+| **Google Antigravity** | 升级后单流拉 `267 MiB` 远端服务端必撞 15 分钟超时；`wslrelay` 抢占 OAuth 端口；WSL 沙箱不挂 `~/.ripgreprc` | 回环 SSH + `ProxyCommand` + `/etc/ripgreprc` + `localhostForwarding=false` + `2.42+` 动态并行预热器与零唤醒哨兵；`antigravity-acp` 用真实目录入账 CC Switch | [`docs/harnesses/antigravity.md`](docs/harnesses/antigravity.md) |
+| **OpenCode** | 内置 `opencode-cli.exe` 位于带版本号的 `%APPDATA%` 目录导致 `where opencode` 失败；默认子进程代码页 `936` 易乱码 | `~/.config/opencode/opencode.jsonc` 绑定 `"shell": "pwsh"`（`7.6.10 MSI`）+ 版本自适配 `C:\Tools\bin\opencode.cmd` 包装器 + `~/.agents/skills/` 4 项 Skill 实机验通（子进程 0 Token 泄漏） | [`docs/harnesses/opencode.md`](docs/harnesses/opencode.md) |
+| **智谱 ZCode** | 退出桌面端后 WSL 守护进程滞留 1.5–1.8 GB 内存；GUI-only 无无头 CLI | 核查 `nativeSearchEnhancementsEnabled`、WSL 盘补齐原生 CLI、哨兵自动回收闲置守护内存（`zcode stop --json`）；**运行态诚实标注未验证** | [`docs/harnesses/zcode.md`](docs/harnesses/zcode.md) |
 | **Anthropic Claude Code** | Git Bash 登录态加载 83 个 `__git*` 函数致冷启超 1 秒；Windows PS 工具双进程开销 | `~/.bashrc` 加 4 行非交互守卫（`83 → 0` 个，交互态完整保留）；按需 `CLAUDE_CODE_USE_POWERSHELL_TOOL=0`；全过程按需静态核查不擅自代启 | [`docs/harnesses/claude-code.md`](docs/harnesses/claude-code.md) |
 
 ---
@@ -152,7 +172,7 @@
 
 ```text
 harness-foundry/
-├── README.md                         # 100% 纯中文主入口（摘要 + 步骤内嵌对比 SVG + 六端指南）
+├── README.md                         # 100% 纯中文主入口（摘要 + 步骤内嵌对比 SVG + 七端指南）
 ├── README.en.md                      # 100% 纯英文主入口（1:1 对应纯英文对比 SVG）
 ├── llms.txt                          # 机器可读仓库地图（让外部任意 AI 10 秒接管标准 3 阶段流程）
 ├── AGENTS.md / CLAUDE.md             # 跨端规范入口（严格 <100 行，无重复 GEMINI/CODEBUDDY 文件）
@@ -168,21 +188,23 @@ harness-foundry/
 ├── data/
 │   ├── comparisons/                  # 严格优化前后对比数据（微基准 + 2 组真机 Codex A/B Token 实测）
 │   ├── benchmarks/tier0/             # 社区可提交的脱敏标准化跨 OS 基准数据
-│   ├── playbooks/                    # 19 项按 P0→L1→L2→L3→P3 排序的六端可执行清单
-│   └── compatibility/                # 六款 Harness Windows + WSL2 兼容性矩阵
+│   ├── playbooks/                    # 20 项按 P0→L1→L2→L3→P3 排序的七端可执行清单
+│   └── compatibility/                # 七款 Harness Windows + WSL2 兼容性矩阵
 ├── bench/
 │   ├── run_tier0_env_bench.py        # 社区零 API 成本跨 OS 标准化复测脚本
 │   ├── run_codex_ab_bench.py         # 真机受控 Codex A/B Token 对比实验一键复现脚本
 │   └── validate_repo.py              # 统一 CI 门禁（Schema / 零 PII / 死链 / 中文翻译门禁 / SVG 一致性）
-├── .agents/skills/                   # AAIF 开放标准可复用 Agent Skills（Windows / WSL2 / 双轨路由）
-├── docs/                             # 深度实证报告、六端专页、架构决策记录 ADR-001~007
+├── tests/                            # 跨平台纯标准库单元测试套件（含 ACL/脱敏/自发现门禁）
+├── .agents/skills/                   # AAIF 开放标准可复用 Agent Skills（Windows / WSL2 / 双轨 / 工具链修复）
+├── docs/                             # 深度实证报告、七端专页、架构决策记录 ADR-001~008
 └── research/                         # 不可变原始研究档案（SHA-256 锁定）、证据台账与上游复用清单
 ```
 
 ---
 
-## 社区复现与贡献
+## 社区复现、安全承诺与贡献
 
-欢迎在你的 Windows 11 / WSL2 机器上运行复现脚本并提交 PR（自动经过 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 的 Schema、零 PII、死链与纯双语门禁校验），详见 [`CONTRIBUTING.md`](CONTRIBUTING.md) 与 [`CHANGELOG.md`](CHANGELOG.md)。
-
+- **安全与可逆底线**：所有审计脚本默认严格只读零写入；所有修复脚本强制先备份（`icacls /save`、`reg export`、时间戳 `.bak`）并输出一键回滚命令，不打印任何密钥/Token/代理凭据，不关闭 Defender 或系统沙箱。
+- **双平台 CI 门禁**：每次推送与 PR 均在 `ubuntu-latest` 与 `windows-latest` 自动执行 [`bench/validate_repo.py`](bench/validate_repo.py)、跨平台标准库单测（[`tests/test_harness_foundry.py`](tests/test_harness_foundry.py)）以及真实 PowerShell `ConstrainedLanguage` 冒烟测试。
+- **参与贡献**：详见 [`CONTRIBUTING.md`](CONTRIBUTING.md)、[`CHANGELOG.md`](CHANGELOG.md) 与 [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md)。
 - **开源仓库**：[`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)（MIT 协议）
