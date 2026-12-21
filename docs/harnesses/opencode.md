@@ -11,7 +11,10 @@
 - **双形态关系**：OpenCode Desktop 将独立版本的 `opencode-cli.exe` 托管于 `%APPDATA%\ai.opencode.desktop\cli\<version>-x64\`；桌面端默认不会把该版本目录写入系统 `PATH`，因此在外部终端或脚本中执行 `where.exe opencode` 默认返回 `NOT_FOUND`。
 - **Windows 执行 Shell 与配置**：
   - 全局配置文件：`%USERPROFILE%\.config\opencode\opencode.jsonc`；支持通过 `"shell": "pwsh"`（或显式绝对路径 `"C:\\Program Files\\PowerShell\\7\\pwsh.exe"` 以防被多版本 `pwsh` 劫持）绑定至系统级 PowerShell `7.6.10 LTS MSI`，避免落回 PS 5.1。
-  - 控制台编码注意：实测 OpenCode 启动的 `pwsh` 子进程默认继承中文 Windows 代码页 `936 / gb2312`；跨工具调用 UTF-8 源码或 `icacls`/`wsl.exe` 输出时，建议统一使用 `python -X utf8` 或脚本内显式 UTF-8 解码，避免依赖隐式控制台编码。
+  - **控制台编码陷阱（`EV-OC01`，2026-12-21 二进制与受控对照实证）**：
+    - OpenCode Desktop 通过 `opencode-pty.exe` 启动 `pwsh.exe` 时**硬编码了 `-NoLogo -NoProfile -NonInteractive -Command`**，并仅注入 POSIX 变量 `LC_ALL=C.UTF-8` / `LC_CTYPE=C.UTF-8`；
+    - Windows 上的 .NET / PowerShell 不读取 POSIX `LC_*`，且 `-NoProfile` 使 `$PROFILE` 永不加载；在中文 Windows（OEM 936）下，受控 `CREATE_NO_WINDOW` / `CREATE_NEW_CONSOLE` 实测进一步证实 **`HKCU\Console\CodePage=65001` 同样不被无头管道继承**，`[Console]::OutputEncoding` 仍回落 `gb2312`，导致中文输出乱码并可能诱发 Agent 误判退出码为 `0` 的正常工具（如 `bash`）；
+    - **推荐规避（零风险、勿开系统级 UTF-8 Beta）**：输出中文的 PowerShell 命令显式前缀 `[Console]::OutputEncoding=[Text.Encoding]::UTF8;`（必要时同步设 `$OutputEncoding`），脚本任务统一用 `python -B -X utf8`。
 - **规则与跨端 Skills 发现**：
   - 规则加载：支持项目根 `AGENTS.md` 与用户全局 `%USERPROFILE%\.claude\CLAUDE.md`（无需新增重复规则文件）。
   - AAIF Agent Skills：原生扫描 `%USERPROFILE%\.agents\skills\`（实机验证经免管理员 NTFS Junction 挂载的 4 项 Skill 全部可见并可自然语言触发）。

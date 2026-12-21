@@ -73,6 +73,8 @@
 | `openai/codex#32060` / `#26803` / `#18937` | `WindowsApps\pwsh.exe` alias / 沙箱跨用户 spawn 失败 | `#26803` 单机 `0.148.0` 对 MSIX/MSI 绝对路径均通过（限该窗口） | `[已本机闭环：7.7 MSIX elevated 复现 Error 5 → 切 7.6.10 MSI 5/5 通过]` |
 | `openai/codex#62995` / `#40328` / `#64717` | 缺 `bash.exe` 静默回退 `cmd.exe`；Desktop 忽略 `PATH` 覆盖 | Open | `[待核查]` |
 | `openai/codex#53943` | VS Code Codex 扩展常驻 `node_repl.exe` 锁句柄致 `os error 32` | Open | `[待核查]` |
+| `EV-CX01`（2026-12-21 本机沙箱对照） | 桌面用户启 `git fsmonitor--daemon` 后，沙箱内 `git status`/`ls-files` 3/3 报 `fsmonitor_ipc__send_query: unspecified error`（退出码 `0`）；Antigravity 桌面态同仓 `0` 报错 | 跨身份 Named Pipe ACL 边界 | `[单次 -c core.fsmonitor=false，或 Codex 主力仓设 local core.fsmonitor=false 保留 untrackedCache]` |
+| `EV-CX02`（2026-12-21 本机沙箱对照） | 沙箱内调用 `Git\bin\bash.exe` / `usr\bin\bash.exe` 3/3 报 `NtCreateDirectoryObject(\BaseNamedObjects\msys-...): 0xC0000022`（`-1073741502`）；桌面态 `0` 报错 | Windows AppContainer/受限令牌内核隔离设计 | `[预期边界，勿放松沙箱；Codex Windows 沙箱统一用系统级 pwsh MSI]` |
 
 ---
 

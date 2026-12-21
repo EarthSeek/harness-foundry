@@ -5,7 +5,7 @@
 [![Python 3.10+ Stdlib Only](https://img.shields.io/badge/Python-3.10%2B%20Stdlib%20Only-3776AB.svg)](scripts/audit.py)
 [![Agent Skills: AAIF](https://img.shields.io/badge/Agent%20Skills-agentskills.io-00A86B.svg)](docs/SKILLS.md)
 
-**简体中文** | [English](README.en.md) | [AI 机器入口 `llms.txt`](llms.txt) | [5 场景一键提示词库](docs/AGENT_SELF_AUDIT_PROMPT.md) | [4 项跨端 Skills](docs/SKILLS.md) | [提 Issue / 反馈](https://github.com/EarthSeek/harness-foundry/issues/new/choose)
+**简体中文** | [English](README.en.md) | [AI 机器入口 `llms.txt`](llms.txt) | [统一排障入口](docs/TROUBLESHOOTING.md) | [AI 规则与约束](docs/AGENT_RULES_AND_CONSTRAINTS.md) | [自动化标准化](docs/AUTOMATION_AND_STANDARDS.md) | [提 Issue / 反馈](https://github.com/EarthSeek/harness-foundry/issues/new/choose)
 
 > **让 Windows 11 与 WSL2 上的 AI 编程 Agent 跑得更快、更省 Token、更稳不报错——且绝不降模型、不降思考强度、不关闭系统沙箱。**
 >
@@ -55,6 +55,15 @@ python -B -X utf8 scripts/hf.py verify --backend auto --lang zh
 ```
 
 > 若希望全程自动保存基线并每步生成本地对比 SVG 图与离线 HTML 汇总，可继续直接使用底层可视化引擎：`scripts/audit.py --phase baseline / step / summary`、声明式收敛器 `scripts/reconcile.py --mode plan / verify / apply-user` 及零唤醒哨兵 `scripts/sentinel.py --once`。
+
+### 单入口分层路由（按需直达，无需翻目录）
+
+| 你的目标 | 直达入口 |
+|---|---|
+| **报错 / 乱码 / 沙箱拒绝速查** | [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md)（按报错关键词直达根因、修复与回滚） |
+| **复制 AI 规则模板与高频 Shell 约束** | [`docs/AGENT_RULES_AND_CONSTRAINTS.md`](docs/AGENT_RULES_AND_CONSTRAINTS.md)（`<100` 行 `AGENTS.md` 模板 + PS 5.1/cmd/OpenCode/Codex 坑点 + P3 反模式） |
+| **自动化引擎、Skills 与 CI 标准化沉淀** | [`docs/AUTOMATION_AND_STANDARDS.md`](docs/AUTOMATION_AND_STANDARDS.md)（`hf.py` + `spec/desired-state.json` + 4 项 AAIF Skills + 双系统零跳过 CI） |
+| **5 场景一键提示词 / 7 端专页** | [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md) · [`docs/harnesses/README.md`](docs/harnesses/README.md) · [`docs/SKILLS.md`](docs/SKILLS.md) |
 
 ---
 

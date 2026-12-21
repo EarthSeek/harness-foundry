@@ -5,7 +5,7 @@
 [![Python 3.10+ Stdlib Only](https://img.shields.io/badge/Python-3.10%2B%20Stdlib%20Only-3776AB.svg)](scripts/audit.py)
 [![Agent Skills: AAIF](https://img.shields.io/badge/Agent%20Skills-agentskills.io-00A86B.svg)](docs/SKILLS.md)
 
-[简体中文](README.md) | **English** | [AI Entrypoint `llms.txt`](llms.txt) | [5-Scenario Prompt Library](docs/AGENT_SELF_AUDIT_PROMPT.md) | [4 Cross-Harness Skills](docs/SKILLS.md) | [Open an Issue](https://github.com/EarthSeek/harness-foundry/issues/new/choose)
+[简体中文](README.md) | **English** | [AI Entrypoint `llms.txt`](llms.txt) | [Troubleshooting Hub](docs/TROUBLESHOOTING.md) | [AI Rules & Guardrails](docs/AGENT_RULES_AND_CONSTRAINTS.md) | [Automation & Standards](docs/AUTOMATION_AND_STANDARDS.md) | [Open an Issue](https://github.com/EarthSeek/harness-foundry/issues/new/choose)
 
 > **Make AI coding agents on Windows 11 & WSL2 faster, leaner on real Tokens, and free of sandbox errors — with ZERO model downgrade, ZERO reasoning downgrade, and ZERO sandbox/antivirus weakening.**
 >
@@ -55,6 +55,15 @@ Please optimize my Windows / WSL2 AI coding agent environment progressively usin
 ```
 
 > The underlying engines (`scripts/audit.py --phase baseline/step/summary` for live Before/After SVGs, `scripts/reconcile.py`, and `scripts/sentinel.py`) remain 100% directly usable and unchanged.
+
+### Single-Entry Layered Routing (Jump Straight to What You Need)
+
+| Goal | Direct Hub |
+|---|---|
+| **Look up an exact error / encoding / sandbox symptom** | [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) (Symptom -> Root Cause -> Fix -> Rollback) |
+| **Copy `<100`-line AI rules & high-frequency Shell guardrails** | [`docs/AGENT_RULES_AND_CONSTRAINTS.md`](docs/AGENT_RULES_AND_CONSTRAINTS.md) (`AGENTS.md` templates, Shell pitfalls, P3 anti-patterns) |
+| **Automation architecture, Skills & CI standards** | [`docs/AUTOMATION_AND_STANDARDS.md`](docs/AUTOMATION_AND_STANDARDS.md) (`hf.py`, declarative spec, 4 AAIF Skills, zero-skip Dual-OS CI) |
+| **5-scenario prompts & 7-Harness deep guides** | [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md) · [`docs/harnesses/README.md`](docs/harnesses/README.md) · [`docs/SKILLS.md`](docs/SKILLS.md) |
 
 ---
 

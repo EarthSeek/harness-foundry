@@ -47,8 +47,11 @@ Run according to the user's machine and preference (strictly zero-write unless `
 - NEVER pass `&&` in Windows PowerShell 5.1; always split commands onto separate lines.
 - Always pass `--accept-source-agreements --accept-package-agreements` when running `winget install` non-interactively.
 
-## Repository Map
+## Repository Map (Single-Entry Layered Hubs)
 - [scripts/hf.py](scripts/hf.py): Unified 3-stage CLI (`diagnose` -> `plan` -> `verify` with 4 pluggable sandbox backends & universal Windows Home Hyper-V generator).
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md): Unified symptom-first troubleshooting hub (Error 5, `fsmonitor_ipc__send_query`, `0xC0000022`, OpenCode CP936, Electron `node.cmd`, WSL `os error 2`, OAuth `EADDRINUSE`).
+- [docs/AGENT_RULES_AND_CONSTRAINTS.md](docs/AGENT_RULES_AND_CONSTRAINTS.md): Copy-paste `<100`-line `AGENTS.md` templates, Shell/encoding pitfalls, and P3 anti-patterns.
+- [docs/AUTOMATION_AND_STANDARDS.md](docs/AUTOMATION_AND_STANDARDS.md): Automation, declarative spec, AAIF Skills, Schemas, and Dual-OS zero-skip CI architecture hub.
 - [README.md](README.md) / [README.en.md](README.en.md): Bilingual guides with 3-stage entrypoint, empirical Before/After SVGs, 7-Harness summary & FAQ.
 - [docs/AGENT_SELF_AUDIT_PROMPT.md](docs/AGENT_SELF_AUDIT_PROMPT.md): 5-scenario bilingual prompt library + AI recovery guide.
 - [scripts/hf_common.py](scripts/hf_common.py): Shared stdlib layer (string-aware JSONC, redaction, default-deny ACL & Win32 Owner/AppContainer/`WRITE_DAC`).

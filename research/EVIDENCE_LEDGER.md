@@ -19,6 +19,19 @@
 
 ---
 
+## 跨 Harness 沙箱与编码对照复测补充（2026-12-21）
+
+以下均为单机可控变量复测（归档详情见 [`docs/TROUBLESHOOTING.md`](../docs/TROUBLESHOOTING.md) 及各 Harness 专页），已去除私有配置，仅沉淀跨机普适机制：
+
+| 编号 | 主张 | 类型与等级 | 版本窗口与处理 |
+|---|---|---|---|
+| **EV-CX01** | 桌面用户启动 `git fsmonitor--daemon` 时，Codex Windows 沙箱内 `ls-files` 与 `status` 3/3 报 `fsmonitor_ipc__send_query: unspecified error`（退出码 `0`），关闭 `fsmonitor` 即消失；同机 Antigravity 桌面态 `0` 报错，证实为跨身份 Named Pipe ACL 边界 | 实测 **C+** | Git `2.55.0.windows.2` / Win11 `26100.9711`（2026-12-21）。保留全局 `untrackedCache`/`fscache`；沙箱内单次 `-c core.fsmonitor=false` 或 Codex 主力仓设 local `false` |
+| **EV-CX02** | Codex Windows 沙箱内调用 `Git\bin\bash.exe` 与 `usr\bin\bash.exe` 3/3 报 `NtCreateDirectoryObject(\BaseNamedObjects\msys-...): 0xC0000022`（`-1073741502`）；同机桌面态 `0` 报错，证实为 Windows 受限令牌/AppContainer 内核隔离设计 | 实测 **C+** | Win11 `26100.9711` / Git Bash `5.3.15`（2026-12-21）。不放松沙箱；Codex Windows 沙箱以系统级 `pwsh` MSI 为唯一推荐 Shell |
+| **EV-CX03** | PS 5.1 默认读取 UTF-8 失败且原生中文管道收 `3f3f`（`$OutputEncoding=us-ascii`），`pwsh 7` 正常收 `e4b8ade69687` | 实测 **C** | PS `5.1.26100.9711` / `7.6.10` / `7.7.0`（2026-12-21）。按 Shell 显式指定 UTF-8 |
+| **EV-CX04** | 受限沙箱内 PS 5.1 调 `Get-ExecutionPolicy -Scope CurrentUser` 抛 `SecurityException`；`codex --version` 清理 `%USERPROFILE%\.codex\tmp\arg0-windows` 报 OS error 5（退出 `0`） | 实测 **C** | `preflight.ps1` 已补 `try/catch` 输出 `unavailable_access_denied`；不扩大沙箱写权、不盲跑 CLI 测版本 |
+| **EV-OC01** | OpenCode Desktop（`2.5.1-x64`）硬编码 `pwsh -NoLogo -NoProfile` 且仅注入 POSIX `LC_ALL=C.UTF-8`；中文 Windows 受控 `CREATE_NO_WINDOW`/`CREATE_NEW_CONSOLE` 实测证实 `$PROFILE` 与 `HKCU\Console\CodePage=65001` **均无法覆盖**无头 `pwsh` 回落 `gb2312` | 实测 **C+** | OpenCode `2.5.1` / `pwsh 7.6.10` / Win11 `26100.9711`（2026-12-21）。前缀 `[Console]::OutputEncoding=[Text.Encoding]::UTF8;` 或用 `python -B -X utf8`；不开系统级 UTF-8 Beta |
+| **EV-H19** | Electron 桌面端 `.desktop-bin\node.cmd`（`ELECTRON_RUN_AS_NODE=1 "%exe%" %*`）令 `cmd.exe` 二次解析内联 `node -e` 中的 `\|` / `\|\|` 引发 `SyntaxError`；独立 `node.exe` 正常 | 实测 **C** | Electron `44.7` / Node `24.19`–`24.21`（2026-12-21）。含管道符脚本写文件、显式调独立 `node.exe` 或改用 `python -c` |
+
 ## 一、Windows 全局与基础设施层（Global Windows Layer）
 
 | ID | 核心主张 | 主张类型 | 证据等级 | 观察版本窗口 / 核验日 | 关键一手来源（去重） | 处理分类与归属层级 |

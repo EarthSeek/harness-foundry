@@ -1,9 +1,9 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-21
-- **当前阶段**：**`v2.4.0` 已就绪 — 升级为「`Diagnose → Plan / Dry-Run → Sandbox Verify`」统一三阶段产品形态（含通用 Windows 10/11 家庭版 Hyper-V 动态预检与零解析坑生成器），准备推仓过 4/4 零跳过 CI 并用于 Hyper-V 真实盲测**
+- **当前阶段**：**`v2.5.0` 已就绪 — 升级「单入口路由 + 分层归档」三大专题中枢（[`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) / [`docs/AGENT_RULES_AND_CONSTRAINTS.md`](docs/AGENT_RULES_AND_CONSTRAINTS.md) / [`docs/AUTOMATION_AND_STANDARDS.md`](docs/AUTOMATION_AND_STANDARDS.md)）、修复 `preflight.ps1` 受限策略读取 `SecurityException` 并沉淀跨 4 端通用实证（`EV-CX01`～`EV-CX04` / `EV-OC01` / `EV-H19`）**
 - **当前负责人**：Antigravity（Project Lead）
-- **下一接力角色**：用户在 Hyper-V 干净 Win11 快照上直接对 `v2.4.0` 公开版开展真实轻量 Agent 盲测，回收一线交互观察
+- **下一接力角色**：用户在 Hyper-V 干净 Win11 快照上直接对 `v2.5.0` 公开版开展真实轻量 Agent 盲测，回收一线交互观察
 - **宿主机与 Git 状态**：
   - Windows 全局与 Harness 配置（P2-01～P2-30）：全部可逆项已落地并通过自动化验收（含 `PS 7.6.10 LTS MSI`、`C:\Tools\bin` 镜像 `rg`/`fd`/`uv`/`jq` + `opencode.cmd` 动态包装器、`C:\ProgramData\ripgrep\ripgreprc`、独立 Python/Node 目录与 Machine PATH 盘根清零、全部共享只读目录断继承收口并过负向 `PermissionError` 拒写实测、`UV_CACHE_DIR` 私有隔离、`.wslconfig` 启用 `autoMemoryReclaim=gradual` + `sparseVhd=true`、用户级零唤醒自愈哨兵 `\HarnessFoundry-Sentinel` 以及 4 项实证 Skill 跨 7 端免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md) 与 [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md)
   - WSL2 公共底座与后端（W-01～W-09）：① 强隔离 `Ubuntu` 26.04（`dev` 无 `sudo`、`automount=false, interop=false, appendWindowsPath=false`、屏蔽 `ssh.socket` 仅绑 `127.0.0.1:2224` + `wsl-ssh-proxy`，冷启 `4,977.2 ms`/热连 `462.6 ms`/`SOCKS5_OK`）、`/etc/ripgreprc` 沙箱可见性修复（W-09）及 `pallets/flask` 真实项目默认沙箱全量 `pytest 494 passed in 3.14s` 验收；② 各发行版保持零改动隔离边界与完整 CLI 底座，详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) & [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
@@ -170,3 +170,15 @@
 - **架构演进（[`ADR-009`](docs/decisions/ADR-009-three-stage-diagnose-plan-sandbox-verify.md) + [`scripts/hf.py`](scripts/hf.py)）**：在不重写现有引擎、保持零依赖与冷缓存零写入前提下，统一收束为 `diagnose`（零写入只读诊断 + 4 档沙箱后端探测）→ `plan`（按 `--tier all|p0|user|admin|wsl2|harnesses` 递进规划精确命令与回滚，默认把免 UAC 选择权交还用户）→ `verify`（`local` / `wsl2-clone` / `windows-sandbox` `.wsb` / `hyperv-vm`）。
 - **通用 Windows 10/11 家庭版 Hyper-V 动态预检与安全生成器**：自动匹配本机 `CurrentBuild.UBR` 与 `C:\Windows\servicing\Packages` 的最新 `ClientEdition` 伞包并解析 XML 核验全部子包，动态生成严格 CRLF、零 `if(...)` 括号块陷阱、顶层捕获 `0`/`3010` 退出码、`/NoRestart` 且保护 WSL2 的一次性 `.bat` 及回滚命令；新增 5 项回归单测永久锁定 `cmd.exe` 解析与 `.wsb` XML 不变量，并将 `hf.py` 三阶段只读命令纳入双系统 CI 冷缓存零写入 `sys.addaudithook` 门禁。
 - **产品首页与 AI 协议重构**：同步重构 [`README.md`](README.md)、[`README.en.md`](README.en.md)、[`llms.txt`](llms.txt) 与 [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md)，让真实用户与轻量级 Agent 在 Hyper-V 干净 Win11 盲测中直接面向最终产品形态。
+
+### 2026-12-21 — Session 28（Codex 工作环境复测交接）
+
+- 完成本机 Codex 环境独立复测（原始本机快照已归档至 `.gitignore` 忽略目录 `local-snapshots/reviews/`，不入公开仓）并补充[证据台账](research/EVIDENCE_LEDGER.md)。记录 Git fsmonitor 跨身份管道拒绝、Git Bash 沙箱命名空间错误、编码、预检策略读取和 CLI 临时目录警告。
+- 由 Antigravity 在自身会话做跨端控制变量复核并分流通用公开沉淀与本机私有维护。
+
+### 2026-12-21 — Session 29（Project Lead: Antigravity — `v2.5.0` 单入口分层中枢、`preflight.ps1` 加固与跨 4 端通用实证沉淀）
+- **单入口路由 + 三大分层归档中枢**：新增 [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md)（12 条高频故障症状直查表，覆盖 PowerShell/Codex 沙箱/OpenCode 无头编码/WSL2/Electron 包装器等）、[`docs/AGENT_RULES_AND_CONSTRAINTS.md`](docs/AGENT_RULES_AND_CONSTRAINTS.md)（`<100` 行双语 `AGENTS.md` 通用模板、4-Shell 语法红线与规则反模式）与 [`docs/AUTOMATION_AND_STANDARDS.md`](docs/AUTOMATION_AND_STANDARDS.md)（单一入口、声明式收敛、零唤醒哨兵、AAIF Skills、7 份 Draft 2020-12 Schema 与零跳过双 OS CI 全景架构），并同步挂载到 [`README.md`](README.md)、[`README.en.md`](README.en.md)、[`llms.txt`](llms.txt) 与 [`bench/validate_repo.py`](bench/validate_repo.py) 强制校验清单。
+- **工程脚本修复与跨端通用实证**：
+  - 修复 [`.agents/skills/windows-agent-preflight/scripts/preflight.ps1`](.agents/skills/windows-agent-preflight/scripts/preflight.ps1) 中 `Get-ExecutionPolicy -Scope CurrentUser` 在严格注册表受限会话抛 `SecurityException` 的边界，优雅降级输出 `unavailable_access_denied`（`EV-CX04`），并在 [`tests/test_harness_foundry.py`](tests/test_harness_foundry.py) 新增对应回归测试；
+  - 将 OpenCode Desktop 无头 `pwsh -NoProfile` 代码页受控实验（`EV-OC01`：实测 `CREATE_NO_WINDOW` 下即便写 `HKCU\Console\CodePage=65001` 仍返回 OEM 936，随即撤销注册表实验值，确认仅显式 `python -B -X utf8` 或行内 UTF-8 切换可靠）、Codex 沙箱与桌面宿主对照实证（`EV-CX01` `fsmonitor` 命名管道拒绝、`EV-CX02` MSYS2 `0xC0000022` 隔离边界）及 Electron `.desktop-bin\node.cmd` 行内管道转义陷阱（`EV-H19`）统一沉淀至 [`docs/harnesses/opencode.md`](docs/harnesses/opencode.md)、[`docs/harnesses/codex.md`](docs/harnesses/codex.md)、[`docs/harnesses/deepseek-harness.md`](docs/harnesses/deepseek-harness.md) 与 [`research/EVIDENCE_LEDGER.md`](research/EVIDENCE_LEDGER.md)。
+- **本机零 UAC 抛光与私有边界隔离**：本机隔离 `%USERPROFILE%\.local\bin` 过期 `uv 0.12.5` 副本（全端统一至 `0.13.13`）、通过 `%LOCALAPPDATA%\py.ini` 将 `py` 对齐至 `3.14.10`、设置 `git config --global core.autocrlf input`（全量附带备份与可运行回滚脚本）；同时完成本机桌面端私有配置同步与默认权限/剪枝恢复，并将 3 份含本机快照的审查文档迁入 `.gitignore` 忽略目录 `local-snapshots/reviews/`，保持公开仓零个人环境泄漏。

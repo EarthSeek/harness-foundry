@@ -811,6 +811,17 @@ class TestUnifiedThreeStageCli(unittest.TestCase):
         p0_items = hf.build_progressive_plan(fake_snap, fake_plan, tier="p0", lang="en")
         self.assertTrue(any(it["id"] == "step1_shell" for it in p0_items))
 
+    def test_preflight_ps1_handles_execution_policy_security_exception_and_hubs_exist(self) -> None:
+        pf = (REPO_ROOT / ".agents" / "skills" / "windows-agent-preflight" / "scripts" / "preflight.ps1").read_text(encoding="utf-8")
+        self.assertIn("System.Security.SecurityException", pf)
+        self.assertIn("unavailable_access_denied", pf)
+        for hub in (
+            "docs/TROUBLESHOOTING.md",
+            "docs/AGENT_RULES_AND_CONSTRAINTS.md",
+            "docs/AUTOMATION_AND_STANDARDS.md",
+        ):
+            self.assertTrue((REPO_ROOT / hub).is_file(), f"Missing layered hub: {hub}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,22 @@
 
 All notable empirical milestones, architectural decisions, and repository releases are documented in this file.
 
+## [2.5.0] - 2026-12-21 — Single-Entry Layered Hubs & Multi-Harness Empirical Troubleshooting Distillations
+
+### Added — High-Star Single-Entry Routing + 3 Layered Hubs
+- [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md): Unified symptom-first troubleshooting hub mapping 12 real Windows/WSL2 errors (`Error 5`, `fsmonitor_ipc__send_query`, MSYS2 `0xC0000022`, headless `pwsh -NoProfile` `gb2312` garbling, Electron `node.cmd` `|`/`||` parsing, sandboxed PS 5.1 `SecurityException`, WSL `/etc/ripgreprc`, OAuth `EADDRINUSE`, `\\wsl.localhost` `mountFsTab`, `uv`/`py` skew, additive NTFS ACL) to root cause, minimal fix, and exact rollback.
+- [`docs/AGENT_RULES_AND_CONSTRAINTS.md`](docs/AGENT_RULES_AND_CONSTRAINTS.md): Ready-to-copy bilingual `<100`-line `AGENTS.md` templates, 4-Shell pitfall table, and P3 Prompt-Cache anti-patterns.
+- [`docs/AUTOMATION_AND_STANDARDS.md`](docs/AUTOMATION_AND_STANDARDS.md): Single architectural map connecting `scripts/hf.py`, declarative `spec/desired-state.json` + `reconcile.py`, zero-wakeup `sentinel.py`, 4 AAIF Skills, 7 Draft 2020-12 Schemas, and zero-skip Dual-OS CI.
+- Wired all 3 layered hubs into top navigation and routing tables across `README.md`, `README.en.md`, `llms.txt`, and `bench/validate_repo.py`.
+
+### Empirical Multi-Harness Findings & Script Fixes
+- **Preflight Sandboxed PS 5.1 Fix**: Wrapped `Get-ExecutionPolicy -Scope CurrentUser` in `.agents/skills/windows-agent-preflight/scripts/preflight.ps1` with `try/catch [System.Security.SecurityException]` so sandboxed PowerShell 5.1 cleanly emits `unavailable_access_denied` instead of throwing an error or returning an empty string (`EV-CX04`).
+- **Universal Sandbox & Encoding Evidence (`research/EVIDENCE_LEDGER.md`, `docs/harnesses/{codex,opencode,deepseek-harness}.md`)**:
+  - `EV-CX01`: Documented cross-identity `git fsmonitor--daemon` Named Pipe IPC denial inside Codex Windows sandbox (`-c core.fsmonitor=false` / repo-local override while retaining `untrackedCache`/`fscache`).
+  - `EV-CX02`: Documented MSYS2 `NtCreateDirectoryObject(\BaseNamedObjects\msys-...): 0xC0000022` as expected Windows sandbox kernel isolation (confirming system-wide `pwsh` MSI as the sole native Codex Windows shell).
+  - `EV-OC01`: Documented OpenCode's hardcoded `pwsh -NoLogo -NoProfile` + POSIX `LC_ALL=C.UTF-8` mismatch on non-UTF-8 Windows, including controlled `CREATE_NO_WINDOW` proof that neither `$PROFILE` nor `HKCU\Console\CodePage=65001` overrides OEM CP936 fallback.
+  - `EV-H19`: Documented Electron `.desktop-bin\node.cmd` `cmd.exe` re-parsing of inline `|` / `||` in `node -e`.
+
 ## [2.4.0] - 2026-12-21 — Unified 3-Stage Product Surface (`Diagnose -> Plan -> Sandbox Verify`) & Universal Windows Home Hyper-V Generator
 
 ### Added & Upgraded

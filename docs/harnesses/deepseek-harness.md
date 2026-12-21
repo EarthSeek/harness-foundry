@@ -60,6 +60,7 @@
 | `deepseek-harness#9651` | Windows ACL 沙箱对 `\\wsl.localhost` 崩溃且技能发现失败 | Open | `[禁跨 UNC]` |
 | `deepseek-harness#13245` / `#8403` | 轮次开始同步写临时 Git 索引/树对象致大仓首步阻塞；长会话二次方膨胀 | `0.2.2-alpha.3` / `0.2.0-rc.2` Open | `[.gitignore + 查剪枝配置]` |
 | `deepseek-harness#475` / `#12845` | 轻量模型 PTC 易错；长会话 Auto+PTC 误拒 `:ptc:1` | Open | `[按模型与任务分流]` |
+| `EV-H19`（2026-12-21 实测） | Electron Desktop 内嵌 `.desktop-bin\node.cmd` 通过 `ELECTRON_RUN_AS_NODE=1 "%exe%" %*` 转发，`cmd.exe` 二次解析内联 `node -e` 中的 `\|` / `\|\|` 致 `SyntaxError` | Electron `.cmd` shim 固有解析限制 | `[含管道符的内联脚本改写文件、显式调独立 node.exe 或用 python -c，勿改安装包]` |
 
 ---
 

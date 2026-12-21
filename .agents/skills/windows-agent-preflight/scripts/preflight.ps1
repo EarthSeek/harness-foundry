@@ -108,7 +108,19 @@ $psAppx = @()
 try { $psAppx = @(Get-AppxPackage -Name '*PowerShell*' -ErrorAction SilentlyContinue) } catch {}
 $appxStr = if ($psAppx.Count -eq 0) { 'none' } else { ($psAppx | ForEach-Object { "$($_.Name) $($_.Version)" }) -join '; ' }
 Emit-Line 'ps_msix_packages' $appxStr ("  PowerShell MSIX packages: {0}" -f $appxStr)
-$execCur = [string](Get-ExecutionPolicy -Scope CurrentUser -ErrorAction SilentlyContinue)
+$execCur = 'unavailable_access_denied'
+try {
+    $epVal = Get-ExecutionPolicy -Scope CurrentUser -ErrorAction Stop
+    if ($null -ne $epVal -and [string]$epVal -ne '') {
+        $execCur = [string]$epVal
+    } else {
+        $execCur = 'Undefined'
+    }
+} catch [System.Security.SecurityException] {
+    $execCur = 'unavailable_access_denied'
+} catch {
+    $execCur = 'unavailable_error'
+}
 Emit-Line 'execution_policy_current_user' $execCur ("  ExecutionPolicy [CurrentUser]: {0}" -f $execCur)
 $profileCandidates = @(
     $PROFILE.AllUsersAllHosts, $PROFILE.AllUsersCurrentHost,
