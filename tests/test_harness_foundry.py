@@ -185,12 +185,13 @@ class TestReconcilerInvariants(unittest.TestCase):
             "opencode_hygiene": {"optional_if_not_installed": True},
             "wsl_and_antigravity": {"optional_if_no_wsl": True, "wslconfig_required": {}},
         }
+        fake_tools_dir = Path(r"C:\Tools\bin")
         with (
             mock.patch.object(reconcile, "evaluate_plan", return_value={"drift_count": 0, "host_defect_count": 0, "layout_not_adopted_count": 0, "drifts": [], "checks": {"verification_gaps": {"unverified_mirrors": [], "unknown_groups": [], "unknown_write_dac": []}}}),
             mock.patch.object(reconcile.os, "name", "nt"),
             mock.patch.object(reconcile, "is_windows_process_elevated", return_value=False),
             mock.patch.object(reconcile, "is_windows_appcontainer_token", return_value=False),
-            mock.patch.object(reconcile, "resolve_auto_path", return_value=Path(r"C:\Tools\bin")),
+            mock.patch.object(reconcile, "resolve_auto_path", return_value=fake_tools_dir),
             mock.patch.object(Path, "is_dir", return_value=True),
             mock.patch.object(reconcile, "is_per_user_profile_dir", return_value=False),
             mock.patch.object(reconcile, "_exclusive_write_probe", return_value=(True, "AccessDenied_WinError_5")),
