@@ -1,33 +1,46 @@
-name: Report Harness Version Regression or Compatibility Change
-description: Report a new bug, upstream fix, or OS/sandbox compatibility change for one of the 6 tracked Harnesses
+name: "Harness Compatibility or Regression / 七端兼容性与版本回归"
+description: "Report a new bug, upstream fix, or OS/sandbox compatibility change for one of the 7 tracked Harnesses"
 title: "[Compat] <Harness> <Version> — <Short Summary>"
 labels: ["compatibility", "regression"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Track version-window compatibility changes across all **7 supported Harnesses** (Windows 11 + WSL2).
+        Tip: run `python -B -X utf8 scripts/reconcile.py --mode plan` for a zero-write, redacted host check.
   - type: dropdown
     id: harness
     attributes:
-      label: Affected Harness
+      label: "Affected Harness / 受影响的 Harness"
       options:
-        - Google Antigravity
-        - OpenAI Codex
-        - Anthropic Claude Code
-        - DeepSeek Harness (DSH)
-        - Zhipu ZCode
-        - Tencent WorkBuddy
-        - CC Switch / Cross-Harness
+        - "Google Antigravity"
+        - "OpenAI Codex"
+        - "DeepSeek Harness (DSH)"
+        - "Tencent WorkBuddy"
+        - "OpenCode"
+        - "Zhipu ZCode"
+        - "Anthropic Claude Code"
+        - "CC Switch / Cross-Harness"
     validations:
       required: true
   - type: input
     id: versions
     attributes:
-      label: Observed Versions (Harness, OS Build, PowerShell, WSL2)
-      placeholder: "e.g., Codex 26.1201, Win11 26100.9278, PS 7.6.10 MSI"
+      label: "Observed Versions (Harness, OS Build, PowerShell, WSL2) / 实测版本号"
+      placeholder: "e.g., Codex 26.1215, Win11 26100.9711, PS 7.6.10 MSI, WSL2 3.0.x"
     validations:
       required: true
   - type: textarea
     id: evidence
     attributes:
-      label: Reproducible Evidence & Upstream Issue/PR Links (Zero PII)
-      placeholder: "Include exact exit codes, error messages (redacted), and upstream links."
+      label: "Reproducible Evidence & Upstream Issue/PR Links (Zero PII) / 可复现证据与上游链接"
+      placeholder: "Include exact exit codes, sanitized error messages, and upstream issue/release links."
     validations:
       required: true
+  - type: checkboxes
+    id: pii_check
+    attributes:
+      label: "Zero-PII Confirmation / 零隐私确认"
+      options:
+        - label: "I removed all usernames, hostnames, API keys, tokens, and private paths."
+          required: true

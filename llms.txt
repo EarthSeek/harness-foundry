@@ -7,31 +7,41 @@
 
 Follow these 3 phases strictly in order. Do NOT skip Phase 1 or mutate host configs before explicit user approval.
 
-### Phase 0: Ensure Local Access
-- If this repository is not yet on the user's disk, clone it locally first (two separate commands so Windows PowerShell 5.1 works too):
+### Phase 0: Ensure Local Access & Shell Compatibility
+- If this repository is not yet on the user's disk, clone it locally using **two separate commands** (never `&&` in Windows PowerShell 5.1):
   `git clone https://github.com/EarthSeek/harness-foundry.git`
   `cd harness-foundry`
 - Detect the user's preferred language (`zh` or `en`) from their prompt and pass `--lang zh` or `--lang en` to every command below.
+- Always pass `-B -X utf8` to `python` on read-only probes so even cold-pycache hosts write zero `.pyc` files and enforce UTF-8.
+- **No Python 3.10+ yet (or broken `python` stub)?** Fall back to pure PowerShell read-only preflight first:
+  `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .agents/skills/windows-agent-preflight/scripts/preflight.ps1`
+
+### User Intent Quick Router
+- **"Just check my machine / zero-write audit"**: Run `python -B -X utf8 scripts/audit.py --phase baseline --lang <zh|en> --stdout-only`, `python -B -X utf8 scripts/reconcile.py --mode plan`, and `python -B -X utf8 scripts/sentinel.py --once`. Stop without writing files.
+- **"Optimize step-by-step with visuals"**: Follow Phases 1 -> 2 -> 3 below.
+- **"Fix one specific Harness (e.g. Codex Error 5 / WorkBuddy hidden skills / OpenCode CLI)"**: Read `docs/harnesses/<name>.md` + `data/playbooks/optimization-playbooks.json`, probe read-only, then propose reversible fixes.
+- **"Set up Windows GUI + WSL2 dual-track"**: Read `.agents/skills/windows-wsl-dual-track-routing/SKILL.md` and `.agents/skills/wsl2-agent-preflight/SKILL.md`; NEVER cold-start stopped WSL distros without explicit user approval.
+- **"Prepare a GitHub Issue report"**: Run `--stdout-only` + `reconcile.py --mode plan`, verify zero usernames/hostnames/tokens/custom distro names, and point the user to `.github/ISSUE_TEMPLATE/bug-or-help.yml`.
 
 ### Phase 1: Read-Only Baseline Audit (Zero Host Config Changes)
 1. Run the single-entry read-only auditor (writes ONLY the local `--out` report file; pass `--stdout-only` for strictly zero disk writes):
-   `python -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json`
+   `python -B -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json`
    (Use `--lang en` for English users.)
-2. The script automatically probes the user's machine (PowerShell 7 MSI vs MSIX, `rg`/`fd`/`uv`/Git/UTF-8, `.ripgreprc`, WSL2 distros/`appendWindowsPath`/`bwrap`, and which of the 7 Harnesses are installed), records real `Before` micro-benchmarks, writes `baseline.json`, and prints a prioritized checklist (`P0 -> L1 -> L2 -> L3`).
+2. The script automatically probes the user's machine (PowerShell 7 MSI vs MSIX, `rg`/`fd`/`uv`/Git/UTF-8, `.ripgreprc`, WSL2 distros/`appendWindowsPath`/`bwrap`, and which of the 7 Harnesses are installed), records real `Before` micro-benchmarks, writes `baseline.json` (with custom WSL distro names redacted), and prints a prioritized checklist (`P0 -> L1 -> L2 -> L3`).
 3. Present the concise **Before Summary** and prioritized action table to the user, and **STOP to ask which steps the user approves applying**.
 
 ### Phase 2: Step-by-Step Optimize + Immediate Before/After Visual Proof
 For **each** step the user approves, strictly one step at a time:
-1. Apply only that approved step (preserving exact rollback instructions).
+1. Back up targets first and apply only that approved step (preserving exact rollback commands).
 2. Immediately verify and render that step's **Before vs After** visual comparison:
-   `python -X utf8 scripts/audit.py --phase step --step <STEP_ID> --baseline ./local-audit/baseline.json --lang zh`
+   `python -B -X utf8 scripts/audit.py --phase step --step <STEP_ID> --baseline ./local-audit/baseline.json --lang zh`
    Supported `<STEP_ID>` values: `step1_shell`, `step2_search`, `step3_encoding_git`, `step4_uv_rules`, `step5_wsl2`, `step6_harnesses`.
 3. Show the resulting Before-vs-After table, proportional bar visual, and generated SVG path (`./local-audit/<STEP_ID>_compare.svg`) directly to the user before proceeding to the next step.
 
 ### Phase 3: Executive Summary Visual Report
 After all approved steps finish:
 1. Run:
-   `python -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang zh`
+   `python -B -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang zh`
 2. Present the final **Before vs After Summary** table, generated summary SVG (`./local-audit/summary_compare.svg`), and minimal offline HTML report (`./local-audit/summary_report.html`).
 
 ## Non-Negotiable Safety Guardrails
@@ -42,10 +52,11 @@ After all approved steps finish:
 - Report every failure or skipped step honestly; never fabricate benchmark numbers.
 
 ## Repository Map
-- [README.md](README.md): Simplified Chinese primary guide (Executive Summary + Step-Embedded Before/After SVGs + 7-Harness guide).
+- [README.md](README.md): Simplified Chinese primary guide (3-Path Quickstart + Executive Summary + Step-Embedded Before/After SVGs + 7-Harness guide + FAQ).
 - [README.en.md](README.en.md): Pure English primary guide (identical structure with pure-English SVGs).
+- [docs/AGENT_SELF_AUDIT_PROMPT.md](docs/AGENT_SELF_AUDIT_PROMPT.md): 5-scenario bilingual copy-paste prompt library + AI recovery guide.
 - [scripts/audit.py](scripts/audit.py): Single-entry zero-dependency Python auditor & step-by-step Before/After visualizer.
-- [scripts/reconcile.py](scripts/reconcile.py): Declarative desired-state reconciler (`--mode plan | verify | apply-user`) with absolute-path tool verification and exclusive negative non-elevated write-refusal testing against `spec/desired-state.json`.
+- [scripts/reconcile.py](scripts/reconcile.py): Declarative desired-state reconciler (`--mode plan | verify | apply-user`) with absolute-path tool verification, exclusive negative non-elevated write-refusal (WinError 5/1314 strict), AppContainer-aware `uv` cache checks, and fail-closed `WRITE_DAC` checks against `spec/desired-state.json`.
 - [scripts/sentinel.py](scripts/sentinel.py): Zero-wakeup sentinel (strictly read-only dry-run by default; explicit `--write-state`, `--allow-prewarm`, and `--allow-zcode-reap` opt-ins for background automation).
 - [spec/desired-state.json](spec/desired-state.json): Single declarative desired-state manifest (Draft 2020-12 schema-validated in CI via `schemas/desired-state.schema.json`).
 - [scripts/render_visuals.py](scripts/render_visuals.py): Pure-stdlib bilingual (`zh` / `en`) SVG, terminal bar, and minimal HTML summary renderer.

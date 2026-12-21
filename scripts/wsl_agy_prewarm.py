@@ -204,8 +204,9 @@ def prewarm_server(distro: str, user: str, version: str, url: str, workers: int,
     )
     cur_size = int((chk_out.strip() or "0").splitlines()[-1])
     if cur_size == expected_size:
-        # Never skip on size alone when expected_sha256 or GCS MD5 digest is available
-        can_skip = True
+        # Never skip or claim "verified" on file length alone: require an explicit SHA-256 or GCS MD5 digest match
+        can_skip = False
+        verify_kind = ""
         if expected_sha256:
             _, sha_out, _ = _run_wsl(
                 distro,
@@ -216,6 +217,7 @@ def prewarm_server(distro: str, user: str, version: str, url: str, workers: int,
             )
             remote_sha = (sha_out.strip().split() or [""])[0].lower()
             can_skip = remote_sha == expected_sha256.lower()
+            verify_kind = "sha256"
         elif expected_md5_b64:
             expected_md5_hex = base64.b64decode(expected_md5_b64).hex().lower()
             _, md5_out, _ = _run_wsl(
@@ -227,9 +229,10 @@ def prewarm_server(distro: str, user: str, version: str, url: str, workers: int,
             )
             remote_md5 = (md5_out.strip().split() or [""])[0].lower()
             can_skip = remote_md5 == expected_md5_hex
+            verify_kind = "md5"
 
         if can_skip:
-            print(f"SKIP server {version}: already installed and verified ({expected_size} B)", flush=True)
+            print(f"SKIP server {version}: already installed and {verify_kind}-verified ({expected_size} B)", flush=True)
             return
 
     ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")

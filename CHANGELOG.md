@@ -2,6 +2,28 @@
 
 All notable empirical milestones, architectural decisions, and repository releases are documented in this file.
 
+## [2.3.0] - 2026-12-21 — Real Zero-Skip OS-Sandbox CI, Deep Hardening & External User Onboarding Upgrade
+
+### Security, OS-Sandbox Isolation & Correctness
+- **B2 — Zero-Skip Dual-OS Kernel Sandbox CI, Checked JobObject, Linux Home Masking & Strict v2 Gate**:
+  - `bench/run_codex_ab_bench.py`: Enforced strict Win32 return-value checks on `CreateJobObjectW`, `SetInformationJobObject`, and `AssignProcessToJobObject` (terminating the suspended child and failing closed on any failure).
+  - `bench/run_codex_ab_bench.py`: Hardened `_run_in_linux_bwrap()` with `--tmpfs /home --tmpfs /root` (plus `Path.home()` if outside them), selectively re-binding only Python's own runtime prefix when Python resides under `$HOME`; extended `tests/test_integration_e2e.py` to verify host home invisibility on BOTH Windows and Linux.
+  - `bench/run_codex_ab_bench.py`, `bench/validate_repo.py`, `schemas/codex-ab-token-runs.schema.json`: Enforced that published v2 A/B evidence requires `eval_sandbox` in `{"windows_appcontainer", "linux_bwrap"}` (`unsandboxed_opt_in` stays local-debug only with `trial_valid=false`).
+  - `.github/workflows/ci.yml` & `tests/test_integration_e2e.py`: Added `HF_REQUIRE_OS_SANDBOX=1` across all 4 CI jobs (granting `ALL APPLICATION PACKAGES:RX` on the ephemeral GitHub `windows-latest` runner's Python directory) so BOTH Linux `bwrap` and Windows AppContainer run **0 skipped tests** on every push.
+- **H4 / H3 / B1 / H6 / H7 / M2 / M4 / M5 — Real-Bug Closures**:
+  - `scripts/reconcile.py`: Checked `exc.winerror` BEFORE `isinstance(exc, PermissionError)` in `_exclusive_write_probe()` so Windows `WinError 19` (write-protect) and `WinError 32` (sharing violation) never false-pass as ACL refusal; failed closed when non-elevated Windows `WRITE_DAC` returns unknown (`None`) and tracked `unknown_write_dac` in `--strict-unverified`.
+  - `scripts/hf_common.py` & `scripts/reconcile.py`: Added Win32 `TokenIsAppContainer` (`is_windows_appcontainer_token`) so running `reconcile.py --mode verify` from inside a same-SID AppContainer sandbox cleanly classifies private `uv` cache refusal as `isolated_inside_appcontainer`.
+  - `scripts/hf_common.py`, `audit.ps1`, `apply.ps1`: Upgraded non-admin write ACE detection from principal blacklisting to **admin-allowlist default-deny** (catching any named non-admin account like `HOST\alice:(M)` while exempting only built-in admin principals and inherit-only `CREATOR OWNER:(IO)`).
+  - `apply.ps1`: Checked `$LASTEXITCODE` on `/remove:g`, initialized and appended rollback scripts incrementally BEFORE each file write, and fixed `SyncToolMirror` so all-skipped runs report `status=all_skipped_nothing_verified` (exit `2`) instead of `already_synced`.
+  - `scripts/wsl_agy_prewarm.py`: Defaulted `can_skip = False` so same-size binaries NEVER skip or claim `"verified"` without an actual SHA-256 or GCS MD5 digest match.
+  - `scripts/audit.py` & `scripts/hf_common.py`: Tightened WSL boolean probe parsing to `{"0", "1"}` (preventing `>4/4` score distortion), redacted custom `target_distro` names in saved `baseline.json` (matching `sentinel.py`), added string-aware JSONC trailing-comma stripping (`loads_jsonc`) removing the nested-key regex fallback, and aligned WorkBuddy managed `skillOverrides` scope in `audit.ps1`.
+  - Quickstart & CI: Standardized `python -B -X utf8` across all read-only commands and verified cold-pycache zero-write under `sys.addaudithook`.
+
+### External User Experience: Prompts, Workflows & GitHub Issues
+- **5-Scenario Bilingual Prompt Library (`docs/AGENT_SELF_AUDIT_PROMPT.md`)**: Replaced the single generic prompt with 5 ready-to-copy PowerShell-5.1-safe (`-B -X utf8`, no `&&`) workflows (Full 3-Phase Optimization, 60s Strictly Zero-Write Check, Single-Harness Fix, WSL2 Dual-Track, and Zero-PII Issue Diagnostic Pack) plus a 4-item AI Recovery Guide.
+- **3-Path Onboarding & FAQ (`README.md`, `README.en.md`, `llms.txt`)**: Added a 30-second 3-Path Chooser (AI handoff / 3 CLI commands / 4 reusable Skills), a 5-question FAQ (including no-Python fallback, PS 5.1, UAC scope, rollback, and explicit engineering scope boundaries), and an Intent Quick Router in `llms.txt`.
+- **Upgraded GitHub Community Templates (`.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`, `CONTRIBUTING.md`)**: Added `config.yml` chooser links and bilingual `bug-or-help.yml` (with built-in zero-write diagnostic commands & Zero-PII checkbox), updated `harness-regression.yml` from 6 → **7 Harnesses (+OpenCode)**, and replaced stale `build_site_data.py` references in `PULL_REQUEST_TEMPLATE.md` with real `generate_repo_charts.py`, `validate_repo.py`, and `unittest` checks.
+
 ## [2.2.0] - 2026-12-21 — Complete Adversarial Re-Review Closure (OS-Sandboxed B2, Zero-Write AuditHook, Owner/WRITE_DAC & Provenance CI)
 
 ### Security, Isolation & Correctness

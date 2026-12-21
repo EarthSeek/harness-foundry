@@ -1,11 +1,11 @@
 # Harness Foundry — Windows & WSL2 AI Agent 执行优化与自愈底座
 
 [![Repo Validation CI](https://github.com/EarthSeek/harness-foundry/actions/workflows/ci.yml/badge.svg)](https://github.com/EarthSeek/harness-foundry/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.10+ Stdlib Only](https://img.shields.io/badge/Python-3.10%2B%20Stdlib%20Only-3776AB.svg)](scripts/audit.py)
 [![Agent Skills: AAIF](https://img.shields.io/badge/Agent%20Skills-agentskills.io-00A86B.svg)](docs/SKILLS.md)
 
-**简体中文** | [English](README.en.md) | [AI 机器入口 `llms.txt`](llms.txt) | [一键提示词](docs/AGENT_SELF_AUDIT_PROMPT.md) | [4 项跨端 Skills](docs/SKILLS.md)
+**简体中文** | [English](README.en.md) | [AI 机器入口 `llms.txt`](llms.txt) | [5 场景一键提示词库](docs/AGENT_SELF_AUDIT_PROMPT.md) | [4 项跨端 Skills](docs/SKILLS.md) | [提 Issue / 反馈](https://github.com/EarthSeek/harness-foundry/issues/new/choose)
 
 > **让 Windows 11 与 WSL2 上的 AI 编程 Agent 跑得更快、更省 Token、更稳不报错——且绝不降模型、不降思考强度、不关闭系统沙箱。**
 >
@@ -13,31 +13,40 @@
 
 ---
 
-## 30 秒上手：直接把本仓库发给你的本机 AI
+## 30 秒选路：3 种零门槛使用方式
 
-只需复制下方 1 段话发给你正在使用的任意 AI 编程 Agent（支持联网直接读仓，也内置无联网 `git clone` 兜底）。Agent 会自动读取 [`llms.txt`](llms.txt) 并调用零依赖脚本 [`scripts/audit.py`](scripts/audit.py)，按**「只读摸底 → 你确认批准 → 每优化完 1 步立刻给出该步对比图 → 最后出全景总结报告」**逐步改善你的电脑：
+| 你想怎么用 | 适合人群 | 入口 |
+|---|---|---|
+| **路径 A：直接发给本机 AI 托管（推荐）** | 希望 AI 自动摸底、等你批准、每步出对比图 | 复制下方 1 段话，或按需选 [5 场景提示词库](docs/AGENT_SELF_AUDIT_PROMPT.md)（全流程 / 零写体检 / 单端专项 / WSL2 / 提 Issue 脱敏包） |
+| **路径 B：不经 AI，3 条命令 60 秒自查** | 想先零写入摸底，确认无副作用再决定 | 直接运行下方 3 条 `python -B -X utf8` 只读命令（无 Python 时可先跑纯 PowerShell `preflight.ps1`） |
+| **路径 C：永久挂载 4 项跨端 Skills** | 长期多端协作、想用自然语言随时复检 | 将 [`.agents/skills/`](docs/SKILLS.md) 链接至全局 Skills 目录（符合 AAIF `agentskills.io` 开放标准） |
+
+### 路径 A：复制 1 段话发给你的本机 AI（含 PowerShell 5.1 与无联网兜底）
+
+只需复制下方 1 段话发给任意 AI 编程 Agent。Agent 会自动读取 [`llms.txt`](llms.txt) 并调用零依赖脚本 [`scripts/audit.py`](scripts/audit.py)，严格走完**「只读摸底 → 你确认批准 → 每优化完 1 步立刻给出该步对比图 → 最后出全景总结报告」**（更多场景如纯零写体检、单端修复、WSL2 双轨、提 Issue 脱敏包见 [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md)）：
 
 ```text
 请根据开源仓库 https://github.com/EarthSeek/harness-foundry 优化我这台电脑的 AI Agent 执行环境：
-1. 若本机尚无该仓库，请先执行 `git clone https://github.com/EarthSeek/harness-foundry.git` 并进入目录，随后优先阅读根目录 `llms.txt`。
-2. 第一阶段（不改宿主机配置，仅按 `--out` 输出本地报告；加 `--stdout-only` 则严格零落盘）：运行 `python -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json`，向我汇报本机已识别的 Harness、优化前基线与按 P0 → L1 → L2 → L3 排序的待优化清单，**暂停等我勾选批准**。
-3. 第二阶段（逐步落地 + 即时对比可视化）：每完成 1 项我批准的优化，立即运行 `python -X utf8 scripts/audit.py --phase step --step <步骤编号> --baseline ./local-audit/baseline.json --lang zh`，当场给我看该步的「优化前 vs 优化后」对比表格、比例条形图和生成的对比图，再推进下一步。
-4. 第三阶段（全景总结）：全部批准步骤完成后，运行 `python -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang zh` 输出总结对比可视化报告。
+1. 若本机尚无该仓库，请分两条命令执行（兼容 PowerShell 5.1，勿用 &&）：
+   git clone https://github.com/EarthSeek/harness-foundry.git
+   cd harness-foundry
+   随后优先阅读根目录 `llms.txt`。
+2. 第一阶段（不改宿主机配置，仅按 `--out` 输出本地报告；加 `--stdout-only` 则严格零落盘）：运行 `python -B -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json`，向我汇报本机已识别的 Harness、优化前基线与按 P0 → L1 → L2 → L3 排序的待优化清单，**暂停等我勾选批准**。
+3. 第二阶段（逐步落地 + 即时对比可视化）：每完成 1 项我批准的优化，立即运行 `python -B -X utf8 scripts/audit.py --phase step --step <步骤编号> --baseline ./local-audit/baseline.json --lang zh`，当场给我看该步的「优化前 vs 优化后」对比表格、比例条形图和生成的对比图，再推进下一步。
+4. 第三阶段（全景总结）：全部批准步骤完成后，运行 `python -B -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang zh` 输出总结对比可视化报告。
 ```
 
-> 同样支持通过标准 Agent Skills 分发（4 项实证 Skill 位于 [`.agents/skills/`](docs/SKILLS.md)，兼容 Codex / Antigravity / DSH / OpenCode / Claude Code / ZCode / WorkBuddy）。
-
-### 三条命令零依赖直跑（不经 AI 也能 1 分钟只读自检）
+### 路径 B：三条命令零依赖直跑（严格零写入 · 含冷缓存零 `.pyc`）
 
 ```powershell
 # 1. 严格零写入基线摸底（仅输出到 stdout；若需保存后续步骤对比基线，请移除 --stdout-only 并传 --out ./local-audit/baseline.json）
-python -X utf8 scripts/audit.py --phase baseline --lang zh --stdout-only
+python -B -X utf8 scripts/audit.py --phase baseline --lang zh --stdout-only
 
-# 2. v2.2 声明式期望状态只读规划（自动发现 Python/Git/Node/uv 路径，零写入；加固后可用 --mode verify 跑负向拒写与 WRITE_DAC 实测）
-python -X utf8 scripts/reconcile.py --mode plan
+# 2. 声明式期望状态只读规划（自动发现 Python/Git/Node/uv 路径，零写入；加固后可用 --mode verify 跑负向拒写、AppContainer 识别与 WRITE_DAC 实测）
+python -B -X utf8 scripts/reconcile.py --mode plan
 
 # 3. 零唤醒哨兵只读预演（默认严格零落盘、零冷启 WSL、零进程操作；显式传 --write-state --allow-prewarm --allow-zcode-reap 才激活自愈）
-python -X utf8 scripts/sentinel.py --once
+python -B -X utf8 scripts/sentinel.py --once
 ```
 
 ---
@@ -55,7 +64,7 @@ python -X utf8 scripts/sentinel.py --once
 | **真机 A/B 1（工具链与沙箱可读性）** | `110.0 秒` · 新增 Token `32,905` · 输出 `758.9 KB` | **`76.4 秒` · 新增 Token `16,948` · 输出 `5.0 KB`** | **耗时 -30.6% · Token -48.5%** | [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) |
 | **真机 A/B 2（防毒化规则与截断）** | `110.7 秒` · 新增 Token `43,784` · 推理 `630` | **`76.5 秒` · 新增 Token `16,129` · 推理 `68`** | **耗时 -30.9% · Token -63.2%** | [`codex-ab-token-runs.json`](data/comparisons/codex-ab-token-runs.json) |
 
-> **口径声明**：两组真机 Codex A/B（2026-12-08）锁定同一模型 `gpt-6-luna`、同一思考强度 `high`、同一任务提示词与真实 Windows `elevated` 沙箱，4/4 次独立外部测试门禁全部通过（归档记录字段为 `ground_truth_pytest_pass=true`）；由于为单机单对（`n = 1` 对）实证，不作统计显著性或跨机账单承诺。v2.2 复现脚本 [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) 采用 **OS 级零网络沙箱（Windows 零权限 AppContainer / Linux `bwrap`）** + 不可变夹具清单校验 + 黄金只读 stdlib `unittest` 评测器，默认 Fail-Closed，绝不在宿主直接执行被测代码。
+> **口径声明**：两组真机 Codex A/B（2026-12-08）锁定同一模型 `gpt-6-luna`、同一思考强度 `high`、同一任务提示词与真实 Windows `elevated` 沙箱，4/4 次独立外部测试门禁全部通过（归档记录字段为 `ground_truth_pytest_pass=true`）；由于为单机单对（`n = 1` 对）实证，不作统计显著性或跨机账单承诺。v2.3 复现脚本 [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) 采用 **OS 级零网络沙箱（Windows 零权限 AppContainer + 强校验 Kill-on-Close JobObject / Linux `bwrap` + `--tmpfs /home /root` 家目录屏蔽）** + 不可变夹具清单校验 + 黄金只读 stdlib `unittest` 评测器；公开 v2 证据门禁仅接受真实 OS 沙箱结果，显式 `--allow-unsandboxed-eval` 仅用于本地调试（`trial_valid=false`）。
 
 ---
 
@@ -203,9 +212,21 @@ harness-foundry/
 
 ---
 
+## 常见问题与工程边界（FAQ）
+
+| 常见疑问 | 简明回答 |
+|---|---|
+| **本机还没装 Python 3.10+ 或 `python` 报错怎么办？** | 直接先跑纯 PowerShell 零写入预检：`powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .agents/skills/windows-agent-preflight/scripts/preflight.ps1`，随后用 `winget` 或 `uv` 装好独立 Python 再跑 `scripts/audit.py`。 |
+| **在 Windows PowerShell 5.1 里粘贴命令提示 `&&` 无效？** | PowerShell 5.1 不支持 `&&`，本仓库提示词与脚本示例已全部拆为独立行执行；遇到 AI 误写 `&&` 时直接让它分行运行即可。 |
+| **需要管理员权限（UAC）吗？** | **所有摸底、只读规划与用户级优化（UTF-8 / Git / `uv` / WorkBuddy / DSH 环境变量）均零管理员权限**；仅当需要创建系统级 `C:\Tools\bin`、加固 NTFS ACL 或修改 Machine PATH 时，才需在你确认后提权 1 次。 |
+| **改完不满意怎么一键还原？** | 每条修复脚本在写入前都会自动备份原文件/注册表/`icacls /save` 快照并生成独立 `rollback-*.ps1` 脚本；所有步骤文档亦标明了精确回退命令。 |
+| **为什么 `apply.ps1` 不强制校验 `rg`/`fd`/`jq` 的数字签名？** | 上游开源发布（`rg.exe`/`fd.exe`/`jq.exe`）本身不带微软 Authenticode 签名；我们采用 WinGet 包前缀锁定 + 单一来源校验 + Dry-Run 展示 SHA-256 供人工确认，不重复造联网包管理器轮子。 |
+
+---
+
 ## 社区复现、安全承诺与贡献
 
-- **安全与可逆底线**：所有审计脚本默认严格只读零写入；所有修复脚本强制先备份（`icacls /save`、`reg export`、时间戳 `.bak`）并输出一键回滚命令，不打印任何密钥/Token/代理凭据，不关闭 Defender 或系统沙箱。
-- **双平台 CI 门禁**：每次推送与 PR 均在 `ubuntu-latest` 与 `windows-latest` 自动执行 [`bench/validate_repo.py`](bench/validate_repo.py)、跨平台标准库单测（[`tests/test_harness_foundry.py`](tests/test_harness_foundry.py)）以及真实 PowerShell `ConstrainedLanguage` 冒烟测试。
-- **参与贡献**：详见 [`CONTRIBUTING.md`](CONTRIBUTING.md)、[`CHANGELOG.md`](CHANGELOG.md) 与 [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md)。
-- **开源仓库**：[`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)（MIT 协议）
+- **安全与可逆底线**：所有审计脚本默认严格只读零写入（带 `-B` 连冷缓存 `.pyc` 也不落盘）；所有修复脚本强制先备份（`icacls /save`、`reg export`、时间戳 `.bak`）并增量写入一键回滚脚本，不打印任何密钥/Token/代理凭据/自定义 WSL 发行版名，不关闭 Defender 或系统沙箱。
+- **双平台零跳过 CI 门禁**：每次推送与 PR 均在 `ubuntu-latest` 与 `windows-latest`（Python 3.10 & 3.12）自动执行 [`bench/validate_repo.py`](bench/validate_repo.py)、全部 7 份 Draft 2020-12 Schema、跨平台标准库单测与 **真实 OS 沙箱隔离集成测试（Linux `bwrap` 家目录屏蔽 + Windows AppContainer 零跳过）**、冷缓存零写 `sys.addaudithook` 以及真实 PowerShell `ConstrainedLanguage` 冒烟测试。
+- **求助与贡献**：遇到环境问题请直接使用零隐私 [GitHub Issue 模板](https://github.com/EarthSeek/harness-foundry/issues/new/choose)；提交基准或 PR 详见 [`CONTRIBUTING.md`](CONTRIBUTING.md)、[`CHANGELOG.md`](CHANGELOG.md) 与 [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md)。
+- **开源仓库**：[`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)（Apache-2.0 协议）

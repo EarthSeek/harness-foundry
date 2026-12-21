@@ -88,7 +88,9 @@ class TestB2EvaluatorEndToEnd(unittest.TestCase):
                     repo, kind, baseline_manifest=manifest, base_commit_oid=oid
                 )
                 if res["eval_sandbox"] == "unavailable_fail_closed":
-                    # Outer environment (e.g. nested sandbox or unprivileged CI container) lacks nested OS sandbox;
+                    if os.environ.get("HF_REQUIRE_OS_SANDBOX") == "1":
+                        self.fail(f"HF_REQUIRE_OS_SANDBOX=1 set, but OS sandbox failed closed for {kind}: {res}")
+                    # Outer environment (e.g. nested sandbox) lacks nested OS sandbox;
                     # verify fail-closed rejected execution, then verify positive discovery via explicit opt-in.
                     self.assertFalse(res["ground_truth_unittest_pass"])
                     res = run_codex_ab_bench.evaluate_patch_isolated(
@@ -138,7 +140,7 @@ class TestB2EvaluatorEndToEnd(unittest.TestCase):
             self.assertFalse(res_commit["ground_truth_unittest_pass"])
 
     def test_os_sandbox_blocks_userprofile_read_ro_write_and_network(self) -> None:
-        """When Windows AppContainer or Linux bwrap is active, verify kernel blocks host read, RO write, and sockets."""
+        """When Windows AppContainer or Linux bwrap is active, verify kernel blocks host home read, RO write, and sockets."""
         with tempfile.TemporaryDirectory(prefix="hf_sb_hostile_") as td:
             eval_root = Path(td)
             ro_dir = eval_root / "ro"
@@ -146,15 +148,23 @@ class TestB2EvaluatorEndToEnd(unittest.TestCase):
             ro_dir.mkdir()
             rw_dir.mkdir()
 
-            probe_target = str(Path.home())
+            probe_target = str(Path.home().resolve())
+            try:
+                outer_home_entries = sorted(p.name for p in Path.home().resolve().iterdir())
+            except OSError:
+                outer_home_entries = []
             probe_script = ro_dir / "hostile.py"
             probe_script.write_text(
                 "import os, pathlib, socket\n"
                 "res = {}\n"
                 f"home_p = pathlib.Path({probe_target!r})\n"
+                f"outer_entries = set({outer_home_entries!r})\n"
                 "try:\n"
-                "    list(home_p.iterdir())\n"
-                "    res['host_home'] = 'ALLOWED'\n"
+                "    inside_entries = {p.name for p in home_p.iterdir()}\n"
+                "    if not (inside_entries & outer_entries):\n"
+                "        res['host_home'] = 'MASKED_EMPTY'\n"
+                "    else:\n"
+                "        res['host_home'] = 'ALLOWED'\n"
                 "except PermissionError:\n"
                 "    res['host_home'] = 'DENIED'\n"
                 "except OSError:\n"
@@ -176,16 +186,23 @@ class TestB2EvaluatorEndToEnd(unittest.TestCase):
                 encoding="utf-8",
             )
             py_exe = str(Path(sys.executable).resolve())
-            sb_mode, rc, out, _ = run_codex_ab_bench.run_in_os_sandbox(
+            sb_mode, rc, out, err = run_codex_ab_bench.run_in_os_sandbox(
                 py_exe, ["-I", "-B", "-X", "utf8", str(probe_script)], eval_root, ro_dir, rw_dir, allow_unsandboxed_eval=False
             )
             if sb_mode == "unavailable_fail_closed":
-                self.skipTest("Nested OS sandbox (AppContainer/bwrap) unavailable in this outer runner")
+                if os.environ.get("HF_REQUIRE_OS_SANDBOX") == "1":
+                    self.fail(f"HF_REQUIRE_OS_SANDBOX=1 set, but OS sandbox unavailable: {err}")
+                self.skipTest(f"Nested OS sandbox (AppContainer/bwrap) unavailable in this outer runner ({err})")
             self.assertEqual(rc, 0, f"Hostile probe script crashed under {sb_mode}: {out}")
             self.assertIn("'ro_write': 'DENIED'", out)
             self.assertIn("'net': 'DENIED'", out)
             if sb_mode == "windows_appcontainer":
                 self.assertIn("'host_home': 'DENIED'", out)
+            elif sb_mode == "linux_bwrap":
+                self.assertTrue(
+                    "'host_home': 'DENIED'" in out or "'host_home': 'MASKED_EMPTY'" in out,
+                    f"Linux bwrap leaked host home entries: {out}",
+                )
 
 
 class TestZeroWriteAuditHook(unittest.TestCase):
@@ -215,6 +232,7 @@ class TestZeroWriteAuditHook(unittest.TestCase):
             "        raise PermissionError(f'blocked {event}')\n"
             "sys.addaudithook(hook)\n"
             "for argv in (\n"
+            "    ['scripts/audit.py', '--phase', 'baseline', '--lang', 'en', '--stdout-only'],\n"
             "    ['scripts/reconcile.py', '--mode', 'plan'],\n"
             "    ['scripts/sentinel.py', '--once'],\n"
             "):\n"
@@ -228,7 +246,7 @@ class TestZeroWriteAuditHook(unittest.TestCase):
             "print('AUDITHOOK_ZERO_WRITE_OK')\n"
         )
         r = subprocess.run(
-            [sys.executable, "-X", "utf8", "-c", probe],
+            [sys.executable, "-B", "-X", "utf8", "-c", probe],
             cwd=REPO_ROOT,
             capture_output=True,
             text=True,

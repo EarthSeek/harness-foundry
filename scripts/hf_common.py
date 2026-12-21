@@ -35,6 +35,14 @@ NON_ADMIN_PRINCIPAL_PAT = (
 # Never false-positives on (I), (OI), (CI), (IO), (ID), (R), or (RX).
 WRITE_TOKEN_PAT = r"(?:F|M|W|D|DE|WD|AD|WA|WEA|DC|WDAC|WO|GW|GA)"
 
+WRITE_TOKEN_IN_RIGHTS_RX = re.compile(
+    r"\((?:[^()\r\n]*,)?" + WRITE_TOKEN_PAT + r"(?:,[^()\r\n]*)?\)",
+    re.I,
+)
+
+# Matches an icacls ACE segment at end of line: `<principal>:(<rights>)...`
+ACE_LINE_RX = re.compile(r"([^:\r\n]+):(\([^()\r\n]+\)(?:\([^()\r\n]+\))*)\s*$")
+
 NON_ADMIN_WRITE_RX = re.compile(
     NON_ADMIN_PRINCIPAL_PAT
     + r":[^\r\n]*\((?:[^()\r\n]*,)?"
@@ -118,6 +126,49 @@ def strip_jsonc_comments(text: str) -> str:
     return "".join(out)
 
 
+def strip_jsonc_trailing_commas(text: str) -> str:
+    """Remove trailing commas before `}` or `]` outside quoted strings."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    in_str = False
+    esc = False
+    while i < n:
+        ch = text[i]
+        if in_str:
+            out.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == ",":
+            j = i + 1
+            while j < n and text[j] in " \t\r\n":
+                j += 1
+            if j < n and text[j] in "}]":
+                i += 1
+                continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def loads_jsonc(text: str) -> object:
+    """Parse JSONC (line/block comments + trailing commas) strictly without regex fallbacks."""
+    import json
+
+    cleaned = strip_jsonc_trailing_commas(strip_jsonc_comments(text))
+    return json.loads(cleaned)
+
+
 def sanitize_dsh_permission_mode(raw: str) -> str:
     """Normalize DSH_PERMISSION_MODE to a fixed safe enum (never echoes arbitrary raw strings)."""
     val = str(raw or "").strip().lower()
@@ -150,26 +201,67 @@ def has_rx_ace(acl_text: str, principal: str) -> bool:
 
 
 def has_non_admin_write(acl_text: str) -> list[str]:
-    """Detect ALLOW non-admin write/delete/DACL-modify/full-control ACEs (names + SIDs).
+    """Detect ALLOW non-admin write/delete/DACL-modify/full-control ACEs using admin-allowlist default-deny.
 
-    Ignores (DENY)/(N) lines and built-in administrative principals.
+    Catches EVERY non-admin principal (including named accounts like `HOST\\alice:(M)`, SIDs, and
+    localized principal names) while ignoring (DENY)/(N) lines, built-in administrative principals,
+    and inherit-only `CREATOR OWNER:(IO)`.
     """
     hits: list[str] = []
     for ln in acl_text.splitlines():
         s = ln.strip()
         if not s or DENY_ACE_RX.search(s):
             continue
+        m = ACE_LINE_RX.search(s)
+        if not m:
+            continue
+        principal_part, rights_part = m.group(1), m.group(2)
+        p_up = principal_part.upper()
         if (
-            "NT AUTHORITY\\SYSTEM" in s
-            or "BUILTIN\\Administrators" in s
-            or "TrustedInstaller" in s
-            or "S-1-5-18:" in s
-            or "S-1-5-32-544:" in s
+            "NT AUTHORITY\\SYSTEM" in p_up
+            or "BUILTIN\\ADMINISTRATORS" in p_up
+            or "TRUSTEDINSTALLER" in p_up
+            or p_up.rstrip().endswith("S-1-5-18")
+            or p_up.rstrip().endswith("S-1-5-32-544")
         ):
             continue
-        if NON_ADMIN_WRITE_RX.search(s):
+        if "CREATOR OWNER" in p_up and INHERIT_ONLY_RX.search(rights_part):
+            continue
+        if WRITE_TOKEN_IN_RIGHTS_RX.search(rights_part):
             hits.append(redact(s))
     return hits
+
+
+def is_windows_appcontainer_token() -> bool | None:
+    """Return True if current Windows process token is an AppContainer (TokenIsAppContainer=29)."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        import ctypes.wintypes as w
+
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = w.HANDLE
+        advapi32.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE)]
+        advapi32.OpenProcessToken.restype = w.BOOL
+        advapi32.GetTokenInformation.argtypes = [w.HANDLE, w.DWORD, ctypes.c_void_p, w.DWORD, ctypes.POINTER(w.DWORD)]
+        advapi32.GetTokenInformation.restype = w.BOOL
+        kernel32.CloseHandle.argtypes = [w.HANDLE]
+
+        h_tok = w.HANDLE()
+        if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(h_tok)):
+            return None
+        try:
+            is_ac = w.DWORD(0)
+            needed = w.DWORD(0)
+            if not advapi32.GetTokenInformation(h_tok, 29, ctypes.byref(is_ac), ctypes.sizeof(is_ac), ctypes.byref(needed)):
+                return None
+            return bool(is_ac.value)
+        finally:
+            kernel32.CloseHandle(h_tok)
+    except Exception:
+        return None
 
 
 def is_windows_process_elevated() -> bool | None:

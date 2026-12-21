@@ -135,9 +135,12 @@ def check_ab_runs(ab_doc: dict[str, Any], errors: list[str]) -> int:
             if "turns" in arm:
                 if not isinstance(arm.get("turns"), int) or isinstance(arm.get("turns"), bool) or arm["turns"] < 1:
                     errors.append(f"codex-ab-token-runs.json {eid}.{arm_name} turns must be integer >= 1")
-            if "eval_sandbox" in arm:
-                if arm["eval_sandbox"] not in {"windows_appcontainer", "linux_bwrap", "unsandboxed_opt_in"}:
-                    errors.append(f"codex-ab-token-runs.json {eid}.{arm_name} invalid eval_sandbox '{arm['eval_sandbox']}'")
+            if "eval_sandbox" in arm or is_v2:
+                if arm.get("eval_sandbox") not in {"windows_appcontainer", "linux_bwrap"}:
+                    errors.append(
+                        f"codex-ab-token-runs.json {eid}.{arm_name} eval_sandbox must be an OS sandbox "
+                        f"('windows_appcontainer' or 'linux_bwrap'), got '{arm.get('eval_sandbox')}'"
+                    )
     return len(exps)
 
 

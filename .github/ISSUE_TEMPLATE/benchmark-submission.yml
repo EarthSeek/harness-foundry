@@ -1,30 +1,30 @@
-name: Submit Machine Benchmark Result (Tier 0)
-description: Share a standardized zero-API Windows / WSL2 environment benchmark JSON for cross-machine analytics
+name: "Submit Machine Benchmark Result (Tier 0) / 提交跨机微基准数据"
+description: "Share a standardized zero-API Windows / WSL2 environment benchmark JSON for cross-machine analytics"
 title: "[Benchmark] Win11 <build> / WSL2 — Tier 0 Submission"
 labels: ["benchmark", "tier-0"]
 body:
   - type: markdown
     attributes:
       value: |
-        Run `python -X utf8 bench/run_tier0_env_bench.py --wsl-distro Ubuntu --wsl-user <user>` to generate a zero-PII JSON report under `data/benchmarks/tier0/`, then open a PR or paste summary metrics below.
+        Run `python -B -X utf8 bench/run_tier0_env_bench.py` (optionally add `--wsl-distro <Distro> --wsl-user <user>`) to generate a zero-PII JSON report under `data/benchmarks/tier0/`, then open a PR or paste summary metrics below.
   - type: input
     id: os_build
     attributes:
-      label: Windows OS Build & PowerShell Package Form
-      placeholder: "e.g., Win11 24H2 26100.9278 / PowerShell 7.6.10 LTS MSI"
+      label: "Windows OS Build & PowerShell Package Form / 系统版本与 PowerShell 形态"
+      placeholder: "e.g., Win11 24H2 26100.9711 / PowerShell 7.6.10 LTS MSI"
     validations:
       required: true
   - type: input
     id: hardware
     attributes:
-      label: Anonymized Hardware Profile
+      label: "Anonymized Hardware Profile / 匿名硬件规格"
       placeholder: "e.g., 16 logical cores, 32 GB RAM, NVMe SSD, WSL2 3.0.x"
     validations:
       required: true
   - type: textarea
     id: summary
     attributes:
-      label: Benchmark Summary Output (Zero PII)
-      placeholder: "Paste stdout of bench/run_tier0_env_bench.py"
+      label: "Benchmark Summary Output (Zero PII) / 基准输出摘要"
+      placeholder: "Paste stdout of `python -B -X utf8 bench/run_tier0_env_bench.py`"
     validations:
       required: true

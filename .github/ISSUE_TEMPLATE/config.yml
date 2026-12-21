@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "🤖 Copy-Paste AI Self-Audit Prompts / 一键发给本机 AI 自查提示词"
+    url: https://github.com/EarthSeek/harness-foundry/blob/main/docs/AGENT_SELF_AUDIT_PROMPT.md
+    about: "5 ready-to-use bilingual prompts (Full 3-phase, Zero-Write 60s check, Single-Harness, WSL2 Dual-Track, Issue Diagnostic Pack)."
+  - name: "🧭 7-Harness Guides & Troubleshooting / 七端专项指南与排障"
+    url: https://github.com/EarthSeek/harness-foundry/blob/main/docs/harnesses/README.md
+    about: "Per-Harness guides for Codex, Antigravity, DSH, WorkBuddy, OpenCode, ZCode, and Claude Code."
+  - name: "🧪 Benchmark & Evidence Methodology / 实证与证据分级说明"
+    url: https://github.com/EarthSeek/harness-foundry/blob/main/docs/VALIDATION_PLAN.md
+    about: "Learn how Tier 0 micro-benchmarks and OS-sandboxed Tier 1 paired A/B evaluations are validated."

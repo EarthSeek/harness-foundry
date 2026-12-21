@@ -55,8 +55,10 @@ jobs:
                   print(f'SCHEMA_OK {d_path} <= {s_path}')
           "
 
-      - name: Run cross-platform stdlib unit & integration tests
-        run: python3 -X utf8 -m unittest discover -s tests -v
+      - name: Run cross-platform stdlib unit & real Linux bwrap OS-sandbox tests (0 skips allowed)
+        env:
+          HF_REQUIRE_OS_SANDBOX: "1"
+        run: python3 -B -X utf8 -m unittest discover -s tests -v
 
   validate-windows:
     name: Windows (Python ${{ matrix.python-version }}) — Schema, Zero-Write AuditHook, Tests & ConstrainedLanguage
@@ -101,10 +103,21 @@ jobs:
                   print(f'SCHEMA_OK {d_path} <= {s_path}')
           "
 
-      - name: Run unit & integration tests on Windows
-        run: python -X utf8 -m unittest discover -s tests -v
+      - name: Grant ALL APPLICATION PACKAGES RX on ephemeral CI Python dir for real Windows AppContainer tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pyDir = Split-Path -Parent (Get-Command python).Source
+          icacls.exe $pyDir /grant "*S-1-15-2-1:(OI)(CI)RX" /Q
+          if ($LASTEXITCODE -ne 0) { throw "Failed to prepare ephemeral CI Python ACL for AppContainer: $LASTEXITCODE" }
+          Write-Output "EPHEMERAL_CI_PYTHON_APPCONTAINER_READY=true"
 
-      - name: Smoke-test all 3 README read-only quickstart commands with sys.addaudithook zero-write enforcement
+      - name: Run unit & real Windows AppContainer OS-sandbox tests (0 skips allowed)
+        env:
+          HF_REQUIRE_OS_SANDBOX: "1"
+        run: python -B -X utf8 -m unittest discover -s tests -v
+
+      - name: Smoke-test all 3 README read-only quickstart commands with sys.addaudithook zero-write enforcement (incl. cold pycache)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -131,7 +144,8 @@ jobs:
                   blocked.append((event, str(args[0]) if args else ''))
                   raise PermissionError(f'zero-write audit blocked {event}')
 
-          # Pre-warm runpy helper imports before installing hook (we audit the 3 target scripts, not runpy itself)
+          # Point pycache_prefix at a nonexistent path to prove `-B` prevents even cold stdlib __future__.pyc writes
+          sys.pycache_prefix = os.path.join(os.environ.get('TEMP', '.'), 'hf_nonexistent_cold_pycache')
           import pkgutil  # noqa: F401
           sys.addaudithook(hook)
           for argv in (
@@ -147,8 +161,8 @@ jobs:
                       raise SystemExit(f'{argv} exited {e.code}')
           if blocked:
               raise SystemExit(f'ZERO_WRITE_VIOLATION: {blocked}')
-          print('ZERO_WRITE_AUDITHOOK_PASSED commands=3 blocked=0')
-          '@ | python -X utf8 -
+          print('ZERO_WRITE_AUDITHOOK_PASSED commands=3 cold_pycache=true blocked=0')
+          '@ | python -B -X utf8 -
           if ($LASTEXITCODE -ne 0) { throw "Zero-write audithook smoke failed: $LASTEXITCODE" }
           if (Test-Path './local-audit') { throw "audit.py --stdout-only unexpectedly created ./local-audit" }
 

@@ -425,19 +425,19 @@ def probe_step5_wsl2(wsl_distro: str = "", *, allow_wsl_wakeup: bool = False) ->
             "installed": True,
             "query_ok": False,
             "probed": False,
-            "target_distro": target,
+            "target_distro": "<wsl-distro>",
             "distros": len(all_distros),
             "mnt_path_count": 0,
             "checks_passed": 0,
             "checks_total": 4,
         }
     parts = out2.splitlines()[-1].strip().split("|")
-    if len(parts) < 4 or not all(x.isdigit() for x in parts[:4]):
+    if len(parts) < 4 or not parts[0].isdigit() or not all(x in ("0", "1") for x in parts[1:4]):
         return {
             "installed": True,
             "query_ok": False,
             "probed": False,
-            "target_distro": target,
+            "target_distro": "<wsl-distro>",
             "distros": len(all_distros),
             "mnt_path_count": 0,
             "checks_passed": 0,
@@ -449,7 +449,7 @@ def probe_step5_wsl2(wsl_distro: str = "", *, allow_wsl_wakeup: bool = False) ->
         "installed": True,
         "query_ok": True,
         "probed": True,
-        "target_distro": target,
+        "target_distro": "<wsl-distro>",
         "distros": len(all_distros),
         "mnt_path_count": mnt_cnt,
         "linux_rg": bool(has_rg),
@@ -535,13 +535,12 @@ def probe_step6_harnesses() -> dict[str, Any]:
             oc_cfg = home / ".config" / "opencode" / "opencode.jsonc"
             sh_ok = True
             if oc_cfg.is_file():
-                clean = hf_common.strip_jsonc_comments(oc_cfg.read_text(encoding="utf-8", errors="replace"))
                 try:
-                    oc_doc = json.loads(clean)
-                    sh_val = str(oc_doc.get("shell", "")).strip().lower()
+                    oc_doc = hf_common.loads_jsonc(oc_cfg.read_text(encoding="utf-8", errors="replace"))
+                    sh_val = str(oc_doc.get("shell", "")).strip().lower() if isinstance(oc_doc, dict) else ""
                     sh_ok = sh_val == "pwsh" or sh_val.endswith("\\pwsh.exe")
                 except Exception:
-                    sh_ok = bool(re.search(r'"shell"\s*:\s*"[^"]*pwsh', clean, re.I))
+                    sh_ok = False
             ok = pwsh_msi_ok and bool(shutil.which("opencode")) and sh_ok
 
         if ok:

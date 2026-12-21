@@ -67,13 +67,16 @@ class TestAclPolicyParser(unittest.TestCase):
         self.assertEqual(reconcile.has_non_admin_write(sample), [])
         self.assertFalse(reconcile.has_rx_ace(sample, "BUILTIN\\Users"))
 
-    def test_catches_orphan_sid_modify_and_programdata_wd(self) -> None:
+    def test_catches_orphan_sid_named_user_and_programdata_wd(self) -> None:
         sample = (
             "D:\\Python314 S-1-5-21-123456-7890-1001:(I)(OI)(CI)(M)\n"
+            "C:\\Tools\\bin WORKSTATION\\alice:(OI)(CI)(M)\n"
             "C:\\ProgramData\\ripgrep BUILTIN\\Users:(I)(CI)(WD,AD,WEA,WA)\n"
+            "C:\\Program Files\\Tool CREATOR OWNER:(OI)(CI)(IO)(F)\n"
         )
         hits = reconcile.has_non_admin_write(sample)
-        self.assertEqual(len(hits), 2)
+        self.assertEqual(len(hits), 3)
+        self.assertTrue(any("alice" in h for h in hits))
 
     def test_hardened_template_has_zero_non_admin_writes(self) -> None:
         hardened = (
@@ -146,20 +149,86 @@ class TestReconcilerInvariants(unittest.TestCase):
         self.assertEqual(parsed["experimental"]["automemoryreclaim"], "gradual")
         self.assertEqual(parsed["experimental"]["sparsevhd"], "true")
 
-    def test_write_probe_disk_full_and_media_write_protect_not_acl_refusal(self) -> None:
-        for code in (112, 19):  # ERROR_DISK_FULL, ERROR_WRITE_PROTECT
-            err = OSError(f"Err {code}")
+    def test_write_probe_disk_full_write_protect_and_sharing_violation_not_acl_refusal(self) -> None:
+        # On Windows, WinError 19 (WRITE_PROTECT) & 32 (SHARING_VIOLATION) map to PermissionError!
+        for cls, code in ((OSError, 112), (PermissionError, 19), (PermissionError, 32)):
+            err = cls(f"Err {code}")
             err.winerror = code
             with mock.patch("os.open", side_effect=err):
                 refused, reason = reconcile._exclusive_write_probe(Path("."))
-            self.assertFalse(refused, f"WinError {code} must NOT count as ACL refusal")
+            self.assertFalse(refused, f"{cls.__name__} WinError {code} must NOT count as ACL refusal")
             self.assertIn(f"Unexpected_OSError_{code}", reason)
 
-    def test_write_probe_permission_error_is_refusal(self) -> None:
+        # True Windows WinError 5 (Access Denied) counts as refusal
+        err5 = PermissionError("Access denied")
+        err5.winerror = 5
+        with mock.patch("os.open", side_effect=err5):
+            refused5, reason5 = reconcile._exclusive_write_probe(Path("."))
+        self.assertTrue(refused5)
+        self.assertEqual(reason5, "AccessDenied_WinError_5")
+
+    def test_write_probe_posix_permission_error_is_refusal(self) -> None:
         with mock.patch("os.open", side_effect=PermissionError("Access denied")):
             refused, reason = reconcile._exclusive_write_probe(Path("."))
         self.assertTrue(refused)
         self.assertEqual(reason, "PermissionError_AccessDenied")
+
+    def test_run_verify_fails_closed_when_write_dac_unknown_on_non_elevated_windows(self) -> None:
+        mini_spec = {
+            "protected_readonly_dirs": [{"id": "tools_bin", "path": r"C:\Tools\bin", "negative_write_refusal": True}],
+            "private_user_cache_dirs": [],
+            "path_hygiene": {"forbid_machine_drive_root": True, "forbid_user_drive_root": True, "required_machine_entries": []},
+            "winget_mirror_sync": {"tools_dir": r"C:\Tools\bin", "tools": [], "require_sha256_match": True, "preserve_winget_originals": True},
+            "ripgrep_config": {"machine_path": r"C:\ProgramData\ripgrep\ripgreprc", "required_flags": []},
+            "workbuddy_hygiene": {"optional_if_not_installed": True, "forbid_skill_overrides": []},
+            "dsh_hygiene": {"optional_if_not_installed": True},
+            "opencode_hygiene": {"optional_if_not_installed": True},
+            "wsl_and_antigravity": {"optional_if_no_wsl": True, "wslconfig_required": {}},
+        }
+        with (
+            mock.patch.object(reconcile, "evaluate_plan", return_value={"drift_count": 0, "host_defect_count": 0, "layout_not_adopted_count": 0, "drifts": [], "checks": {"verification_gaps": {"unverified_mirrors": [], "unknown_groups": [], "unknown_write_dac": []}}}),
+            mock.patch.object(reconcile.os, "name", "nt"),
+            mock.patch.object(reconcile, "is_windows_process_elevated", return_value=False),
+            mock.patch.object(reconcile, "is_windows_appcontainer_token", return_value=False),
+            mock.patch.object(reconcile, "resolve_auto_path", return_value=Path(r"C:\Tools\bin")),
+            mock.patch.object(Path, "is_dir", return_value=True),
+            mock.patch.object(reconcile, "is_per_user_profile_dir", return_value=False),
+            mock.patch.object(reconcile, "_exclusive_write_probe", return_value=(True, "AccessDenied_WinError_5")),
+            mock.patch.object(reconcile, "check_windows_write_dac", return_value=None),
+            mock.patch.object(reconcile, "get_fresh_path_string", return_value=""),
+            mock.patch.object(reconcile, "read_reg_env", return_value=""),
+            mock.patch("shutil.which", return_value=None),
+        ):
+            res = reconcile.run_verify(mini_spec)
+        self.assertFalse(res["verify"]["all_write_refusals_passed"])
+        self.assertIn("tools_bin", res["checks"]["verification_gaps"]["unknown_write_dac"])
+
+    def test_run_verify_detects_same_sid_appcontainer_isolated_uv_cache(self) -> None:
+        mini_spec = {
+            "protected_readonly_dirs": [],
+            "private_user_cache_dirs": [{"id": "uv_cache", "path": r"C:\fake-uv-cache", "forbid_other_users": True}],
+            "path_hygiene": {"forbid_machine_drive_root": True, "forbid_user_drive_root": True, "required_machine_entries": []},
+            "winget_mirror_sync": {"tools_dir": r"C:\Tools\bin", "tools": [], "require_sha256_match": True, "preserve_winget_originals": True},
+            "ripgrep_config": {"machine_path": r"C:\ProgramData\ripgrep\ripgreprc", "required_flags": []},
+            "workbuddy_hygiene": {"optional_if_not_installed": True, "forbid_skill_overrides": []},
+            "dsh_hygiene": {"optional_if_not_installed": True},
+            "opencode_hygiene": {"optional_if_not_installed": True},
+            "wsl_and_antigravity": {"optional_if_no_wsl": True, "wslconfig_required": {}},
+        }
+        with (
+            mock.patch.object(reconcile, "evaluate_plan", return_value={"drift_count": 0, "host_defect_count": 0, "layout_not_adopted_count": 0, "drifts": [], "checks": {"verification_gaps": {"unverified_mirrors": [], "unknown_groups": [], "unknown_write_dac": []}}}),
+            mock.patch.object(reconcile, "is_windows_process_elevated", return_value=False),
+            mock.patch.object(reconcile, "is_windows_appcontainer_token", return_value=True),
+            mock.patch.object(reconcile, "get_current_process_user_sid", return_value="S-1-5-21-999-1001"),
+            mock.patch.object(reconcile, "get_windows_path_owner_sid", return_value="S-1-5-21-999-1001"),
+            mock.patch.object(Path, "is_dir", return_value=True),
+            mock.patch.object(reconcile, "_exclusive_write_probe", return_value=(True, "AccessDenied_WinError_5")),
+            mock.patch.object(reconcile, "get_fresh_path_string", return_value=""),
+            mock.patch.object(reconcile, "read_reg_env", return_value=""),
+            mock.patch("shutil.which", return_value=None),
+        ):
+            res = reconcile.run_verify(mini_spec)
+        self.assertEqual(res["verify"]["user_uv_cache_status"], "isolated_inside_appcontainer")
 
     def test_write_probe_closes_and_unlinks_when_write_fails_after_open(self) -> None:
         with (
@@ -236,13 +305,14 @@ class TestReconcilerInvariants(unittest.TestCase):
             res = reconcile.run_verify(mini_spec)
         self.assertEqual(res["verify"]["user_uv_cache_status"], "isolated_from_non_owner")
 
-    def test_strip_jsonc_comments_preserves_urls_and_strips_comments_consistently(self) -> None:
+    def test_strip_jsonc_comments_and_trailing_commas_ignores_nested_shell(self) -> None:
         jsonc = (
             '{\n'
             '  // "shell": "pwsh"\n'
             '  /* "shell": "pwsh" */\n'
-            '  "url": "https://example.invalid/api",\n'
-            '  "shell": "pwsh"\n'
+            '  "url": "https://example.invalid/api,}",\n'
+            '  "nested": { "shell": "pwsh", },\n'
+            '  "shell": "cmd",\n'
             '}\n'
         )
         c1 = hf_common.strip_jsonc_comments(jsonc)
@@ -250,9 +320,11 @@ class TestReconcilerInvariants(unittest.TestCase):
         c3 = audit._strip_jsonc_simple(jsonc)
         self.assertEqual(c1, c2)
         self.assertEqual(c1, c3)
-        parsed = json.loads(c1)
-        self.assertEqual(parsed["url"], "https://example.invalid/api")
-        self.assertEqual(parsed["shell"], "pwsh")
+        parsed = hf_common.loads_jsonc(jsonc)
+        assert isinstance(parsed, dict)
+        self.assertEqual(parsed["url"], "https://example.invalid/api,}")
+        self.assertEqual(parsed["shell"], "cmd")
+        self.assertEqual(parsed["nested"]["shell"], "pwsh")
 
 
 class TestSentinelAndPrewarmer(unittest.TestCase):
@@ -398,6 +470,38 @@ class TestSentinelAndPrewarmer(unittest.TestCase):
         self.assertIn("language_server.prev.", prep)
         self.assertLess(prep.index("language_server.prev."), prep.index("pkill"))
 
+    def test_prewarm_server_never_skips_when_no_digest_available(self) -> None:
+        class FakeHeaders(dict):
+            def get_all(self, key):
+                return []
+
+        class FakeResp:
+            headers = FakeHeaders({"Content-Length": "100"})
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        dl_called = False
+
+        def fake_dl(*args, **kwargs):
+            nonlocal dl_called
+            dl_called = True
+            return "b" * 64
+
+        class DummyTmp:
+            def __enter__(self): return r"Z:\fake_tmp"
+            def __exit__(self, *a): return False
+
+        with (
+            mock.patch("urllib.request.urlopen", return_value=FakeResp()),
+            mock.patch.object(wsl_agy_prewarm, "_run_wsl", return_value=(0, "100\n", "")),
+            mock.patch("tempfile.TemporaryDirectory", return_value=DummyTmp()),
+            mock.patch.object(wsl_agy_prewarm, "parallel_download", side_effect=fake_dl),
+            mock.patch.object(Path, "open", mock.mock_open(read_data=b"\x7fELF\x02\x01")),
+        ):
+            wsl_agy_prewarm.prewarm_server("Ubuntu", "dev", "2.42.0", "https://example.invalid/bin", 4, expected_sha256="")
+
+        self.assertTrue(dl_called, "Must NOT skip on file size alone when neither SHA-256 nor MD5 is available")
+
 
 class TestAuditAndBenchmarkSafety(unittest.TestCase):
     """Regression tests for Codex B2, H7, H8 counterexamples."""
@@ -433,18 +537,33 @@ class TestAuditAndBenchmarkSafety(unittest.TestCase):
         self.assertFalse(res["query_ok"])
         self.assertIsNone(res["installed"])
 
-        # Malformed 2-field & non-numeric probe output MUST NOT raise ValueError or report query_ok=True
-        for bad_out in (b"0|1\n", b"0|bad|1|1\n"):
+        # Malformed 2-field, non-numeric, and out-of-range boolean (>1) probe output MUST NOT inflate checks_passed
+        for bad_out in (b"0|1\n", b"0|bad|1|1\n", b"0|2|1|1\n"):
             fake_p = mock.MagicMock(returncode=0, stdout=bad_out)
             with (
                 mock.patch("platform.system", return_value="Windows"),
                 mock.patch("shutil.which", return_value=r"C:\Windows\System32\wsl.exe"),
-                mock.patch.object(audit, "_list_wsl_distros", return_value=(True, ["Ubuntu"])),
+                mock.patch.object(audit, "_list_wsl_distros", return_value=(True, ["SecretCorpDistro"])),
                 mock.patch("subprocess.run", return_value=fake_p),
             ):
-                res_bad = audit.probe_step5_wsl2("Ubuntu")
+                res_bad = audit.probe_step5_wsl2("SecretCorpDistro")
             self.assertFalse(res_bad["query_ok"])
             self.assertFalse(res_bad["probed"])
+            self.assertNotIn("SecretCorpDistro", json.dumps(res_bad))
+
+        # Valid probe output redacts custom distro name in saved baseline JSON
+        ok_p = mock.MagicMock(returncode=0, stdout=b"0|1|1|1\n")
+        with (
+            mock.patch("platform.system", return_value="Windows"),
+            mock.patch("shutil.which", return_value=r"C:\Windows\System32\wsl.exe"),
+            mock.patch.object(audit, "_list_wsl_distros", return_value=(True, ["SecretCorpDistro"])),
+            mock.patch("subprocess.run", return_value=ok_p),
+        ):
+            res_ok = audit.probe_step5_wsl2("SecretCorpDistro")
+        self.assertTrue(res_ok["query_ok"])
+        self.assertEqual(res_ok["checks_passed"], 4)
+        self.assertEqual(res_ok["checks_total"], 4)
+        self.assertNotIn("SecretCorpDistro", json.dumps(res_ok))
 
     def test_isolated_evaluator_rejects_agent_test_tampering_and_head_commit(self) -> None:
         fake_status = mock.MagicMock(returncode=0, stdout=" M src/app/rate_limiter.py\n M tests/test_rate_limiter.py\n")
@@ -469,6 +588,7 @@ class TestAuditAndBenchmarkSafety(unittest.TestCase):
             {"ground_truth_unittest_pass": True, "codex_exit_code": 1},
             {"ground_truth_unittest_pass": True, "turns": 0},
             {"ground_truth_unittest_pass": True, "eval_sandbox": "unavailable_fail_closed"},
+            {"ground_truth_unittest_pass": True, "eval_sandbox": "unsandboxed_opt_in"},
         ]
         for patch_arm in cases:
             doc = copy.deepcopy(base_doc)
@@ -476,6 +596,43 @@ class TestAuditAndBenchmarkSafety(unittest.TestCase):
             errs: list[str] = []
             validate_repo.check_ab_runs(doc, errs)
             self.assertTrue(errs, f"Validator failed to reject invalid arm payload: {patch_arm}")
+
+        # v2 schema MUST also reject missing eval_sandbox
+        doc_v2 = copy.deepcopy(base_doc)
+        doc_v2["schema_version"] = "2.1.0"
+        for ex in doc_v2["experiments"]:
+            for arm_k in ("before", "after"):
+                ex[arm_k]["ground_truth_unittest_pass"] = True
+                ex[arm_k]["trial_valid"] = True
+                ex[arm_k]["tamper_detected"] = False
+                ex[arm_k]["codex_exit_code"] = 0
+                ex[arm_k].pop("eval_sandbox", None)
+        errs_v2: list[str] = []
+        validate_repo.check_ab_runs(doc_v2, errs_v2)
+        self.assertTrue(errs_v2, "v2 validator MUST reject missing eval_sandbox")
+
+    def test_run_trial_marks_unsandboxed_opt_in_not_certified_valid(self) -> None:
+        fake_proc = mock.MagicMock(
+            returncode=0,
+            stdout='{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":20,"output_tokens":10}}\n',
+        )
+        fake_ev = {
+            "modified_files": ["src/app/profile.py"],
+            "unexpected_modifications": [],
+            "tamper_detected": False,
+            "eval_sandbox": "unsandboxed_opt_in",
+            "ground_truth_unittest_pass": True,
+        }
+        with (
+            mock.patch("subprocess.run", return_value=fake_proc),
+            mock.patch.object(run_codex_ab_bench, "evaluate_patch_isolated", return_value=fake_ev),
+        ):
+            res = run_codex_ab_bench.run_trial(
+                Path("codex.exe"), "m", "high", Path("."), "prompt", {}, "ab01", allow_unsandboxed_eval=True
+            )
+        self.assertFalse(res["trial_valid"])
+        self.assertFalse(res["os_sandbox_verified"])
+        self.assertTrue(res["unsandboxed_debug_pass"])
 
     def test_validate_repo_provenance_rejects_tampered_step_values(self) -> None:
         step_doc = json.loads((REPO_ROOT / "data" / "comparisons" / "step-before-after.json").read_text(encoding="utf-8"))

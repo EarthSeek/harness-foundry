@@ -34,6 +34,30 @@
       }
     }
   },
+  "if": {
+    "properties": {
+      "schema_version": { "pattern": "^2\\." }
+    },
+    "required": ["schema_version"]
+  },
+  "then": {
+    "required": ["all_trials_valid"],
+    "properties": {
+      "all_trials_valid": { "const": true },
+      "experiments": {
+        "items": {
+          "properties": {
+            "before": {
+              "required": ["codex_exit_code", "trial_valid", "tamper_detected", "eval_sandbox", "ground_truth_unittest_pass"]
+            },
+            "after": {
+              "required": ["codex_exit_code", "trial_valid", "tamper_detected", "eval_sandbox", "ground_truth_unittest_pass"]
+            }
+          }
+        }
+      }
+    }
+  },
   "$defs": {
     "arm": {
       "type": "object",
@@ -63,7 +87,7 @@
         "codex_exit_code": { "type": "integer", "const": 0 },
         "trial_valid": { "type": "boolean", "const": true },
         "tamper_detected": { "type": "boolean", "const": false },
-        "eval_sandbox": { "enum": ["windows_appcontainer", "linux_bwrap", "unsandboxed_opt_in"] },
+        "eval_sandbox": { "enum": ["windows_appcontainer", "linux_bwrap"] },
         "ground_truth_pytest_pass": { "type": "boolean", "const": true },
         "ground_truth_unittest_pass": { "type": "boolean", "const": true }
       },

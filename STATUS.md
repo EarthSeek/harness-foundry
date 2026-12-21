@@ -1,9 +1,9 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-21
-- **当前阶段**：**`v2.2.0` 已发布至 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) — 仓库侧全部 15 项残余与宿主机共享 Python 所有权/`WRITE_DAC` 收口全部完成，36/36 单测与 OS AppContainer 隔离实测全绿，`reconcile.py --mode verify --strict` 零漂移退出 `0`**
+- **当前阶段**：**`v2.3.0` 已就绪并发布至 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) — 全部高价值安全/逻辑缺口闭环、双系统 CI 真实 OS 沙箱零跳过（40/40 实测）+ 面向外部用户的 5 场景提示词/3 路径上手/双语 Issue 模板体系全面升级**
 - **当前负责人**：Antigravity（Project Lead）
-- **下一接力角色**：可交回独立 Codex 进行 `v2.2.0` 最终复核；用户按需现场复验 WorkBuddy / DSH / Codex GUI 交互体验
+- **下一接力角色**：仓库工程与社区使用体验均已达标；用户可按需开展日常长期实战、多机社区基准收集或现场复验 WorkBuddy / DSH / Codex GUI 交互体验
 - **宿主机与 Git 状态**：
   - Windows 全局与 Harness 配置（P2-01～P2-30）：全部可逆项已落地并通过自动化验收（含 `PS 7.6.10 LTS MSI`、`C:\Tools\bin` 镜像 `rg`/`fd`/`uv`/`jq` + `opencode.cmd` 动态包装器、`C:\ProgramData\ripgrep\ripgreprc`、独立 Python/Node 目录与 Machine PATH 盘根清零、全部共享只读目录断继承收口并过负向 `PermissionError` 拒写实测、`UV_CACHE_DIR` 私有隔离、`.wslconfig` 启用 `autoMemoryReclaim=gradual` + `sparseVhd=true`、用户级零唤醒自愈哨兵 `\HarnessFoundry-Sentinel` 以及 4 项实证 Skill 跨 7 端免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md) 与 [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md)
   - WSL2 公共底座与后端（W-01～W-09）：① 强隔离 `Ubuntu` 26.04（`dev` 无 `sudo`、`automount=false, interop=false, appendWindowsPath=false`、屏蔽 `ssh.socket` 仅绑 `127.0.0.1:2224` + `wsl-ssh-proxy`，冷启 `4,977.2 ms`/热连 `462.6 ms`/`SOCKS5_OK`）、`/etc/ripgreprc` 沙箱可见性修复（W-09）及 `pallets/flask` 真实项目默认沙箱全量 `pytest 494 passed in 3.14s` 验收；② 各发行版保持零改动隔离边界与完整 CLI 底座，详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) & [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
@@ -156,3 +156,12 @@
 - **B1 / M1 / M4 / M5（真零写入 AuditHook + 共享基础层）**：新增 [`scripts/hf_common.py`](scripts/hf_common.py) 统一字符串感知 JSONC 注释剥离（保留 `https://`）、脱敏、ACL 与 Win32 所有者/`WRITE_DAC` 检测；全入口首行设 `sys.dont_write_bytecode = True`、`reconcile.py --backup-dir` 延迟求值，实测 3 条上手命令在 `sys.addaudithook` 拦截下 `blocked=[]`；修复 `sentinel.py` 制表符注释/主机优选/观察与预热版本分离/脱敏，修复 `wsl_agy_prewarm.py` 同长度校验远端摘要、先时间戳备份再 `pkill` 与插件暂存校验。
 - **H1/H3/H4/H6/H7/H8/N1/N3（全量收口与自动化门禁）**：`reconcile.py` 新增 NTFS Owner SID 与非管理员 `WRITE_DAC` 实测、`uv_cache` 所有者感知隔离状态、`WinError 19` 剔除、`(D)`/`(IO)` ACL 修复及 `--strict-unverified`；`audit.ps1` 拆分 `UV_CACHE_ACCESS_DENIED`；`apply.ps1` 将 ACL 快照前置至首个文件写入前并生成本地回滚脚本；`audit.py` 修复 WSL 短输出解析与 Step 6 静态项剥离/范围变更徽章；新增两份 comparisons Draft 2020-12 Schema，在 `validate_repo.py` 与双 OS CI 强制校验数值回指、14 张 SVG 内存重渲染字节一致与 `sys.addaudithook` 零写入；全套 36 项单测与 E2E 测试全绿（其中 32 项纯内存单测 0 写 0 子进程）。
 - **宿主机受控收口（经用户批准 `1 + 2 + 3`）**：先备份 ACL/所有权与回滚脚本，随后经单次 UAC 将共享 Python 树全部 2,132 个对象（含 2 条联接）所有权收口至 `BUILTIN\Administrators`，实测 5/5 受保护根与 Python 全树 `2,132/2,132` 对象 `CreateFileW(WRITE_DAC)` 均返回 `Error 5`（`owner_matches_process=0/2,132`），`reconcile.py --mode verify --strict` 返回 `drift_count=0`、`5/5 write_dac_refused=true`、`11/11 工具 rc=0`、`exit 0`；同时同步对齐本机私有钩子桥接的物理路径（`fs.realpathSync`）与 6 层深度语义并通过真实 NTFS 联接 10/10 等价测试。
+
+### 2026-12-21 — Session 26（Project Lead: Antigravity — `v2.3.0` 独立审视收口、零跳过双 OS 沙箱 CI 与外部用户采用体验全面升级）
+- **高价值工程与安全缺陷精准闭环（拒绝过度工程化）**：
+  - **B2**：强制校验 Win32 `CreateJobObjectW` / `SetInformationJobObject` / `AssignProcessToJobObject` 返回值（失败立即终止子进程并 fail-closed）；Linux `bwrap` 叠加 `--tmpfs /home --tmpfs /root` 屏蔽宿主家目录并实测双系统不可见；v2 Schema 与 `validate_repo.py` 强制公开认证仅接受真实 OS 沙箱（`windows_appcontainer` / `linux_bwrap`）；GitHub CI 临时 Windows VM 注入单行 Python 目录 `ALL APPLICATION PACKAGES:RX` 与 `HF_REQUIRE_OS_SANDBOX=1`，实现双系统双版本 4/4 **零跳过**真实 OS 沙箱 CI。
+  - **H4 / H3 / B1 / H6 / H7 / M2 / M4 / M5**：修复 Windows `PermissionError` 抢跑吞掉 `WinError 19/32` 及非提权 `WRITE_DAC=None` 放行；新增 Win32 `TokenIsAppContainer` 识别（同 SID AppContainer 沙箱内 `uv` 缓存准确报 `isolated_inside_appcontainer`）；ACL 检测升级为管理员白名单默认拒绝（可捕具名普通账户 `HOST\alice:(M)`）；`apply.ps1` 修复全跳过误报、逐条校验 `/remove:g` 并改为增量前置写入回滚脚本；`wsl_agy_prewarm.py` 无摘要绝不跳过或声明 verified；`audit.py` 收紧 WSL 布尔位 `0/1` 并脱敏自定义 `target_distro`；`hf_common.py` 新增字符串感知 JSONC 尾随逗号解析 `loads_jsonc` 彻底移除正则回退；对齐 `audit.ps1` WorkBuddy 托管 Skill 范围；全仓上手命令统一 `python -B -X utf8`（含冷缓存零 `.pyc` 验证）。
+- **面向外部用户的采用体验全面升级（Prompt / 流程 / Issue / PR / FAQ）**：
+  - [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md) 升级为 **5 场景双语提示词库**（全流程优化 / 60s 严格零写体检 / 单端专项排查 / WSL2 双轨 / 提 Issue 零隐私诊断包）+ 4 条 AI 纠偏指令（全量兼容 PowerShell 5.1，无 `&&`）；
+  - [`README.md`](README.md)、[`README.en.md`](README.en.md) 与 [`llms.txt`](llms.txt) 新增 **30 秒 3 路径选路表**、AI 意图路由、5 问 FAQ（含无 Python 纯 PS 兜底与明确工程安全边界）；
+  - 补齐 [`.github/ISSUE_TEMPLATE/config.yml`](.github/ISSUE_TEMPLATE/config.yml) 与双语 [`.github/ISSUE_TEMPLATE/bug-or-help.yml`](.github/ISSUE_TEMPLATE/bug-or-help.yml)，将 `harness-regression.yml` 由 6 端补齐至 **7 端（+OpenCode）**，清理 [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) 过期脚本引用并同步 [`CONTRIBUTING.md`](CONTRIBUTING.md)。

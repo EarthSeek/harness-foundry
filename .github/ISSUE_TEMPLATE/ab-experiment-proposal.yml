@@ -1,19 +1,23 @@
-name: Propose Tier 1 Paired A/B Experiment
-description: Propose a controlled AB/BA real-task experiment following docs/VALIDATION_PLAN.md
+name: "Propose Tier 1 Paired A/B Experiment / 提交配对真机 A/B 实验提案"
+description: "Propose a controlled AB/BA real-task Token & latency experiment following docs/VALIDATION_PLAN.md"
 title: "[EXP] <Hypothesis Title>"
 labels: ["experiment", "tier-1"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        All published v2 Tier 1 paired A/B results must run golden evaluation inside a **real OS sandbox** (`windows_appcontainer` or `linux_bwrap`) and report separated `fresh_input_tokens`, `cached_input_tokens`, `output_tokens`, and `wall_clock_s`.
   - type: textarea
     id: hypothesis
     attributes:
-      label: Isolated Variable & Hypothesis
+      label: "Isolated Variable & Hypothesis / 单一隔离变量与假设"
       placeholder: "State the single changed variable (A vs B) and why existing evidence is inconclusive."
     validations:
       required: true
   - type: textarea
     id: protocol
     attributes:
-      label: Quality Gate & Billing Semantics Plan
-      placeholder: "Specify fixed repo commit, automated test suite, AB/BA alternation, and supplier token billing fields."
+      label: "Quality Gate, OS Sandbox & Billing Plan / 质量门禁、隔离沙箱与计费口径方案"
+      placeholder: "Specify fixed repo commit, automated test suite, OS sandbox mode, AB/BA alternation, and supplier token billing fields."
     validations:
       required: true

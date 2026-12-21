@@ -227,8 +227,18 @@ function Test-AclHasNonAdminWrite {
     foreach ($ln in ($AclText -split "`r?`n")) {
         $s = $ln.Trim()
         if (-not $s -or $s -match '\(\s*(DENY|N)\s*\)') { continue }
-        if ($s -like '*NT AUTHORITY\SYSTEM*' -or $s -like '*BUILTIN\Administrators*' -or $s -like '*TrustedInstaller*' -or $s -like '*S-1-5-18:*' -or $s -like '*S-1-5-32-544:*') { continue }
-        if ($s -match '(Authenticated Users|BUILTIN\\Users|Everyone|CodexSandboxUsers|S-1-5-11|S-1-1-0|S-1-5-32-545|S-1-5-21-[0-9-]+):[^\r\n]*\((?:[^()\r\n]*,)?(F|M|W|D|DE|WD|AD|WA|WEA|DC|WDAC|WO|GW|GA)(?:,[^()\r\n]*)?\)') {
+        if ($s -notmatch '([^:\r\n]+):(\([^()\r\n]+\)(?:\([^()\r\n]+\))*)\s*$') { continue }
+        $principal = $Matches[1].ToUpperInvariant()
+        $rights = $Matches[2]
+        if (
+            $principal.Contains('NT AUTHORITY\SYSTEM') -or
+            $principal.Contains('BUILTIN\ADMINISTRATORS') -or
+            $principal.Contains('TRUSTEDINSTALLER') -or
+            $principal.TrimEnd().EndsWith('S-1-5-18') -or
+            $principal.TrimEnd().EndsWith('S-1-5-32-544')
+        ) { continue }
+        if ($principal.Contains('CREATOR OWNER') -and ($rights -match '\(\s*IO\s*\)')) { continue }
+        if ($rights -match '\((?:[^()\r\n]*,)?(F|M|W|D|DE|WD|AD|WA|WEA|DC|WDAC|WO|GW|GA)(?:,[^()\r\n]*)?\)') {
             return $true
         }
     }
@@ -324,26 +334,38 @@ Write-Output ("proc_path_has_harness_shim={0}" -f ([string]$hasPathShim).ToLower
 $hasVfsFlag = [bool]$env:SANDBOX_SESSION_VFS_ENABLED
 Write-Output ("proc_env_has_vfs_flag={0}" -f ([string]$hasVfsFlag).ToLower())
 
-# WorkBuddy settings check (non-secret fields only)
+# WorkBuddy settings check (aligned with audit.py & reconcile.py: track managed Harness Foundry skillOverrides)
 $wbSettings = Join-Path $env:USERPROFILE '.workbuddy\settings.json'
 $wbExists = Test-Path -LiteralPath $wbSettings -PathType Leaf -ErrorAction SilentlyContinue
 Write-Output ("harness_workbuddy_settings_exists={0}" -f ([string]$wbExists).ToLower())
+$wbManagedSkills = @(
+    'windows-agent-preflight',
+    'wsl2-agent-preflight',
+    'windows-wsl-dual-track-routing',
+    'windows-agent-toolchain-remediation'
+)
 $wbOverrideCount = -1
+$wbManagedOverrideCount = -1
 if ($wbExists) {
     try {
         $wbObj = Get-Content -LiteralPath $wbSettings -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($null -ne $wbObj.skillOverrides) {
             $props = @($wbObj.skillOverrides.PSObject.Properties)
             $wbOverrideCount = $props.Count
+            $wbManagedOverrideCount = @($props | Where-Object { $wbManagedSkills -contains $_.Name }).Count
         } else {
             $wbOverrideCount = 0
+            $wbManagedOverrideCount = 0
         }
-        if ($wbOverrideCount -gt 0) { Add-Finding 'WORKBUDDY_SKILL_OVERRIDES' }
+        if ($wbManagedOverrideCount -gt 0) { Add-Finding 'WORKBUDDY_SKILL_OVERRIDES' }
     } catch {
         $wbOverrideCount = -1
+        $wbManagedOverrideCount = -1
+        Add-Finding 'WORKBUDDY_SKILL_OVERRIDES'
     }
 }
-Write-Output ("harness_workbuddy_skill_overrides_count={0}" -f $wbOverrideCount)
+Write-Output ("harness_workbuddy_skill_overrides_count={0}" -f $wbManagedOverrideCount)
+Write-Output ("harness_workbuddy_skill_overrides_total={0}" -f $wbOverrideCount)
 
 # DSH non-secret boundary flags (normalized enum; never echoes arbitrary raw env strings)
 $dshPermUser = Get-RegEnv -Scope 'User' -Name 'DSH_PERMISSION_MODE'

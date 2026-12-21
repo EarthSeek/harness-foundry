@@ -1,11 +1,11 @@
 # Harness Foundry — Windows & WSL2 AI Agent Execution Optimization
 
 [![Repo Validation CI](https://github.com/EarthSeek/harness-foundry/actions/workflows/ci.yml/badge.svg)](https://github.com/EarthSeek/harness-foundry/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.10+ Stdlib Only](https://img.shields.io/badge/Python-3.10%2B%20Stdlib%20Only-3776AB.svg)](scripts/audit.py)
 [![Agent Skills: AAIF](https://img.shields.io/badge/Agent%20Skills-agentskills.io-00A86B.svg)](docs/SKILLS.md)
 
-[简体中文](README.md) | **English** | [AI Entrypoint `llms.txt`](llms.txt) | [Copy-Paste Prompt](docs/AGENT_SELF_AUDIT_PROMPT.md) | [4 Cross-Harness Skills](docs/SKILLS.md)
+[简体中文](README.md) | **English** | [AI Entrypoint `llms.txt`](llms.txt) | [5-Scenario Prompt Library](docs/AGENT_SELF_AUDIT_PROMPT.md) | [4 Cross-Harness Skills](docs/SKILLS.md) | [Open an Issue](https://github.com/EarthSeek/harness-foundry/issues/new/choose)
 
 > **Make AI coding agents on Windows 11 & WSL2 faster, leaner on real Tokens, and free of sandbox errors — with ZERO model downgrade, ZERO reasoning downgrade, and ZERO sandbox/antivirus weakening.**
 >
@@ -13,31 +13,40 @@
 
 ---
 
-## 30-Second Quickstart: Send This Repo Directly to Your AI Agent
+## 30-Second Chooser: 3 Zero-Friction Ways to Start
 
-Paste the single block below to any AI coding agent on your machine (includes a `git clone` fallback for offline/non-web agents). Your agent reads [`llms.txt`](llms.txt) and runs our zero-dependency [`scripts/audit.py`](scripts/audit.py) engine: **Read-Only Baseline → User Approval → Step-by-Step Optimize with Immediate Before/After Visual Proof → Final Summary Report**.
+| How You Want to Use It | Best For | Entrypoint |
+|---|---|---|
+| **Path A: Hand off to your local AI (Recommended)** | Guided baseline -> approval -> inline step-by-step visuals -> summary | Copy the single prompt below, or pick from the [5-Scenario Prompt Library](docs/AGENT_SELF_AUDIT_PROMPT.md) (Full Flow / Zero-Write 60s / Single-Harness / WSL2 / Issue Pack) |
+| **Path B: 3 zero-write CLI commands (No AI needed)** | Inspecting your machine safely in 60s before changing anything | Run the 3 `python -B -X utf8` commands below (or pure PowerShell `preflight.ps1` if Python isn't installed yet) |
+| **Path C: Install 4 reusable cross-agent Skills** | Ongoing multi-Harness teams using natural-language checks | Mount [`.agents/skills/`](docs/SKILLS.md) into your global skills directory (AAIF `agentskills.io` spec) |
+
+### Path A: Send This Repo Directly to Your AI Agent (PS 5.1 & Offline Safe)
+
+Paste the block below to any AI coding agent on your machine (more focused prompts for strictly zero-write checks, single-Harness fixes, WSL2 dual-track, or zero-PII GitHub Issue diagnostics live in [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md)):
 
 ```text
 Please optimize my Windows / WSL2 AI coding agent environment using https://github.com/EarthSeek/harness-foundry:
-1. If the repo is not yet on disk, run `git clone https://github.com/EarthSeek/harness-foundry.git` and then `cd harness-foundry` (two separate commands for PowerShell 5.1 compatibility), then read `llms.txt` first.
-2. Phase 1 (zero host-config changes; writes only the `--out` report file, or add `--stdout-only` for zero disk writes): run `python -X utf8 scripts/audit.py --phase baseline --lang en --out ./local-audit/baseline.json`. Show me the detected Harnesses, Before Baseline summary, and prioritized plan (P0 → L1 → L2 → L3), then STOP and ask which steps I approve.
-3. Phase 2 (step-by-step + immediate visual proof): apply one approved step at a time. Right after EACH step, run `python -X utf8 scripts/audit.py --phase step --step <STEP_ID> --baseline ./local-audit/baseline.json --lang en` and display its Before-vs-After table, bar visual, and generated SVG before moving on.
-4. Phase 3 (executive summary): once done, run `python -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang en` and present the final Before-vs-After comparison report.
+1. If the repo is not yet on disk, run these as two separate commands (for PowerShell 5.1 compatibility, do NOT use &&):
+   git clone https://github.com/EarthSeek/harness-foundry.git
+   cd harness-foundry
+   Then read `llms.txt` first.
+2. Phase 1 (zero host-config changes; writes only the `--out` report file, or add `--stdout-only` for zero disk writes): run `python -B -X utf8 scripts/audit.py --phase baseline --lang en --out ./local-audit/baseline.json`. Show me the detected Harnesses, Before Baseline summary, and prioritized plan (P0 -> L1 -> L2 -> L3), then STOP and ask which steps I approve.
+3. Phase 2 (step-by-step + immediate visual proof): apply one approved step at a time. Right after EACH step, run `python -B -X utf8 scripts/audit.py --phase step --step <STEP_ID> --baseline ./local-audit/baseline.json --lang en` and display its Before-vs-After table, bar visual, and generated SVG before moving on.
+4. Phase 3 (executive summary): once done, run `python -B -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang en` and present the final Before-vs-After comparison report.
 ```
 
-> Also ships 4 verified cross-agent Skills under [`.agents/skills/`](docs/SKILLS.md) (AAIF `agentskills.io` spec).
-
-### 3-Command Zero-Dependency Read-Only Quickstart
+### Path B: 3-Command Zero-Dependency Read-Only Quickstart (Zero Writes, Cold-Pycache Safe)
 
 ```powershell
 # 1. Strictly zero-write baseline audit (stdout only; to save a comparison baseline for follow-up steps, omit --stdout-only and pass --out ./local-audit/baseline.json)
-python -X utf8 scripts/audit.py --phase baseline --lang en --stdout-only
+python -B -X utf8 scripts/audit.py --phase baseline --lang en --stdout-only
 
-# 2. v2.2 portable desired-state read-only plan (auto-discovers Python/Git/Node/uv; use --mode verify after hardening for live write-refusal & WRITE_DAC checks)
-python -X utf8 scripts/reconcile.py --mode plan
+# 2. Portable desired-state read-only plan (auto-discovers Python/Git/Node/uv; use --mode verify after hardening for live write-refusal, AppContainer & WRITE_DAC checks)
+python -B -X utf8 scripts/reconcile.py --mode plan
 
 # 3. Zero-wakeup sentinel dry-run (strictly zero disk writes & zero WSL wakeups by default; opt in with --write-state --allow-prewarm --allow-zcode-reap)
-python -X utf8 scripts/sentinel.py --once
+python -B -X utf8 scripts/sentinel.py --once
 ```
 
 ---
@@ -55,7 +64,7 @@ python -X utf8 scripts/sentinel.py --once
 | **Real A/B #1 (Sandbox-Readable Stack)** | `110.0s` · `32,905` fresh tok · `758.9 KB` stdout | **`76.4s` · `16,948` fresh tok · `5.0 KB` stdout** | **-30.6% time · -48.5% fresh tok** | [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) |
 | **Real A/B #2 (Anti-Poisoning + `.ripgreprc`)** | `110.7s` · `43,784` fresh tok · `630` reasoning | **`76.5s` · `16,129` fresh tok · `68` reasoning** | **-30.9% time · -63.2% fresh tok** | [`codex-ab-token-runs.json`](data/comparisons/codex-ab-token-runs.json) |
 
-> **Scope & Honesty Note**: Both real Codex A/B pairs (recorded 2026-12-08) locked identical `gpt-6-luna` / `high` reasoning, identical prompt, and the real Windows `elevated` sandbox (`4 / 4` passed the independent external test gate recorded under archived key `ground_truth_pytest_pass=true`). Each is an `n = 1` paired workstation measurement (not a statistical-significance or cross-machine billing guarantee). The v2.2 reproducer [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) pins the full fixture manifest + HEAD OID and grades only the single allowed target source file inside a **fail-closed OS sandbox** (zero-capability Windows AppContainer / Linux `bwrap`) using golden stdlib `unittest`.
+> **Scope & Honesty Note**: Both real Codex A/B pairs (recorded 2026-12-08) locked identical `gpt-6-luna` / `high` reasoning, identical prompt, and the real Windows `elevated` sandbox (`4 / 4` passed the independent external test gate recorded under archived key `ground_truth_pytest_pass=true`). Each is an `n = 1` paired workstation measurement (not a statistical-significance or cross-machine billing guarantee). The v2.3 reproducer [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) pins the full fixture manifest + HEAD OID and grades only the single allowed target source file inside a **fail-closed OS sandbox** (zero-capability Windows AppContainer with checked Kill-on-Close JobObject, or Linux `bwrap` masking `/home` & `/root` with `--tmpfs`) using golden stdlib `unittest`. Published v2 evidence gates require a real OS sandbox (`windows_appcontainer` or `linux_bwrap`); `--allow-unsandboxed-eval` is strictly local-debug only (`trial_valid=false`).
 
 ---
 
@@ -196,12 +205,24 @@ harness-foundry/
 
 ---
 
-## Safety Guarantee, Dual-OS CI & Contributing
+## FAQ & Explicit Engineering Scope Boundaries
 
-- **Safety & Reversibility First**: Every audit script is strictly zero-write; every mutation script requires explicit approval, backs up targets first (`icacls /save`, `reg export`, timestamped `.bak`), and prints exact rollback commands. Zero credentials/tokens printed, zero Defender or sandbox downgrades.
-- **Dual-OS CI**: Every push and PR runs [`bench/validate_repo.py`](bench/validate_repo.py), cross-platform stdlib unit tests ([`tests/test_harness_foundry.py`](tests/test_harness_foundry.py)), and live `windows-latest` PowerShell **`ConstrainedLanguage`** smoke tests.
-- Run locally before opening a PR (two separate commands for PowerShell 5.1 compatibility):
-  - `python -X utf8 bench/validate_repo.py`
-  - `python -X utf8 -m unittest discover -s tests -v`
+| Question | Direct Answer |
+|---|---|
+| **No Python 3.10+ yet (or broken `python` stub)?** | Start with the pure PowerShell zero-write preflight: `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .agents/skills/windows-agent-preflight/scripts/preflight.ps1`, then install standalone Python via `winget` or `uv`. |
+| **PowerShell 5.1 rejects `&&`?** | Windows PowerShell 5.1 does not support `&&`. Every prompt and snippet in this repo uses separate commands so PS 5.1 and pwsh 7 both work out of the box. |
+| **Do I need Administrator / UAC?** | **No** for all audits, dry-runs, and user-level fixes (UTF-8, Git, `uv`, WorkBuddy, DSH env). UAC is needed **only** if you opt into machine-wide `C:\Tools\bin` mirroring, NTFS ACL hardening, or Machine PATH updates. |
+| **How do I undo changes?** | Every remediation script captures pre-mutation backups (`icacls /save`, `reg export`, timestamped `.bak`) and incrementally writes a runnable `rollback-*.ps1` before mutating files. |
+| **Why doesn't `apply.ps1` enforce Authenticode signatures on `rg`/`fd`/`jq`?** | Official upstream releases of `rg.exe`, `fd.exe`, and `jq.exe` are unsigned binaries. `apply.ps1` enforces WinGet package prefix matching, unambiguous single-source resolution, and SHA-256 display in dry-run without turning a lightweight offline helper into an online package manager. |
+
+---
+
+## Safety Guarantee, Zero-Skip Dual-OS CI & Contributing
+
+- **Safety & Reversibility First**: Every audit script is strictly zero-write (`-B` guarantees zero bytecode writes even with a cold pycache); every mutation script requires explicit approval, backs up targets first, and incrementally writes a runnable rollback script. Zero credentials/tokens/custom WSL distro names leaked, zero Defender or sandbox downgrades.
+- **Zero-Skip Dual-OS CI**: Every push and PR runs [`bench/validate_repo.py`](bench/validate_repo.py), all 7 Draft 2020-12 JSON Schemas, cross-platform stdlib unit tests + **live OS-sandbox integration tests (`HF_REQUIRE_OS_SANDBOX=1` on both Linux `bwrap` and Windows AppContainer with 0 skipped tests)**, cold-pycache `sys.addaudithook` zero-write checks, and live `windows-latest` PowerShell **`ConstrainedLanguage`** smoke tests.
+- **Need Help or Want to Contribute?** Use our zero-PII [GitHub Issue chooser](https://github.com/EarthSeek/harness-foundry/issues/new/choose), or run locally before opening a PR (two separate commands for PowerShell 5.1 compatibility):
+  - `python -B -X utf8 bench/validate_repo.py`
+  - `python -B -X utf8 -m unittest discover -s tests -v`
   See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CHANGELOG.md`](CHANGELOG.md), and [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md).
-- **Public Repository**: [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) (MIT License)
+- **Public Repository**: [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) (Apache-2.0 License)

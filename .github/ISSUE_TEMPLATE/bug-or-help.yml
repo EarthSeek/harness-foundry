@@ -1,0 +1,58 @@
+name: "Bug Report or Environment Help / 问题反馈与环境排查"
+description: "Report a script bug, sandbox error, or ask for help optimizing your Windows / WSL2 AI Agent setup (Zero-PII)"
+title: "[Bug/Help] <Short Summary / 简述问题>"
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### Before Submitting / 提交前请先运行只读诊断（严格零写入、零隐私泄露）
+        Run these two read-only commands in PowerShell (separate lines for PS 5.1 compatibility):
+        ```powershell
+        python -B -X utf8 scripts/audit.py --phase baseline --lang en --stdout-only
+        python -B -X utf8 scripts/reconcile.py --mode plan
+        ```
+        > Need help from your local AI first? See our [5-Scenario Copy-Paste Prompts](https://github.com/EarthSeek/harness-foundry/blob/main/docs/AGENT_SELF_AUDIT_PROMPT.md).
+  - type: dropdown
+    id: harness
+    attributes:
+      label: "Affected Harness / 涉及的 Harness"
+      options:
+        - "Multi-Harness / General Windows or WSL2"
+        - "OpenAI Codex"
+        - "Google Antigravity"
+        - "DeepSeek Harness (DSH)"
+        - "Tencent WorkBuddy"
+        - "OpenCode"
+        - "Zhipu ZCode"
+        - "Anthropic Claude Code"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: "OS Build, PowerShell & Python Version / 系统版本与运行时"
+      placeholder: "e.g., Win11 24H2 26100.9711 | PS 7.6.10 MSI | Python 3.14.10 | WSL2 Ubuntu 26.04"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: "What Happened & Expected Behavior / 问题描述与预期行为"
+      placeholder: "Describe the exact command you ran, exit code, and error message (with usernames/tokens removed)."
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: "Sanitized Diagnostic Output (Zero PII) / 脱敏后的诊断输出"
+      placeholder: "Paste stdout of `scripts/audit.py --stdout-only` and/or `scripts/reconcile.py --mode plan`."
+    validations:
+      required: false
+  - type: checkboxes
+    id: pii_check
+    attributes:
+      label: "Privacy & Safety Check / 隐私自查"
+      options:
+        - label: "I confirmed this report contains NO real usernames, hostnames, API keys, OAuth tokens, or private repo paths. / 我已确认不含真实用户名、主机名、密钥、Token 或私密路径。"
+          required: true

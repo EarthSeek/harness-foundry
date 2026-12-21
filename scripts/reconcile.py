@@ -52,7 +52,9 @@ from hf_common import (  # noqa: E402
     get_windows_path_owner_sid,
     has_non_admin_write,
     has_rx_ace,
+    is_windows_appcontainer_token,
     is_windows_process_elevated,
+    loads_jsonc,
     redact,
     sanitize_dsh_permission_mode,
     strip_jsonc_comments,
@@ -542,14 +544,13 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
     oc_shell_ok = False
     if oc_cfg.is_file():
         raw_oc = oc_cfg.read_text(encoding="utf-8", errors="replace")
-        clean_oc = strip_jsonc_comments(raw_oc)
         rec_sh = oc_spec.get("recommended_shell", "pwsh")
         try:
-            oc_doc = json.loads(clean_oc)
-            sh_val = str(oc_doc.get("shell", "")).strip().lower()
+            oc_doc = loads_jsonc(raw_oc)
+            sh_val = str(oc_doc.get("shell", "")).strip().lower() if isinstance(oc_doc, dict) else ""
             oc_shell_ok = sh_val == rec_sh.lower() or sh_val.endswith("\\pwsh.exe")
         except Exception:
-            oc_shell_ok = bool(re.search(rf'"shell"\s*:\s*"{re.escape(rec_sh)}"', clean_oc, re.I))
+            oc_shell_ok = False
     checks["opencode_hygiene"] = {
         "installed": oc_installed,
         "registry_cli_on_path": bool(oc_reg_cli),
@@ -606,6 +607,7 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
     checks["verification_gaps"] = {
         "unverified_mirrors": unverified_mirrors,
         "unknown_groups": unknown_groups,
+        "unknown_write_dac": [],
     }
 
     return {
@@ -622,23 +624,27 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
 def _exclusive_write_probe(directory: Path) -> tuple[bool, str]:
     """Attempt exclusive file creation with a random filename; returns (refused_by_acl, reason).
 
-    Strictly separates creation (`os.open`) from write/close/unlink:
-      - ONLY explicit ACL/privilege denial on `os.open` (PermissionError / WinError 5, 1314 /
-        EACCES, EPERM) counts as refused_by_acl=True.
-      - Media write-protect (WinError 19) and disk-full (WinError 112) return refused_by_acl=False.
+    Strictly separates creation (`os.open`) from write/close/unlink AND checks `exc.winerror`
+    BEFORE checking `isinstance(exc, PermissionError)`:
+      - On Windows, WinError 19 (ERROR_WRITE_PROTECT) and WinError 32 (ERROR_SHARING_VIOLATION)
+        map to Python `PermissionError`; checking `winerror` first guarantees ONLY WinError 5 / 1314
+        count as ACL refusal.
+      - On POSIX (`winerror is None`), `EACCES` / `EPERM` / `PermissionError` count as ACL refusal.
       - Once `os.open` succeeds, the directory IS writable (`refused_by_acl=False`), and `fd` is
         ALWAYS closed and `probe` ALWAYS unlinked in `finally` regardless of write errors.
     """
     probe = directory / f".__hf_probe_{os.getpid()}_{secrets.token_hex(6)}"
     try:
         fd = os.open(str(probe), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except PermissionError:
-        return True, "PermissionError_AccessDenied"
     except OSError as exc:
         winerr = getattr(exc, "winerror", None)
-        if winerr in (5, 1314) or (winerr is None and exc.errno in (errno.EACCES, errno.EPERM)):
-            return True, f"AccessDenied_WinError_{winerr or exc.errno}"
-        return False, f"Unexpected_OSError_{winerr if winerr is not None else exc.errno}"
+        if winerr is not None:
+            if winerr in (5, 1314):
+                return True, f"AccessDenied_WinError_{winerr}"
+            return False, f"Unexpected_OSError_{winerr}"
+        if exc.errno in (errno.EACCES, errno.EPERM) or isinstance(exc, PermissionError):
+            return True, "PermissionError_AccessDenied"
+        return False, f"Unexpected_OSError_{exc.errno}"
 
     # Creation succeeded -> directory is NOT write-protected by ACL; always close & unlink cleanly.
     write_err = ""
@@ -666,6 +672,8 @@ def run_verify(spec: dict[str, Any], *, probe_agent_clis: bool = False) -> dict[
 
     # 1. Negative non-elevated write-refusal + WRITE_DAC refusal on shared protected_readonly_dirs
     write_refusal: list[dict[str, Any]] = []
+    unknown_write_dac: list[str] = []
+    require_wdac_false = (os.name == "nt" and is_elevated is not True)
     for item in spec.get("protected_readonly_dirs", []):
         if not item.get("negative_write_refusal"):
             continue
@@ -677,11 +685,18 @@ def run_verify(spec: dict[str, Any], *, probe_agent_clis: bool = False) -> dict[
         if is_per_user_profile_dir(p) or re.match(r"^[A-Za-z]:\\?$", str(p)):
             continue
         refused, reason = _exclusive_write_probe(p)
-        wdac_granted = None if is_elevated is True else check_windows_write_dac(p)
+        wdac_granted = None if not require_wdac_false else check_windows_write_dac(p)
         wdac_refused: bool | None = (not wdac_granted) if wdac_granted is not None else None
-        effective_pass = bool(refused and (wdac_granted is not True))
-        if refused and wdac_granted is True:
-            reason = f"{reason}+WRITE_DAC_GRANTED_NON_ADMIN"
+        if require_wdac_false:
+            # Fail closed on non-elevated Windows if WRITE_DAC is granted OR cannot be verified (None)
+            effective_pass = bool(refused and wdac_granted is False)
+            if refused and wdac_granted is True:
+                reason = f"{reason}+WRITE_DAC_GRANTED_NON_ADMIN"
+            elif refused and wdac_granted is None:
+                reason = f"{reason}+WRITE_DAC_UNKNOWN"
+                unknown_write_dac.append(item["id"])
+        else:
+            effective_pass = bool(refused)
         write_refusal.append({
             "id": item["id"],
             "path": redact(str(p)),
@@ -690,6 +705,7 @@ def run_verify(spec: dict[str, Any], *, probe_agent_clis: bool = False) -> dict[
             "write_dac_refused": wdac_refused,
             "reason": reason,
         })
+    report.setdefault("checks", {}).setdefault("verification_gaps", {})["unknown_write_dac"] = unknown_write_dac
 
     all_refusals_pass: bool | None = all(x["refused"] for x in write_refusal) if write_refusal else None
 
@@ -739,11 +755,13 @@ def run_verify(spec: dict[str, Any], *, probe_agent_clis: bool = False) -> dict[
         except OSError as exc:
             tool_probes[cmd_name] = {"rc": -1, "status": f"exec_error_{getattr(exc, 'winerror', exc.errno)}"}
 
-    # 3. Owner-aware private uv cache verification:
-    #    - Owner (desktop user): must be `writable` (else `unwritable`)
+    # 3. Owner- and AppContainer-aware private uv cache verification:
+    #    - Desktop owner (non-AppContainer): must be `writable` (else `unwritable`)
+    #    - Inside an AppContainer sandbox with same User SID: Access Denied -> `isolated_inside_appcontainer` (PASS)
     #    - Non-owner restricted identity (e.g. CodexSandboxOffline): Access Denied -> `isolated_from_non_owner` (PASS),
     #      writable by non-owner -> `non_owner_write_leak` (FAIL!)
     uv_cache_status = "skipped_missing"
+    in_appcontainer = is_windows_appcontainer_token()
     if spec.get("private_user_cache_dirs"):
         uv_cache_dir = resolve_auto_path(spec["private_user_cache_dirs"][0]["path"])
         if uv_cache_dir and uv_cache_dir.is_dir():
@@ -752,6 +770,9 @@ def run_verify(spec: dict[str, Any], *, probe_agent_clis: bool = False) -> dict[
             if cur_sid and owner_sid and cur_sid != owner_sid and is_elevated is not True:
                 refused_uv, _ = _exclusive_write_probe(uv_cache_dir)
                 uv_cache_status = "isolated_from_non_owner" if refused_uv else "non_owner_write_leak"
+            elif in_appcontainer is True:
+                refused_uv, _ = _exclusive_write_probe(uv_cache_dir)
+                uv_cache_status = "isolated_inside_appcontainer" if refused_uv else "writable"
             else:
                 probe_uv = uv_cache_dir / f".__hf_user_ok_{os.getpid()}_{secrets.token_hex(6)}"
                 fd_uv: int | None = None
@@ -774,6 +795,7 @@ def run_verify(spec: dict[str, Any], *, probe_agent_clis: bool = False) -> dict[
 
     report["verify"] = {
         "process_elevated": is_elevated,
+        "process_appcontainer": in_appcontainer,
         "negative_write_refusal": write_refusal,
         "all_write_refusals_passed": all_refusals_pass,
         "tool_probes": tool_probes,
@@ -886,6 +908,8 @@ def main() -> int:
                 print(f"unverified_mirrors={','.join(gaps['unverified_mirrors'])}")
             if gaps.get("unknown_groups"):
                 print(f"unknown_groups={','.join(gaps['unknown_groups'])}")
+            if gaps.get("unknown_write_dac"):
+                print(f"unknown_write_dac={','.join(gaps['unknown_write_dac'])}")
             if args.mode == "verify":
                 v = res["verify"]
                 wr_pass = "not_applicable" if v["all_write_refusals_passed"] is None else str(v["all_write_refusals_passed"]).lower()
@@ -904,7 +928,7 @@ def main() -> int:
         return 2
     if args.strict_unverified and args.mode in ("plan", "verify"):
         gaps = res["checks"].get("verification_gaps", {})
-        if gaps.get("unverified_mirrors") or gaps.get("unknown_groups"):
+        if gaps.get("unverified_mirrors") or gaps.get("unknown_groups") or gaps.get("unknown_write_dac"):
             return 2
     if args.strict:
         if args.mode == "plan" and res["drift_count"] > 0:

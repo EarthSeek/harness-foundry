@@ -472,10 +472,19 @@ def _run_in_windows_appcontainer(
                 return False, -1, "", "CreateFileW_stdio_failed"
 
             h_job = kernel32.CreateJobObjectW(None, None)
-            if h_job:
-                jinfo = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
-                jinfo.BasicLimitInformation.LimitFlags = 0x00002000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-                kernel32.SetInformationJobObject(h_job, 9, ctypes.byref(jinfo), ctypes.sizeof(jinfo))
+            if not h_job:
+                err_j = ctypes.get_last_error()
+                kernel32.CloseHandle(h_out)
+                kernel32.CloseHandle(h_nul)
+                return False, -1, "", f"CreateJobObjectW_err_{err_j}"
+            jinfo = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
+            jinfo.BasicLimitInformation.LimitFlags = 0x00002000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            if not kernel32.SetInformationJobObject(h_job, 9, ctypes.byref(jinfo), ctypes.sizeof(jinfo)):
+                err_sj = ctypes.get_last_error()
+                kernel32.CloseHandle(h_job)
+                kernel32.CloseHandle(h_out)
+                kernel32.CloseHandle(h_nul)
+                return False, -1, "", f"SetInformationJobObject_err_{err_sj}"
 
             si = STARTUPINFOEXW()
             si.StartupInfo.cb = ctypes.sizeof(STARTUPINFOEXW)
@@ -516,13 +525,14 @@ def _run_in_windows_appcontainer(
                 return False, -1, "", f"CreateProcessW_AppContainer_err_{err_c}"
 
             try:
-                if h_job:
-                    kernel32.AssignProcessToJobObject(h_job, pi.hProcess)
+                if not kernel32.AssignProcessToJobObject(h_job, pi.hProcess):
+                    err_aj = ctypes.get_last_error()
+                    kernel32.TerminateProcess(pi.hProcess, 1)
+                    return False, -1, "", f"AssignProcessToJobObject_err_{err_aj}"
                 kernel32.ResumeThread(pi.hThread)
                 wait_rc = kernel32.WaitForSingleObject(pi.hProcess, timeout_s * 1000)
                 if wait_rc == 0x00000102:  # WAIT_TIMEOUT
-                    if h_job:
-                        kernel32.TerminateJobObject(h_job, 124)
+                    kernel32.TerminateJobObject(h_job, 124)
                     return True, 124, out_file.read_text(encoding="utf-8", errors="replace") if out_file.is_file() else "", "timeout"
                 rc = w.DWORD(1)
                 kernel32.GetExitCodeProcess(pi.hProcess, ctypes.byref(rc))
@@ -557,9 +567,33 @@ def _run_in_linux_bwrap(
     bwrap = shutil.which("bwrap")
     if not bwrap:
         return False, -1, "", "bwrap_not_found"
-    # Verify unprivileged user namespaces work on this host
+    # Mask host user home trees (/home, /root, and Path.home() if outside them) with empty tmpfs
+    # so untrusted code cannot read ~/.ssh, ~/.codex, ~/.aws, etc.; selectively re-bind only Python's
+    # own runtime prefix if Python itself lives inside a masked home tree (e.g. pyenv/uv/conda).
+    home_masks: list[Path] = []
+    for cand in (Path("/home"), Path("/root"), Path.home().resolve()):
+        if cand.exists() and cand not in home_masks:
+            # Avoid masking a child of an already-masked parent
+            if not any(cand == m or m in cand.parents for m in home_masks):
+                home_masks.append(cand)
+    mask_args: list[str] = []
+    for hm in home_masks:
+        mask_args.extend(["--tmpfs", str(hm)])
+
+    py_rebinds: list[str] = []
+    seen_rebinds: set[Path] = set()
+    for p_str in (sys.base_prefix, sys.prefix, str(Path(py_exe).resolve().parent)):
+        if not p_str:
+            continue
+        p_obj = Path(p_str).resolve()
+        if p_obj.exists() and p_obj not in seen_rebinds:
+            if any(p_obj == m or m in p_obj.parents for m in home_masks):
+                seen_rebinds.add(p_obj)
+                py_rebinds.extend(["--ro-bind", str(p_obj), str(p_obj)])
+
+    # Verify unprivileged user namespaces + tmpfs home-masking work on this host
     smoke = subprocess.run(
-        [bwrap, "--unshare-net", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"],
+        [bwrap, "--unshare-net", "--ro-bind", "/", "/", *mask_args, "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"],
         capture_output=True,
         timeout=10,
     )
@@ -581,6 +615,8 @@ def _run_in_linux_bwrap(
         "--unshare-pid",
         "--die-with-parent",
         "--ro-bind", "/", "/",
+        *mask_args,
+        *py_rebinds,
         "--dev", "/dev",
         "--proc", "/proc",
         "--tmpfs", "/tmp",
@@ -878,16 +914,20 @@ def run_trial(
         base_commit_oid=base_commit_oid,
         allow_unsandboxed_eval=allow_unsandboxed_eval,
     )
-    trial_valid = bool(
+    os_sandbox_verified = ev_res["eval_sandbox"] in ("windows_appcontainer", "linux_bwrap")
+    core_pass = bool(
         proc.returncode == 0
         and turns > 0
         and not ev_res["tamper_detected"]
-        and ev_res["eval_sandbox"] != "unavailable_fail_closed"
         and ev_res["ground_truth_unittest_pass"]
     )
-    return {
+    # Only OS-sandboxed evaluations (windows_appcontainer / linux_bwrap) qualify as certified trial_valid=True;
+    # unsandboxed opt-in runs are preserved strictly for local debugging (trial_valid=False).
+    trial_valid = bool(core_pass and os_sandbox_verified)
+    out_trial: dict[str, Any] = {
         "codex_exit_code": proc.returncode,
         "trial_valid": trial_valid,
+        "os_sandbox_verified": os_sandbox_verified,
         "wall_clock_s": wall_s,
         "turns": turns,
         "tool_calls": calls,
@@ -900,6 +940,9 @@ def run_trial(
         "reasoning_output_tokens": total_reasoning,
         **ev_res,
     }
+    if ev_res["eval_sandbox"] == "unsandboxed_opt_in":
+        out_trial["unsandboxed_debug_pass"] = core_pass
+    return out_trial
 
 
 def main() -> int:
