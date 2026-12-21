@@ -13,6 +13,8 @@
 | [ADR-005](./ADR-005-cross-harness-agent-skills-standard.md) | 采用 Agent Skills 开放标准（`agentskills.io`）渐进沉淀跨 Harness 可复用技能 | `Accepted` | 2026-12-07 |
 | [ADR-006](./ADR-006-empirical-benchmark-analytics-repository.md) | 建立数据驱动、零 PII 门禁的可复现基准仓库架构 | `Superseded by ADR-007` | 2026-12-08 |
 | [ADR-007](./ADR-007-agent-first-step-embedded-comparisons.md) | 转向高 Star Agent-First 仓库结构、步骤内嵌对比可视化与真机控制变量 A/B Token 实证 | `Accepted` | 2026-12-08 |
+| [ADR-008](./ADR-008-declarative-reconciler-and-wsl-architecture.md) | 声明式期望状态收敛器、断继承 ACL 安全边界与零唤醒自愈哨兵架构 | `Accepted` | 2026-12-20 |
+| [ADR-009](./ADR-009-three-stage-diagnose-plan-sandbox-verify.md) | 统一三阶段产品形态（Diagnose → Plan / Dry-Run → Sandbox Verify）与通用家庭版 Hyper-V 生成器 | `Accepted` | 2026-12-21 |
 
 ## 新增 ADR 极简模板
 

@@ -6,36 +6,36 @@
 
 ---
 
-## 场景 1（推荐首选）：全流程逐步优化 + 每步即时前后对比图
+## 场景 1（推荐首选）：三阶段递进优化（`Diagnose → Plan → Sandbox Verify`）
 
-适合首次使用本仓库、希望 AI 先做完整摸底再逐项征求你批准并当场验证前后提速效果的用户。
+适合首次使用本仓库、希望 AI 先做零写入诊断、把递进层级选择权交给你、支持先沙箱验证并在每步后给出前后对比图的用户（轻量级模型同样胜任）。
 
 ### 简体中文
 
 ```text
-请根据开源仓库 https://github.com/EarthSeek/harness-foundry 优化我这台电脑的 AI Agent 执行环境：
+请使用 https://github.com/EarthSeek/harness-foundry 按「Diagnose → Plan → Sandbox Verify」递进式优化我这台电脑的 AI Agent 环境：
 1. 若本机尚无该仓库，请分两条命令执行（兼容 PowerShell 5.1，勿用 &&）：
    git clone https://github.com/EarthSeek/harness-foundry.git
    cd harness-foundry
    随后先读根目录 `llms.txt`。
-2. 第一阶段（严格只读摸底，不改任何宿主机配置）：运行 `python -B -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json`，向我汇报本机已识别的 Harness、优化前基线摘要以及按 P0 → L1 → L2 → L3 排序的待优化清单，然后**暂停并等我勾选批准**。
-   硬红线：未经我明确批准严禁改宿主机配置/PATH/注册表；不降模型、不降思考强度、不关沙箱/Defender；不打印任何密钥、Token 或个人用户名。
-3. 第二阶段（逐项落地 + 当场出对比图）：按我批准的顺序每次只做 1 步；每完成 1 步先给出备份与精确回滚命令，并立即运行 `python -B -X utf8 scripts/audit.py --phase step --step <步骤编号> --baseline ./local-audit/baseline.json --lang zh`，向我展示该步的「优化前 vs 优化后」对比表格、比例条形图和对比图路径，确认后再推进下一步。
-4. 第三阶段（全景总结）：全部批准步骤完成后，运行 `python -B -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang zh` 输出最终总结对比报告。
+2. 阶段 1（Diagnose · 严格零写入）：运行 `python -B -X utf8 scripts/hf.py diagnose --lang zh`，向我汇报本机现状、递进层级与可用沙箱验证后端，然后**暂停让我决定从哪一层开始（如先跑免 UAC 的 `--tier user`）以及是否先走沙箱验证**。
+   硬红线：未经我明确批准严禁改宿主机配置/PATH/注册表；不降模型、不降思考强度、不关沙箱/Defender；不打印密钥、Token 或个人用户名。
+3. 阶段 2（Plan / Dry-Run · 严格零改动）：按我选的层级运行 `python -B -X utf8 scripts/hf.py plan --tier <层级> --lang zh`，展示精确命令与回滚方案；经我批准后再逐项落地（如需每步对比图，落地前先存基线 `scripts/audit.py --phase baseline --out ./local-audit/baseline.json`，每步后跑 `scripts/audit.py --phase step`）。
+4. 阶段 3（Sandbox Verify）：按我选择的后端运行 `python -B -X utf8 scripts/hf.py verify --backend <auto|local|wsl2-clone|windows-sandbox|hyperv-vm> --lang zh` 验证收口。
 ```
 
 ### English
 
 ```text
-Please optimize my Windows / WSL2 AI coding agent environment using https://github.com/EarthSeek/harness-foundry:
+Please optimize my Windows / WSL2 AI coding agent environment progressively using https://github.com/EarthSeek/harness-foundry (Diagnose -> Plan -> Sandbox Verify):
 1. If the repo is not yet on disk, run these as two separate commands (for PowerShell 5.1 compatibility, do NOT use &&):
    git clone https://github.com/EarthSeek/harness-foundry.git
    cd harness-foundry
    Then read `llms.txt` first.
-2. Phase 1 (strictly read-only host audit, zero host config changes): run `python -B -X utf8 scripts/audit.py --phase baseline --lang en --out ./local-audit/baseline.json`. Show me the detected Harnesses, Before Baseline summary, and prioritized plan (P0 -> L1 -> L2 -> L3), then STOP and ask which steps I approve.
-   Hard guardrails: never modify host configs/PATH/registry without explicit approval; never downgrade model tier, reasoning effort, OS sandboxes, or Defender; never print secrets, tokens, or personal usernames.
-3. Phase 2 (step-by-step + immediate visual proof): apply ONE approved step at a time (with backup + rollback command), then immediately run `python -B -X utf8 scripts/audit.py --phase step --step <STEP_ID> --baseline ./local-audit/baseline.json --lang en` and display its Before-vs-After table, bar visual, and SVG path before moving on.
-4. Phase 3 (executive summary): after all approved steps finish, run `python -B -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang en` and present the final Before-vs-After report.
+2. Stage 1 (Diagnose, strictly zero-write): run `python -B -X utf8 scripts/hf.py diagnose --lang en`. Report machine status, progressive tiers, and available sandbox verify backends, then STOP and let me pick which tier to start with (e.g. zero-UAC `--tier user`) and whether to sandbox-verify first.
+   Hard guardrails: never modify host configs/PATH/registry without explicit approval; never downgrade model tier, reasoning effort, OS sandboxes, or Defender; never print secrets, tokens, or usernames.
+3. Stage 2 (Plan / Dry-Run, strictly zero-write): run `python -B -X utf8 scripts/hf.py plan --tier <TIER> --lang en` to show exact commands and rollbacks; after I approve, apply ONE step at a time (optionally saving `./local-audit/baseline.json` first so `scripts/audit.py --phase step` renders Before/After SVGs).
+4. Stage 3 (Sandbox Verify): run `python -B -X utf8 scripts/hf.py verify --backend <auto|local|wsl2-clone|windows-sandbox|hyperv-vm> --lang en` to verify cleanly.
 ```
 
 ---

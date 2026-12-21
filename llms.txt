@@ -1,73 +1,64 @@
 # Harness Foundry — Windows & WSL2 AI Agent Execution Optimization (`EarthSeek/harness-foundry`)
 
-> Empirical, reproducible, step-by-step optimization toolkit for Windows 11 & WSL2 AI coding agents (Codex, Antigravity, DeepSeek Harness / DSH, Tencent WorkBuddy, OpenCode, Zhipu ZCode, Claude Code).
-> Backed by controlled before/after micro-benchmarks (Steps 1, 2, 3, 5) and paired on-device Codex A/B Token runs (AB-01 & AB-02, covering Steps 2 & 4, n=1 pair each) — zero model downgrade, zero reasoning downgrade, zero sandbox/AV weakening.
+> Empirical, progressive 3-stage optimization engine (**Diagnose -> Plan / Dry-Run -> Sandbox Verify**) for Windows 11 & WSL2 AI coding agents (Codex, Antigravity, DeepSeek Harness / DSH, Tencent WorkBuddy, OpenCode, Zhipu ZCode, Claude Code).
+> Zero model downgrade, zero reasoning downgrade, zero sandbox/AV weakening, zero writes by default.
 
-## Mandatory Agent Protocol (When a User Sends You This Repo)
+## Mandatory 3-Stage Agent Protocol (Works Even for Lightweight Models)
 
-Follow these 3 phases strictly in order. Do NOT skip Phase 1 or mutate host configs before explicit user approval.
+Follow these 3 stages strictly in order. Do NOT skip Stage 1 or mutate host configs before explicit user approval.
 
-### Phase 0: Ensure Local Access & Shell Compatibility
-- If this repository is not yet on the user's disk, clone it locally using **two separate commands** (never `&&` in Windows PowerShell 5.1):
+### Stage 0: Local Access & Zero-Python Fallback
+- If this repository is not yet on the user's disk, clone it using **two separate commands** (never `&&` in Windows PowerShell 5.1):
   `git clone https://github.com/EarthSeek/harness-foundry.git`
   `cd harness-foundry`
-- Detect the user's preferred language (`zh` or `en`) from their prompt and pass `--lang zh` or `--lang en` to every command below.
-- Always pass `-B -X utf8` to `python` on read-only probes so even cold-pycache hosts write zero `.pyc` files and enforce UTF-8.
-- **No Python 3.10+ yet (or broken `python` stub)?** Fall back to pure PowerShell read-only preflight first:
+- Detect the user's language (`zh` or `en`) and pass `--lang zh` or `--lang en`. Always pass `-B -X utf8` to `python`.
+- **No Python 3.10+ yet (or `python` hits Microsoft Store stub)?** Run the built-in pure PowerShell zero-write preflight first, then ask the user whether to install Python via `winget` (`--accept-source-agreements --accept-package-agreements`):
   `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .agents/skills/windows-agent-preflight/scripts/preflight.ps1`
 
-### User Intent Quick Router
-- **"Just check my machine / zero-write audit"**: Run `python -B -X utf8 scripts/audit.py --phase baseline --lang <zh|en> --stdout-only`, `python -B -X utf8 scripts/reconcile.py --mode plan`, and `python -B -X utf8 scripts/sentinel.py --once`. Stop without writing files.
-- **"Optimize step-by-step with visuals"**: Follow Phases 1 -> 2 -> 3 below.
-- **"Fix one specific Harness (e.g. Codex Error 5 / WorkBuddy hidden skills / OpenCode CLI)"**: Read `docs/harnesses/<name>.md` + `data/playbooks/optimization-playbooks.json`, probe read-only, then propose reversible fixes.
-- **"Set up Windows GUI + WSL2 dual-track"**: Read `.agents/skills/windows-wsl-dual-track-routing/SKILL.md` and `.agents/skills/wsl2-agent-preflight/SKILL.md`; NEVER cold-start stopped WSL distros without explicit user approval.
-- **"Prepare a GitHub Issue report"**: Run `--stdout-only` + `reconcile.py --mode plan`, verify zero usernames/hostnames/tokens/custom distro names, and point the user to `.github/ISSUE_TEMPLATE/bug-or-help.yml`.
-
-### Phase 1: Read-Only Baseline Audit (Zero Host Config Changes)
-1. Run the single-entry read-only auditor (writes ONLY the local `--out` report file; pass `--stdout-only` for strictly zero disk writes):
-   `python -B -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json`
-   (Use `--lang en` for English users.)
-2. The script automatically probes the user's machine (PowerShell 7 MSI vs MSIX, `rg`/`fd`/`uv`/Git/UTF-8, `.ripgreprc`, WSL2 distros/`appendWindowsPath`/`bwrap`, and which of the 7 Harnesses are installed), records real `Before` micro-benchmarks, writes `baseline.json` (with custom WSL distro names redacted), and prints a prioritized checklist (`P0 -> L1 -> L2 -> L3`).
-3. Present the concise **Before Summary** and prioritized action table to the user, and **STOP to ask which steps the user approves applying**.
-
-### Phase 2: Step-by-Step Optimize + Immediate Before/After Visual Proof
-For **each** step the user approves, strictly one step at a time:
-1. Back up targets first and apply only that approved step (preserving exact rollback commands).
-2. Immediately verify and render that step's **Before vs After** visual comparison:
-   `python -B -X utf8 scripts/audit.py --phase step --step <STEP_ID> --baseline ./local-audit/baseline.json --lang zh`
-   Supported `<STEP_ID>` values: `step1_shell`, `step2_search`, `step3_encoding_git`, `step4_uv_rules`, `step5_wsl2`, `step6_harnesses`.
-3. Show the resulting Before-vs-After table, proportional bar visual, and generated SVG path (`./local-audit/<STEP_ID>_compare.svg`) directly to the user before proceeding to the next step.
-
-### Phase 3: Executive Summary Visual Report
-After all approved steps finish:
+### Stage 1: `Diagnose` (Strictly Zero-Write, Zero-Wakeup, Zero-PII)
 1. Run:
-   `python -B -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang zh`
-2. Present the final **Before vs After Summary** table, generated summary SVG (`./local-audit/summary_compare.svg`), and minimal offline HTML report (`./local-audit/summary_report.html`).
+   `python -B -X utf8 scripts/hf.py diagnose --lang <zh|en>`
+   (If the user wants live step-by-step Before/After SVG charts later, also save a baseline via `python -B -X utf8 scripts/audit.py --phase baseline --lang <zh|en> --out ./local-audit/baseline.json` after asking or when starting Stage 2.)
+2. Present the concise table (OS/RAM/Harnesses, pending progressive tiers `p0 / user / admin / wsl2 / harnesses`, and available Sandbox Verify backends `local / wsl2-clone / windows-sandbox / hyperv-vm`).
+3. **STOP and give the user full progressive choice**: ask which tier they want to inspect first (recommend starting with zero-UAC `--tier user` if unsure) and whether they want to preview inside a sandbox backend first.
+
+### Stage 2: `Plan / Dry-Run` (Strictly Zero-Write, Exact Commands + Rollback)
+1. Run for the user's chosen tier (`all`, `p0`, `user`, `admin`, `wsl2`, or `harnesses`):
+   `python -B -X utf8 scripts/hf.py plan --tier <TIER> --lang <zh|en>`
+2. Show the exact check/dry-run command, apply command, backup/rollback instructions, and privilege scope (`Zero-UAC` vs `1x UAC`).
+3. **Wait for explicit user approval** before applying each step. Apply ONE approved step at a time, then immediately verify with `scripts/audit.py --phase step --step <STEP_ID> --baseline ./local-audit/baseline.json --lang <zh|en>` (when baseline exists) or `scripts/hf.py verify`.
+
+### Stage 3: `Sandbox Verify` (Pluggable Backend: `auto | local | wsl2-clone | windows-sandbox | hyperv-vm`)
+Run according to the user's machine and preference (strictly zero-write unless `--emit-dir` is explicitly passed):
+- **Local non-mutating verify** (zero prereqs):
+  `python -B -X utf8 scripts/hf.py verify --backend local --strict --lang <zh|en>`
+- **WSL2 ephemeral clone verify** (zero wakeup of primary distro):
+  `python -B -X utf8 scripts/hf.py verify --backend wsl2-clone --lang <zh|en>`
+- **Windows Sandbox `.wsb` (Pro/Enterprise)** (read-only mapped repo, network disabled):
+  `python -B -X utf8 scripts/hf.py verify --backend windows-sandbox --lang <zh|en>` (add `--emit-dir ./local-audit` only if user approves writing `.wsb`)
+- **Hyper-V VM (incl. universal Windows 10/11 Home DISM enabler)**:
+  `python -B -X utf8 scripts/hf.py verify --backend hyperv-vm --lang <zh|en>` (on Windows Home with complete servicing packages, add `--emit-dir <DIR>` after user confirmation to write a build-matched, zero-`if(...)`-trap, `/NoRestart`, WSL2-preserving one-time `.bat` + rollback commands)
 
 ## Non-Negotiable Safety Guardrails
 - NEVER modify host global configs, registry, system PATH, `.wslconfig`, or Harness configs without explicit user approval.
 - NEVER downgrade model tier, lower reasoning effort, disable OS sandboxes (MXC / AppContainer / sandbox-cli / bwrap), or disable Windows Defender.
 - NEVER read, echo, or commit API keys, OAuth tokens, `.env` secrets, or personal session histories.
 - NEVER execute silent recursive delete commands (`rm -rf`, `rmdir /s /q`, `Remove-Item -Recurse -Force`).
-- Report every failure or skipped step honestly; never fabricate benchmark numbers.
+- NEVER pass `&&` in Windows PowerShell 5.1; always split commands onto separate lines.
+- Always pass `--accept-source-agreements --accept-package-agreements` when running `winget install` non-interactively.
 
 ## Repository Map
-- [README.md](README.md): Simplified Chinese primary guide (3-Path Quickstart + Executive Summary + Step-Embedded Before/After SVGs + 7-Harness guide + FAQ).
-- [README.en.md](README.en.md): Pure English primary guide (identical structure with pure-English SVGs).
-- [docs/AGENT_SELF_AUDIT_PROMPT.md](docs/AGENT_SELF_AUDIT_PROMPT.md): 5-scenario bilingual copy-paste prompt library + AI recovery guide.
-- [scripts/audit.py](scripts/audit.py): Single-entry zero-dependency Python auditor & step-by-step Before/After visualizer.
-- [scripts/reconcile.py](scripts/reconcile.py): Declarative desired-state reconciler (`--mode plan | verify | apply-user`) with absolute-path tool verification, exclusive negative non-elevated write-refusal (WinError 5/1314 strict), AppContainer-aware `uv` cache checks, and fail-closed `WRITE_DAC` checks against `spec/desired-state.json`.
-- [scripts/sentinel.py](scripts/sentinel.py): Zero-wakeup sentinel (strictly read-only dry-run by default; explicit `--write-state`, `--allow-prewarm`, and `--allow-zcode-reap` opt-ins for background automation).
-- [spec/desired-state.json](spec/desired-state.json): Single declarative desired-state manifest (Draft 2020-12 schema-validated in CI via `schemas/desired-state.schema.json`).
-- [scripts/render_visuals.py](scripts/render_visuals.py): Pure-stdlib bilingual (`zh` / `en`) SVG, terminal bar, and minimal HTML summary renderer.
-- [data/comparisons/step-before-after.json](data/comparisons/step-before-after.json): Structured Before-vs-After empirical metrics for Steps 1, 2, 3, and 5 (Step 4 rules impact is in `codex-ab-token-runs.json` AB-02).
-- [data/comparisons/codex-ab-token-runs.json](data/comparisons/codex-ab-token-runs.json): Controlled on-device Codex (`gpt-6-luna`, `high`) paired A/B real Token, latency, and quality-gate runs.
-- [data/playbooks/optimization-playbooks.json](data/playbooks/optimization-playbooks.json): Prioritized (`P0/L1/L2/L3/P3`) playbooks across Windows, WSL2, and all 7 Harnesses.
+- [scripts/hf.py](scripts/hf.py): Unified 3-stage CLI (`diagnose` -> `plan` -> `verify` with 4 pluggable sandbox backends & universal Windows Home Hyper-V generator).
+- [README.md](README.md) / [README.en.md](README.en.md): Bilingual guides with 3-stage entrypoint, empirical Before/After SVGs, 7-Harness summary & FAQ.
+- [docs/AGENT_SELF_AUDIT_PROMPT.md](docs/AGENT_SELF_AUDIT_PROMPT.md): 5-scenario bilingual prompt library + AI recovery guide.
+- [scripts/hf_common.py](scripts/hf_common.py): Shared stdlib layer (string-aware JSONC, redaction, default-deny ACL & Win32 Owner/AppContainer/`WRITE_DAC`).
+- [scripts/audit.py](scripts/audit.py): Baseline -> step visual -> summary Before/After SVG & offline HTML renderer.
+- [scripts/reconcile.py](scripts/reconcile.py): Declarative desired-state reconciler (`--mode plan | verify | apply-user`).
+- [scripts/sentinel.py](scripts/sentinel.py): Zero-wakeup self-healing sentinel (strictly read-only default).
+- [spec/desired-state.json](spec/desired-state.json): Declarative desired-state manifest (Draft 2020-12 schema-validated).
+- [data/playbooks/optimization-playbooks.json](data/playbooks/optimization-playbooks.json): Prioritized (`P0/L1/L2/L3/P3`) playbooks across Windows, WSL2 & all 7 Harnesses.
 - [data/compatibility/harnesses-matrix.json](data/compatibility/harnesses-matrix.json): 7-Harness Windows + WSL2 compatibility matrix.
-- [.agents/skills/windows-agent-preflight/SKILL.md](.agents/skills/windows-agent-preflight/SKILL.md): Reusable Windows preflight Skill (AAIF standard).
-- [.agents/skills/wsl2-agent-preflight/SKILL.md](.agents/skills/wsl2-agent-preflight/SKILL.md): Reusable WSL2 preflight Skill (AAIF standard).
-- [.agents/skills/windows-wsl-dual-track-routing/SKILL.md](.agents/skills/windows-wsl-dual-track-routing/SKILL.md): Reusable Windows GUI + WSL2 dual-track routing Skill.
-- [.agents/skills/windows-agent-toolchain-remediation/SKILL.md](.agents/skills/windows-agent-toolchain-remediation/SKILL.md): Reusable multi-Harness toolchain, WinGet ACL, PATH, Python stub, and security-boundary remediation Skill.
-- [docs/harnesses/](docs/harnesses/README.md): Per-Harness deep guides (Codex, Antigravity, DeepSeek Harness, WorkBuddy, OpenCode, ZCode, Claude Code).
-- [research/EVIDENCE_LEDGER.md](research/EVIDENCE_LEDGER.md): Evidence grading ledger (A/B/C/D) and version applicability windows.
-- [research/UPSTREAM_REUSE.md](research/UPSTREAM_REUSE.md): Upstream reuse registry (preventing wheel reinvention).
+- [.agents/skills/](docs/SKILLS.md): 4 reusable AAIF Agent Skills (`windows-agent-preflight`, `wsl2-agent-preflight`, `windows-wsl-dual-track-routing`, `windows-agent-toolchain-remediation`).
+- [docs/harnesses/](docs/harnesses/README.md): Per-Harness deep guides (Codex, Antigravity, DSH, WorkBuddy, OpenCode, ZCode, Claude Code).
+- [docs/decisions/](docs/decisions/README.md): Architecture Decision Records (`ADR-001` through `ADR-009`).
+- [research/EVIDENCE_LEDGER.md](research/EVIDENCE_LEDGER.md): Evidence grading ledger (A/B/C/D) & version windows.

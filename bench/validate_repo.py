@@ -227,6 +227,7 @@ def main() -> int:
         "llms.txt",
         "README.md",
         "README.en.md",
+        "scripts/hf.py",
         "scripts/hf_common.py",
         "scripts/audit.py",
         "scripts/render_visuals.py",

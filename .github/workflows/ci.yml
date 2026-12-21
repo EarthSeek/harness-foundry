@@ -149,6 +149,9 @@ jobs:
           import pkgutil  # noqa: F401
           sys.addaudithook(hook)
           for argv in (
+              ['scripts/hf.py', 'diagnose', '--lang', 'en'],
+              ['scripts/hf.py', 'plan', '--tier', 'user', '--lang', 'en'],
+              ['scripts/hf.py', 'verify', '--backend', 'hyperv-vm', '--lang', 'en'],
               ['scripts/audit.py', '--phase', 'baseline', '--lang', 'en', '--stdout-only'],
               ['scripts/reconcile.py', '--mode', 'plan'],
               ['scripts/sentinel.py', '--once'],
@@ -161,7 +164,7 @@ jobs:
                       raise SystemExit(f'{argv} exited {e.code}')
           if blocked:
               raise SystemExit(f'ZERO_WRITE_VIOLATION: {blocked}')
-          print('ZERO_WRITE_AUDITHOOK_PASSED commands=3 cold_pycache=true blocked=0')
+          print('ZERO_WRITE_AUDITHOOK_PASSED commands=6 cold_pycache=true blocked=0')
           '@ | python -B -X utf8 -
           if ($LASTEXITCODE -ne 0) { throw "Zero-write audithook smoke failed: $LASTEXITCODE" }
           if (Test-Path './local-audit') { throw "audit.py --stdout-only unexpectedly created ./local-audit" }

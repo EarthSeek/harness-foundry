@@ -13,41 +13,48 @@
 
 ---
 
-## 30 秒选路：3 种零门槛使用方式
+## 30 秒上手：三阶段极简产品接口（`Diagnose → Plan → Sandbox Verify`）
 
-| 你想怎么用 | 适合人群 | 入口 |
-|---|---|---|
-| **路径 A：直接发给本机 AI 托管（推荐）** | 希望 AI 自动摸底、等你批准、每步出对比图 | 复制下方 1 段话，或按需选 [5 场景提示词库](docs/AGENT_SELF_AUDIT_PROMPT.md)（全流程 / 零写体检 / 单端专项 / WSL2 / 提 Issue 脱敏包） |
-| **路径 B：不经 AI，3 条命令 60 秒自查** | 想先零写入摸底，确认无副作用再决定 | 直接运行下方 3 条 `python -B -X utf8` 只读命令（无 Python 时可先跑纯 PowerShell `preflight.ps1`） |
-| **路径 C：永久挂载 4 项跨端 Skills** | 长期多端协作、想用自然语言随时复检 | 将 [`.agents/skills/`](docs/SKILLS.md) 链接至全局 Skills 目录（符合 AAIF `agentskills.io` 开放标准） |
-
-### 路径 A：复制 1 段话发给你的本机 AI（含 PowerShell 5.1 与无联网兜底）
-
-只需复制下方 1 段话发给任意 AI 编程 Agent。Agent 会自动读取 [`llms.txt`](llms.txt) 并调用零依赖脚本 [`scripts/audit.py`](scripts/audit.py)，严格走完**「只读摸底 → 你确认批准 → 每优化完 1 步立刻给出该步对比图 → 最后出全景总结报告」**（更多场景如纯零写体检、单端修复、WSL2 双轨、提 Issue 脱敏包见 [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md)）：
-
-```text
-请根据开源仓库 https://github.com/EarthSeek/harness-foundry 优化我这台电脑的 AI Agent 执行环境：
-1. 若本机尚无该仓库，请分两条命令执行（兼容 PowerShell 5.1，勿用 &&）：
-   git clone https://github.com/EarthSeek/harness-foundry.git
-   cd harness-foundry
-   随后优先阅读根目录 `llms.txt`。
-2. 第一阶段（不改宿主机配置，仅按 `--out` 输出本地报告；加 `--stdout-only` 则严格零落盘）：运行 `python -B -X utf8 scripts/audit.py --phase baseline --lang zh --out ./local-audit/baseline.json`，向我汇报本机已识别的 Harness、优化前基线与按 P0 → L1 → L2 → L3 排序的待优化清单，**暂停等我勾选批准**。
-3. 第二阶段（逐步落地 + 即时对比可视化）：每完成 1 项我批准的优化，立即运行 `python -B -X utf8 scripts/audit.py --phase step --step <步骤编号> --baseline ./local-audit/baseline.json --lang zh`，当场给我看该步的「优化前 vs 优化后」对比表格、比例条形图和生成的对比图，再推进下一步。
-4. 第三阶段（全景总结）：全部批准步骤完成后，运行 `python -B -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang zh` 输出总结对比可视化报告。
-```
-
-### 路径 B：三条命令零依赖直跑（严格零写入 · 含冷缓存零 `.pyc`）
+告别动辄上千行的长教程——无论你是**直接跑命令的开发者**，还是**交给本机轻量级 AI Agent 执行**，全流程只围绕 **3 个确定性阶段** 递进推进（全程把选择权交还给你，零隐式改动）：
 
 ```powershell
-# 1. 严格零写入基线摸底（仅输出到 stdout；若需保存后续步骤对比基线，请移除 --stdout-only 并传 --out ./local-audit/baseline.json）
-python -B -X utf8 scripts/audit.py --phase baseline --lang zh --stdout-only
+# 1. Diagnose — 严格零写入、零唤醒只读诊断（同时自动探测本机可用的沙箱验证后端）
+python -B -X utf8 scripts/hf.py diagnose --lang zh
 
-# 2. 声明式期望状态只读规划（自动发现 Python/Git/Node/uv 路径，零写入；加固后可用 --mode verify 跑负向拒写、AppContainer 识别与 WRITE_DAC 实测）
-python -B -X utf8 scripts/reconcile.py --mode plan
+# 2. Plan / Dry-Run — 按你选的层级生成精确命令与回滚方案（零改动；推荐先选免 UAC 的 --tier user）
+python -B -X utf8 scripts/hf.py plan --tier user --lang zh
 
-# 3. 零唤醒哨兵只读预演（默认严格零落盘、零冷启 WSL、零进程操作；显式传 --write-state --allow-prewarm --allow-zcode-reap 才激活自愈）
-python -B -X utf8 scripts/sentinel.py --once
+# 3. Sandbox Verify — 按机器条件选择验证后端：local | wsl2-clone | windows-sandbox | hyperv-vm
+python -B -X utf8 scripts/hf.py verify --backend auto --lang zh
 ```
+
+> **本机还没有 Python 3.10+？** 先用系统自带 PowerShell 零前置预检（1 行直跑）：
+> `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .agents/skills/windows-agent-preflight/scripts/preflight.ps1`
+
+### 4 种可选沙箱验证后端（`scripts/hf.py verify --backend ...`）
+
+| 后端 | 适用场景 | 实际能力（默认零写入，传 `--emit-dir` 才落盘生成物） |
+|---|---|---|
+| **`local`** | 任意 Windows / Linux 机器（零前置） | 直接跑 `reconcile --mode verify`（负向拒写、`WRITE_DAC`、AppContainer 识别、11 项核心工具实测） |
+| **`wsl2-clone`** | 改动 WSL2 配置前先试错 | 输出零唤醒、不碰主力发行版的 `wsl --export / --import` 临时克隆验收流 |
+| **`windows-sandbox`** | Windows 专业版 / 企业版 | 生成只读挂载本仓库、默认断网的一次性 `.wsb` 隔离桌面配置 |
+| **`hyperv-vm`** | **最完整裸机 / 家庭版 Windows 11 通用方案** | 自动读取本机 `CurrentBuild.UBR` 与 `C:\Windows\servicing\Packages`：若为 **Windows 家庭版** 且系统包齐全，动态生成**无 `if(...)` 解析坑、无历史旧包报错、`/NoRestart` 且保护 WSL2** 的一次性 `.bat` + 可逆回滚命令 + 按主机内存自适应的固定内存/增强会话建议 |
+
+### 直接把本仓库发给你的本机 AI（含 PowerShell 5.1 与无联网兜底）
+
+只需把仓库链接（或下方简短指令）发给任意 AI 编程 Agent（轻量模型同样胜任，更多场景见 [5 场景提示词库](docs/AGENT_SELF_AUDIT_PROMPT.md) 与 [4 项跨端 Skills](docs/SKILLS.md)）：
+
+```text
+请使用 https://github.com/EarthSeek/harness-foundry 递进式优化我这台电脑的 AI Agent 环境：
+1. 若本地尚无该仓库，分两条命令拉取（兼容 PowerShell 5.1，勿用 &&）：
+   git clone https://github.com/EarthSeek/harness-foundry.git
+   cd harness-foundry
+   然后先阅读 `llms.txt`。
+2. 先运行只读诊断 `python -B -X utf8 scripts/hf.py diagnose --lang zh`（严格零改动），向我汇报现状、递进层级与可用沙箱后端，**暂停让我决定从哪一层开始（如先跑免 UAC 的 `--tier user`）以及是否先走沙箱验证**。
+3. 按我选的层级运行 `python -B -X utf8 scripts/hf.py plan --tier <层级> --lang zh` 展示精确命令与回滚方案；经我批准后再逐项落地，每步完成后用 `scripts/audit.py --phase step` 或 `scripts/hf.py verify` 即时验证效果。
+```
+
+> 若希望全程自动保存基线并每步生成本地对比 SVG 图与离线 HTML 汇总，可继续直接使用底层可视化引擎：`scripts/audit.py --phase baseline / step / summary`、声明式收敛器 `scripts/reconcile.py --mode plan / verify / apply-user` 及零唤醒哨兵 `scripts/sentinel.py --once`。
 
 ---
 
@@ -186,10 +193,11 @@ harness-foundry/
 ├── llms.txt                          # 机器可读仓库地图（让外部任意 AI 10 秒接管标准 3 阶段流程）
 ├── AGENTS.md / CLAUDE.md             # 跨端规范入口（严格 <100 行，无重复 GEMINI/CODEBUDDY 文件）
 ├── scripts/
-│   ├── hf_common.py                  # 共享标准库基础层（字符串感知 JSONC / 脱敏 / ACL 与 Win32 所有者检查）
-│   ├── audit.py                      # 零依赖单入口引擎：baseline 摸底 → step 即时对比 → summary 总结报告
-│   ├── reconcile.py                  # v2.2 声明式期望状态收敛器（含负向拒写、OWNER/WRITE_DAC 校验与零漂移规划）
-│   ├── sentinel.py                   # v2.2 零唤醒自愈哨兵（默认严格零写入；可选 Antigravity 预热 + 闲置 ZCode 内存回收）
+│   ├── hf.py                         # 统一三阶段主入口：diagnose（诊断）→ plan（递进规划）→ verify（4 档沙箱验证 + 家庭版 Hyper-V 生成器）
+│   ├── hf_common.py                  # 共享标准库基础层（字符串感知 JSONC / 脱敏 / 默认拒绝 ACL 与 Win32 令牌检查）
+│   ├── audit.py                      # 零依赖摸底与可视化引擎：baseline 摸底 → step 即时对比 → summary 总结报告
+│   ├── reconcile.py                  # 声明式期望状态收敛器（负向拒写、AppContainer 识别、OWNER/WRITE_DAC 校验与零漂移规划）
+│   ├── sentinel.py                   # 零唤醒自愈哨兵（默认严格零写入；可选 Antigravity 预热 + 闲置 ZCode 内存回收）
 │   ├── wsl_agy_prewarm.py            # Antigravity 2.38/2.42+ 动态 /releases 20 路并行预热器
 │   ├── render_visuals.py             # 纯标准库双语 SVG / 终端条形图 / 极简离线 HTML 报告生成器
 │   └── generate_repo_charts.py       # 由 data/comparisons/*.json 确定性生成全套中/英 SVG

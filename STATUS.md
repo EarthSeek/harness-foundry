@@ -1,9 +1,9 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-21
-- **当前阶段**：**`v2.3.0` 已就绪并发布至 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) — 全部高价值安全/逻辑缺口闭环、双系统 CI 真实 OS 沙箱零跳过（40/40 实测）+ 面向外部用户的 5 场景提示词/3 路径上手/双语 Issue 模板体系全面升级**
+- **当前阶段**：**`v2.4.0` 已就绪 — 升级为「`Diagnose → Plan / Dry-Run → Sandbox Verify`」统一三阶段产品形态（含通用 Windows 10/11 家庭版 Hyper-V 动态预检与零解析坑生成器），准备推仓过 4/4 零跳过 CI 并用于 Hyper-V 真实盲测**
 - **当前负责人**：Antigravity（Project Lead）
-- **下一接力角色**：仓库工程与社区使用体验均已达标；用户可按需开展日常长期实战、多机社区基准收集或现场复验 WorkBuddy / DSH / Codex GUI 交互体验
+- **下一接力角色**：用户在 Hyper-V 干净 Win11 快照上直接对 `v2.4.0` 公开版开展真实轻量 Agent 盲测，回收一线交互观察
 - **宿主机与 Git 状态**：
   - Windows 全局与 Harness 配置（P2-01～P2-30）：全部可逆项已落地并通过自动化验收（含 `PS 7.6.10 LTS MSI`、`C:\Tools\bin` 镜像 `rg`/`fd`/`uv`/`jq` + `opencode.cmd` 动态包装器、`C:\ProgramData\ripgrep\ripgreprc`、独立 Python/Node 目录与 Machine PATH 盘根清零、全部共享只读目录断继承收口并过负向 `PermissionError` 拒写实测、`UV_CACHE_DIR` 私有隔离、`.wslconfig` 启用 `autoMemoryReclaim=gradual` + `sparseVhd=true`、用户级零唤醒自愈哨兵 `\HarnessFoundry-Sentinel` 以及 4 项实证 Skill 跨 7 端免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](docs/PHASE2_ROLLOUT_LOG.md) 与 [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md)
   - WSL2 公共底座与后端（W-01～W-09）：① 强隔离 `Ubuntu` 26.04（`dev` 无 `sudo`、`automount=false, interop=false, appendWindowsPath=false`、屏蔽 `ssh.socket` 仅绑 `127.0.0.1:2224` + `wsl-ssh-proxy`，冷启 `4,977.2 ms`/热连 `462.6 ms`/`SOCKS5_OK`）、`/etc/ripgreprc` 沙箱可见性修复（W-09）及 `pallets/flask` 真实项目默认沙箱全量 `pytest 494 passed in 3.14s` 验收；② 各发行版保持零改动隔离边界与完整 CLI 底座，详见 [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) & [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
@@ -165,3 +165,8 @@
   - [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md) 升级为 **5 场景双语提示词库**（全流程优化 / 60s 严格零写体检 / 单端专项排查 / WSL2 双轨 / 提 Issue 零隐私诊断包）+ 4 条 AI 纠偏指令（全量兼容 PowerShell 5.1，无 `&&`）；
   - [`README.md`](README.md)、[`README.en.md`](README.en.md) 与 [`llms.txt`](llms.txt) 新增 **30 秒 3 路径选路表**、AI 意图路由、5 问 FAQ（含无 Python 纯 PS 兜底与明确工程安全边界）；
   - 补齐 [`.github/ISSUE_TEMPLATE/config.yml`](.github/ISSUE_TEMPLATE/config.yml) 与双语 [`.github/ISSUE_TEMPLATE/bug-or-help.yml`](.github/ISSUE_TEMPLATE/bug-or-help.yml)，将 `harness-regression.yml` 由 6 端补齐至 **7 端（+OpenCode）**，清理 [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) 过期脚本引用并同步 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+
+### 2026-12-21 — Session 27（Project Lead: Antigravity — `v2.4.0` 三阶段产品形态 `Diagnose → Plan → Sandbox Verify` 与通用家庭版 Hyper-V 生成器）
+- **架构演进（[`ADR-009`](docs/decisions/ADR-009-three-stage-diagnose-plan-sandbox-verify.md) + [`scripts/hf.py`](scripts/hf.py)）**：在不重写现有引擎、保持零依赖与冷缓存零写入前提下，统一收束为 `diagnose`（零写入只读诊断 + 4 档沙箱后端探测）→ `plan`（按 `--tier all|p0|user|admin|wsl2|harnesses` 递进规划精确命令与回滚，默认把免 UAC 选择权交还用户）→ `verify`（`local` / `wsl2-clone` / `windows-sandbox` `.wsb` / `hyperv-vm`）。
+- **通用 Windows 10/11 家庭版 Hyper-V 动态预检与安全生成器**：自动匹配本机 `CurrentBuild.UBR` 与 `C:\Windows\servicing\Packages` 的最新 `ClientEdition` 伞包并解析 XML 核验全部子包，动态生成严格 CRLF、零 `if(...)` 括号块陷阱、顶层捕获 `0`/`3010` 退出码、`/NoRestart` 且保护 WSL2 的一次性 `.bat` 及回滚命令；新增 5 项回归单测永久锁定 `cmd.exe` 解析与 `.wsb` XML 不变量，并将 `hf.py` 三阶段只读命令纳入双系统 CI 冷缓存零写入 `sys.addaudithook` 门禁。
+- **产品首页与 AI 协议重构**：同步重构 [`README.md`](README.md)、[`README.en.md`](README.en.md)、[`llms.txt`](llms.txt) 与 [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md)，让真实用户与轻量级 Agent 在 Hyper-V 干净 Win11 盲测中直接面向最终产品形态。

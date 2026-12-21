@@ -2,6 +2,22 @@
 
 All notable empirical milestones, architectural decisions, and repository releases are documented in this file.
 
+## [2.4.0] - 2026-12-21 — Unified 3-Stage Product Surface (`Diagnose -> Plan -> Sandbox Verify`) & Universal Windows Home Hyper-V Generator
+
+### Added & Upgraded
+- **Unified 3-Stage Thin CLI ([`scripts/hf.py`](scripts/hf.py), [`ADR-009`](docs/decisions/ADR-009-three-stage-diagnose-plan-sandbox-verify.md))**:
+  - **`diagnose`** (strictly zero-write, zero-WSL-wakeup, zero-PII): Combines host/7-Harness diagnosis, reconciler drift summary, progressive tier overview, and passive capability detection across 4 verification backends (`local`, `wsl2-clone`, `windows-sandbox`, `hyperv-vm`).
+  - **`plan`** (strictly zero-write): Progressive `--tier all | p0 | user | admin | wsl2 | harnesses` dry-run output with exact check, apply, rollback, and post-step verify commands — empowering both humans and lightweight AI agents to start with zero-UAC `--tier user` and advance step-by-step.
+  - **`verify`** (pluggable `--backend auto | local | wsl2-clone | windows-sandbox | hyperv-vm`, strictly zero-write unless `--emit-dir` is explicitly passed):
+    - `local`: live `reconcile --mode verify` (negative write-refusal, `WRITE_DAC`, AppContainer detection, 11 core tools);
+    - `wsl2-clone`: non-destructive `wsl --export / --import` ephemeral clone workflow;
+    - `windows-sandbox`: generates valid read-only repo-mapped, network-disabled `.wsb` XML;
+    - `hyperv-vm`: universal **Windows 10/11 Home** servicing scanner (`CurrentBuild.UBR` exact/numeric-max matching + XML sub-package verification) that dynamically generates a **CRLF, zero-`if(...)`-trap, top-level `RC=%ERRORLEVEL%` (`0`/`3010`), `/NoRestart`, WSL2-preserving** one-time `.bat` installer + reversible rollback commands + RAM-aware Fixed-RAM & Enhanced Session guide.
+- **Product-First Entrypoints (`README.md`, `README.en.md`, `llms.txt`, `docs/AGENT_SELF_AUDIT_PROMPT.md`)**:
+  - Elevated `Diagnose -> Plan -> Sandbox Verify` as the 3-command top entrypoint (plus 1-line pure-PowerShell zero-Python fallback), keeping all inline Before/After SVGs, 7-Harness guides, and underlying `audit.py`/`reconcile.py`/`sentinel.py` workflows 100% intact.
+- **Expanded Tests & CI Zero-Write Coverage**:
+  - Added 5 unit tests in `tests/test_harness_foundry.py` (including permanent cmd.exe `if (...)` & CRLF regression guard for generated Home Hyper-V `.bat`, `.wsb` XML validation, numeric `.mum` version ordering, and zero-UAC `user` tier isolation) and expanded `sys.addaudithook` cold-pycache zero-write CI checks to cover 6 commands including `hf.py diagnose / plan / verify`.
+
 ## [2.3.0] - 2026-12-21 — Real Zero-Skip OS-Sandbox CI, Deep Hardening & External User Onboarding Upgrade
 
 ### Security, OS-Sandbox Isolation & Correctness

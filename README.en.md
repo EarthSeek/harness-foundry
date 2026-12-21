@@ -13,41 +13,48 @@
 
 ---
 
-## 30-Second Chooser: 3 Zero-Friction Ways to Start
+## 30-Second Quickstart: 3-Stage Product Surface (`Diagnose -> Plan -> Sandbox Verify`)
 
-| How You Want to Use It | Best For | Entrypoint |
+Skip 1,000-line tutorials — both humans and lightweight AI agents follow one deterministic **3-stage loop** that keeps full progressive control in the user's hands:
+
+```powershell
+# 1. Diagnose — Strictly zero-write, zero-wakeup audit + sandbox-backend capability detection
+python -B -X utf8 scripts/hf.py diagnose --lang en
+
+# 2. Plan / Dry-Run — Progressive tier-scoped commands & rollbacks (zero writes; start with zero-UAC --tier user)
+python -B -X utf8 scripts/hf.py plan --tier user --lang en
+
+# 3. Sandbox Verify — Pluggable backend: local | wsl2-clone | windows-sandbox | hyperv-vm
+python -B -X utf8 scripts/hf.py verify --backend auto --lang en
+```
+
+> **No Python 3.10+ yet?** Run our built-in pure PowerShell zero-write preflight first:
+> `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .agents/skills/windows-agent-preflight/scripts/preflight.ps1`
+
+### 4 Pluggable `Sandbox Verify` Backends (`scripts/hf.py verify --backend ...`)
+
+| Backend | Best For | What It Does (Zero writes by default; pass `--emit-dir` to write artifacts) |
 |---|---|---|
-| **Path A: Hand off to your local AI (Recommended)** | Guided baseline -> approval -> inline step-by-step visuals -> summary | Copy the single prompt below, or pick from the [5-Scenario Prompt Library](docs/AGENT_SELF_AUDIT_PROMPT.md) (Full Flow / Zero-Write 60s / Single-Harness / WSL2 / Issue Pack) |
-| **Path B: 3 zero-write CLI commands (No AI needed)** | Inspecting your machine safely in 60s before changing anything | Run the 3 `python -B -X utf8` commands below (or pure PowerShell `preflight.ps1` if Python isn't installed yet) |
-| **Path C: Install 4 reusable cross-agent Skills** | Ongoing multi-Harness teams using natural-language checks | Mount [`.agents/skills/`](docs/SKILLS.md) into your global skills directory (AAIF `agentskills.io` spec) |
+| **`local`** | Any Windows / Linux machine (zero prereqs) | Live `reconcile --mode verify` (negative write-refusal, `WRITE_DAC`, AppContainer detection, 11 core tools) |
+| **`wsl2-clone`** | Testing WSL2 changes safely | Non-destructive, zero-wakeup `wsl --export / --import` ephemeral clone workflow (never touches primary distro) |
+| **`windows-sandbox`** | Windows Pro / Enterprise | Renders a read-only repo-mapped, network-disabled `.wsb` disposable Windows desktop config |
+| **`hyperv-vm`** | **Full bare-metal / universal Windows Home solution** | Inspects your exact `CurrentBuild.UBR` & `C:\Windows\servicing\Packages`: on **Windows 10/11 Home**, dynamically generates a **CRLF, zero-`if(...)`-trap, `/NoRestart`, WSL2-preserving** one-time DISM `.bat` installer + reversible rollback + RAM-aware Fixed-RAM & Enhanced Session guide |
 
-### Path A: Send This Repo Directly to Your AI Agent (PS 5.1 & Offline Safe)
+### Hand Off Directly to Your Local AI Agent (PS 5.1 & Lightweight-Agent Safe)
 
-Paste the block below to any AI coding agent on your machine (more focused prompts for strictly zero-write checks, single-Harness fixes, WSL2 dual-track, or zero-PII GitHub Issue diagnostics live in [`docs/AGENT_SELF_AUDIT_PROMPT.md`](docs/AGENT_SELF_AUDIT_PROMPT.md)):
+Paste the short prompt below to any AI coding agent (more focused workflows live in the [5-Scenario Prompt Library](docs/AGENT_SELF_AUDIT_PROMPT.md) and [4 Cross-Harness Skills](docs/SKILLS.md)):
 
 ```text
-Please optimize my Windows / WSL2 AI coding agent environment using https://github.com/EarthSeek/harness-foundry:
+Please optimize my Windows / WSL2 AI coding agent environment progressively using https://github.com/EarthSeek/harness-foundry:
 1. If the repo is not yet on disk, run these as two separate commands (for PowerShell 5.1 compatibility, do NOT use &&):
    git clone https://github.com/EarthSeek/harness-foundry.git
    cd harness-foundry
    Then read `llms.txt` first.
-2. Phase 1 (zero host-config changes; writes only the `--out` report file, or add `--stdout-only` for zero disk writes): run `python -B -X utf8 scripts/audit.py --phase baseline --lang en --out ./local-audit/baseline.json`. Show me the detected Harnesses, Before Baseline summary, and prioritized plan (P0 -> L1 -> L2 -> L3), then STOP and ask which steps I approve.
-3. Phase 2 (step-by-step + immediate visual proof): apply one approved step at a time. Right after EACH step, run `python -B -X utf8 scripts/audit.py --phase step --step <STEP_ID> --baseline ./local-audit/baseline.json --lang en` and display its Before-vs-After table, bar visual, and generated SVG before moving on.
-4. Phase 3 (executive summary): once done, run `python -B -X utf8 scripts/audit.py --phase summary --baseline ./local-audit/baseline.json --lang en` and present the final Before-vs-After comparison report.
+2. Run read-only `python -B -X utf8 scripts/hf.py diagnose --lang en` (zero writes), report current status, progressive tiers, and available sandbox verify backends, then STOP and let me pick which tier to start with (e.g. zero-UAC `--tier user`) and whether to sandbox-verify first.
+3. Run `python -B -X utf8 scripts/hf.py plan --tier <TIER> --lang en` to show exact commands and rollbacks; after I approve, apply one step at a time and verify immediately via `scripts/audit.py --phase step` or `scripts/hf.py verify`.
 ```
 
-### Path B: 3-Command Zero-Dependency Read-Only Quickstart (Zero Writes, Cold-Pycache Safe)
-
-```powershell
-# 1. Strictly zero-write baseline audit (stdout only; to save a comparison baseline for follow-up steps, omit --stdout-only and pass --out ./local-audit/baseline.json)
-python -B -X utf8 scripts/audit.py --phase baseline --lang en --stdout-only
-
-# 2. Portable desired-state read-only plan (auto-discovers Python/Git/Node/uv; use --mode verify after hardening for live write-refusal, AppContainer & WRITE_DAC checks)
-python -B -X utf8 scripts/reconcile.py --mode plan
-
-# 3. Zero-wakeup sentinel dry-run (strictly zero disk writes & zero WSL wakeups by default; opt in with --write-state --allow-prewarm --allow-zcode-reap)
-python -B -X utf8 scripts/sentinel.py --once
-```
+> The underlying engines (`scripts/audit.py --phase baseline/step/summary` for live Before/After SVGs, `scripts/reconcile.py`, and `scripts/sentinel.py`) remain 100% directly usable and unchanged.
 
 ---
 
@@ -185,10 +192,11 @@ harness-foundry/
 ├── llms.txt                          # Machine-readable map so any AI agent bootstraps in <10s
 ├── AGENTS.md / CLAUDE.md             # Concise repo rules (<100 lines)
 ├── scripts/
-│   ├── hf_common.py                  # Shared stdlib layer (string-aware JSONC, redaction, ACL & Win32 Owner/WRITE_DAC checks)
-│   ├── audit.py                      # Zero-dep single-entry auditor: baseline → step visual → summary
-│   ├── reconcile.py                  # v2.2 declarative desired-state reconciler (live write-refusal & WRITE_DAC check)
-│   ├── sentinel.py                   # v2.2 zero-wakeup self-healing sentinel (strictly read-only default; opt-in prewarm/reap)
+│   ├── hf.py                         # Unified 3-stage entrypoint: diagnose -> plan -> verify (4 sandbox backends + Win Home Hyper-V generator)
+│   ├── hf_common.py                  # Shared stdlib layer (string-aware JSONC, redaction, default-deny ACL & Win32 token checks)
+│   ├── audit.py                      # Zero-dep auditor & visualizer: baseline -> step visual -> summary
+│   ├── reconcile.py                  # Declarative desired-state reconciler (live write-refusal, AppContainer & WRITE_DAC checks)
+│   ├── sentinel.py                   # Zero-wakeup self-healing sentinel (strictly read-only default; opt-in prewarm/reap)
 │   ├── wsl_agy_prewarm.py            # Parallel 20-stream pre-warmer supporting Antigravity 2.38 & 2.42+ dynamic /releases
 │   ├── render_visuals.py             # Pure-stdlib bilingual SVG / terminal bar / minimal HTML renderer
 │   └── generate_repo_charts.py       # Deterministic generator for assets/charts/{zh,en}/*.svg

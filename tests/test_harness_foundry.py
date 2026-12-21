@@ -24,6 +24,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "bench"))
 
 import audit  # noqa: E402
+import hf  # noqa: E402
 import hf_common  # noqa: E402
 import reconcile  # noqa: E402
 import run_codex_ab_bench  # noqa: E402
@@ -733,6 +734,82 @@ class TestRepoStructureInvariants(unittest.TestCase):
                 if term in txt:
                     hits.append(f"{p.relative_to(REPO_ROOT)}:{term}")
         self.assertEqual(hits, [], f"Private workstation/plugin details leaked into public repo: {hits}")
+
+
+class TestUnifiedThreeStageCli(unittest.TestCase):
+    """Pure in-memory regression tests for scripts/hf.py (Diagnose -> Plan -> Sandbox Verify)."""
+
+    def test_pick_best_mum_prefers_exact_build_and_numeric_highest_version(self) -> None:
+        cands = [
+            "Microsoft-Hyper-V-ClientEdition-Package~31bf3856ad364e35~amd64~~10.0.26100.1742.mum",
+            "Microsoft-Hyper-V-ClientEdition-Package~31bf3856ad364e35~amd64~~10.0.26100.9711.mum",
+            "Microsoft-Hyper-V-ClientEdition-Package~31bf3856ad364e35~amd64~~10.0.26100.10002.mum",
+        ]
+        self.assertTrue(hf._pick_best_mum(cands, "26100.9711").endswith("10.0.26100.9711.mum"))
+        # Numeric comparison: 10002 > 9711 (lexicographic sort would wrongly pick 9711!)
+        self.assertTrue(hf._pick_best_mum(cands, "").endswith("10.0.26100.10002.mum"))
+
+    def test_render_home_hyperv_bat_is_crlf_and_free_of_cmd_if_block_traps(self) -> None:
+        pkg_info = {
+            "main_pkg": "Microsoft-Hyper-V-ClientEdition-Package~31bf3856ad364e35~amd64~~10.0.26100.9711.mum",
+            "lang_pkg": "Microsoft-Hyper-V-ClientEdition-Package~31bf3856ad364e35~amd64~zh-CN~10.0.26100.9711.mum",
+            "wow_pkg": "Microsoft-Hyper-V-ClientEdition-WOW64-Package~31bf3856ad364e35~amd64~~10.0.26100.9549.mum",
+            "wow_lang_pkg": "Microsoft-Hyper-V-ClientEdition-WOW64-Package~31bf3856ad364e35~amd64~zh-CN~10.0.26100.1.mum",
+        }
+        bat = hf.render_home_hyperv_enabler_bat(pkg_info, build_label="26100.9711")
+        self.assertIn("\r\n", bat)
+        self.assertEqual(bat.replace("\r\n", "").count("\n"), 0, "Generated .bat MUST use strict CRLF line endings")
+        # Must NEVER contain parenthesized `if (...)` blocks (prevents unescaped `)` and parse-time %ERRORLEVEL% bugs!)
+        for ln in bat.splitlines():
+            self.assertIsNone(re.match(r"^\s*if\b.*\(", ln, re.I), f"Parenthesized if-block forbidden in .bat: {ln}")
+        self.assertIn("/NoRestart", bat)
+        self.assertIn('if not "%RC%"=="0" if not "%RC%"=="3010" goto :fail', bat)
+        self.assertIn("FeatureName:Microsoft-Hyper-V-All", bat)
+        self.assertIn("FeatureName:VirtualMachinePlatform", bat)
+        self.assertNotIn("shutdown /r", bat.lower())
+
+    def test_render_windows_sandbox_wsb_is_valid_readonly_xml(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        xml_txt = hf.render_windows_sandbox_wsb(Path(r"D:\repos\harness-foundry"), networking=False, memory_mb=4096)
+        root = ET.fromstring(xml_txt)
+        self.assertEqual(root.findtext("Networking"), "Disable")
+        self.assertEqual(root.findtext("MemoryInMB"), "4096")
+        self.assertEqual(root.findtext("./MappedFolders/MappedFolder/ReadOnly"), "true")
+
+    def test_recommend_vm_fixed_ram_scales_with_host_memory(self) -> None:
+        r16 = hf.recommend_vm_fixed_ram_mb(15.8)
+        r32 = hf.recommend_vm_fixed_ram_mb(32.0)
+        self.assertEqual(r16["linux_desktop_mb"], 4096)
+        self.assertEqual(r16["windows_test_mb"], 4096)
+        self.assertEqual(r16["windows_test_max_mb"], 6144)
+        self.assertEqual(r32["windows_test_mb"], 8192)
+
+    def test_build_progressive_plan_user_tier_has_zero_admin_items(self) -> None:
+        fake_snap = {
+            "steps": {
+                "step1_shell": {"checks_passed": 0, "checks_total": 2, "blocker": True, "pwsh_install_type": "MSIX", "version": "7.7.0"},
+                "step2_search": {"checks_passed": 0, "checks_total": 3},
+                "step3_encoding_git": {"checks_passed": 0, "checks_total": 4},
+                "step4_uv_rules": {"checks_passed": 0, "checks_total": 3},
+                "step5_wsl2": {"installed": True, "probed": False, "distros": 1, "checks_passed": 0, "checks_total": 4},
+                "step6_harnesses": {"detected": [{"id": "codex", "name": "OpenAI Codex", "status": "needs_fix", "ready": False}], "checks_passed": 0, "checks_total": 1},
+            }
+        }
+        fake_plan = {
+            "drift_count": 2,
+            "host_defect_count": 1,
+            "layout_not_adopted_count": 1,
+            "drifts": [
+                {"domain": "workbuddy", "id": "skill_overrides", "scope": "user", "category": "host_defect", "detail": "x"},
+                {"domain": "acl", "id": "tools_bin", "scope": "admin", "category": "layout_not_adopted", "detail": "y"},
+            ],
+        }
+        user_items = hf.build_progressive_plan(fake_snap, fake_plan, tier="user", lang="en")
+        self.assertTrue(user_items)
+        self.assertTrue(all(not it["requires_admin"] for it in user_items), "User tier MUST remain 100% Zero-UAC")
+        p0_items = hf.build_progressive_plan(fake_snap, fake_plan, tier="p0", lang="en")
+        self.assertTrue(any(it["id"] == "step1_shell" for it in p0_items))
 
 
 if __name__ == "__main__":
