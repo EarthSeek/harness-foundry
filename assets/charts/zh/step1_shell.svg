@@ -34,5 +34,5 @@
   <text x="630" y="208" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">185.9 毫秒</text>
   <rect x="782" y="180" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
   <text x="838" y="198" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">提速 5.75×</text>
-  <text x="26" y="272" class="t" font-size="11" fill="#94a3b8">实测依据：Codex elevated 沙箱 0/2→5/5 及 Git Bash 登录态 8 轮实测（PHASE3A_EMPIRICAL_REPORT.md）</text>
+  <text x="26" y="272" class="t" font-size="11" fill="#94a3b8">实测依据：tier0/2026-12-07_win11-26100-4652_historical-audit.json（Codex elevated 0/2→5/5 及 Git Bash 8 轮中位）</text>
 </svg>

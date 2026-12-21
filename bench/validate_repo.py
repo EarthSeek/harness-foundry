@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Unified Local & GitHub Actions CI Gate Validator (stdlib-only).
+"""Unified Local & GitHub Actions CI Gate Validator (stdlib-only, v2.2).
 
 Verifies:
-  1. JSON Schemas parse cleanly & all data/**/*.json conform to schema rules
-  2. Agent-First entrypoints exist (`llms.txt`, `README.md`, `README.en.md`, `scripts/audit.py`)
-  3. Bilingual comparison SVGs (`assets/charts/zh/*.svg` & `assets/charts/en/*.svg`) have 1:1 parity & valid XML
-  4. Chinese Localization Gate (`zh_leak_hits=0`): zero untranslated English UI labels in Chinese charts/README
+  1. JSON Schemas parse cleanly & all data/**/*.json conform to schema & provenance rules
+  2. Strict B2 quality-gate integrity on codex-ab-token-runs.json (rejects conflicting pytest/unittest
+     fields, trial_valid=false, tamper_detected=true, nonzero exit codes, turns<=0, fail-closed sandbox)
+  3. Provenance & numeric cross-validation of data/comparisons/step-before-after.json against
+     data/benchmarks/tier0/*.json & empirical report tables
+  4. In-memory SVG regeneration parity: every assets/charts/{zh,en}/*.svg matches
+     scripts/generate_repo_charts.py output byte-for-byte + valid XML + Chinese leak gate
   5. Zero PII / secrets / real UUIDs / Windows real-user paths across repo
   6. Zero broken relative Markdown links
   7. AGENTS.md < 100 lines & no duplicate GEMINI.md / CODEBUDDY.md
@@ -15,12 +18,17 @@ Verifies:
 
 from __future__ import annotations
 
+import sys
+
+sys.dont_write_bytecode = True
+
 import hashlib
 import json
 import os
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import Any
 
 DATE_RX = re.compile(r"^\d{4}-\d{2}-\d{2}")
 UUID_RX = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
@@ -41,7 +49,7 @@ ZH_BANNED_UI_RX = re.compile(
 IGNORE_TOP_DIRS = {".git", "local-snapshots", "local-audit", "tmp", "scratch", "__pycache__"}
 
 
-def check_tier0(doc: dict, name: str, errors: list[str]) -> None:
+def check_tier0(doc: dict[str, Any], name: str, errors: list[str]) -> None:
     req = ["schema_version", "run_id", "recorded_at", "dataset_kind", "evidence_grade", "machine_profile", "corpus", "metrics", "comparisons"]
     for k in req:
         if k not in doc:
@@ -61,7 +69,7 @@ def check_tier0(doc: dict, name: str, errors: list[str]) -> None:
         errors.append(f"{name}: metrics must be non-empty list")
 
 
-def check_tier1(doc: dict, name: str, errors: list[str]) -> None:
+def check_tier1(doc: dict[str, Any], name: str, errors: list[str]) -> None:
     req = ["schema_version", "run_id", "experiment_id", "recorded_at", "design_mode", "task_summary", "billing_mode", "quality_gate", "arms"]
     for k in req:
         if k not in doc:
@@ -73,13 +81,138 @@ def check_tier1(doc: dict, name: str, errors: list[str]) -> None:
         errors.append(f"{name}: quality_gate must have passed=true and veto_triggered=false for published runs")
 
 
-def check_compat(doc: dict, name: str, errors: list[str]) -> None:
+def check_compat(doc: dict[str, Any], name: str, errors: list[str]) -> None:
     for k in ["schema_version", "updated_at", "reference_os_build", "entries"]:
         if k not in doc:
             errors.append(f"{name}: missing '{k}'")
     entries = doc.get("entries", [])
     if not isinstance(entries, list) or not entries:
         errors.append(f"{name}: entries must be non-empty list")
+
+
+def check_ab_runs(ab_doc: dict[str, Any], errors: list[str]) -> int:
+    """Validate Codex A/B runs strictly: reject gate conflicts, invalid trials, tampering, or failed runs."""
+    schema_ver = str(ab_doc.get("schema_version", ""))
+    is_v2 = schema_ver.startswith("2.")
+    if ab_doc.get("all_trials_valid") is False:
+        errors.append("codex-ab-token-runs.json: all_trials_valid is false")
+
+    exps = ab_doc.get("experiments", [])
+    if len(exps) < 2:
+        errors.append(f"Expected >=2 controlled Codex A/B experiments, found {len(exps)}")
+    for ex in exps:
+        eid = ex.get("id", "<unknown>")
+        for arm_name in ("before", "after"):
+            arm = ex.get(arm_name, {})
+            for k in ("wall_clock_s", "fresh_input_tokens", "cached_input_tokens", "output_tokens", "tool_calls"):
+                if k not in arm:
+                    errors.append(f"codex-ab-token-runs.json {eid}.{arm_name} missing '{k}'")
+
+            # Strict quality-gate verification (no conflict masking!)
+            has_pytest = "ground_truth_pytest_pass" in arm
+            has_unittest = "ground_truth_unittest_pass" in arm
+            if not has_pytest and not has_unittest:
+                errors.append(f"codex-ab-token-runs.json {eid}.{arm_name} missing ground-truth quality gate flag")
+            if has_pytest and arm.get("ground_truth_pytest_pass") is not True:
+                errors.append(f"codex-ab-token-runs.json {eid}.{arm_name} ground_truth_pytest_pass is not boolean true")
+            if has_unittest and arm.get("ground_truth_unittest_pass") is not True:
+                errors.append(f"codex-ab-token-runs.json {eid}.{arm_name} ground_truth_unittest_pass is not boolean true")
+            if has_pytest and has_unittest and arm.get("ground_truth_pytest_pass") != arm.get("ground_truth_unittest_pass"):
+                errors.append(f"codex-ab-token-runs.json {eid}.{arm_name} conflicting pytest vs unittest gate flags")
+            if is_v2 and not has_unittest:
+                errors.append(f"codex-ab-token-runs.json {eid}.{arm_name} v2 schema requires ground_truth_unittest_pass=true")
+
+            # Strict validity/tamper/exit/turn invariants (checked whenever present, required in v2)
+            if "trial_valid" in arm or is_v2:
+                if arm.get("trial_valid") is not True:
+                    errors.append(f"codex-ab-token-runs.json {eid}.{arm_name} trial_valid is not true")
+            if "tamper_detected" in arm or is_v2:
+                if arm.get("tamper_detected") is not False:
+                    errors.append(f"codex-ab-token-runs.json {eid}.{arm_name} tamper_detected must be false")
+            if "codex_exit_code" in arm or is_v2:
+                if arm.get("codex_exit_code") != 0:
+                    errors.append(f"codex-ab-token-runs.json {eid}.{arm_name} codex_exit_code must be 0")
+            if "turns" in arm:
+                if not isinstance(arm.get("turns"), int) or isinstance(arm.get("turns"), bool) or arm["turns"] < 1:
+                    errors.append(f"codex-ab-token-runs.json {eid}.{arm_name} turns must be integer >= 1")
+            if "eval_sandbox" in arm:
+                if arm["eval_sandbox"] not in {"windows_appcontainer", "linux_bwrap", "unsandboxed_opt_in"}:
+                    errors.append(f"codex-ab-token-runs.json {eid}.{arm_name} invalid eval_sandbox '{arm['eval_sandbox']}'")
+    return len(exps)
+
+
+def _num_in_report(val: float, report_text: str) -> bool:
+    cands = {f"{val:,.1f}", f"{val:.1f}", f"{val:,.2f}", f"{val:.2f}", str(val)}
+    if float(val).is_integer():
+        cands.add(f"{int(val):,}")
+        cands.add(str(int(val)))
+    return any(c in report_text for c in cands)
+
+
+def check_step_comparisons_provenance(
+    step_doc: dict[str, Any],
+    tier0_by_run_id: dict[str, dict[str, Any]],
+    repo: Path,
+    errors: list[str],
+) -> None:
+    """Cross-verify every step and row in step-before-after.json against its declared Tier 0 JSON or report."""
+    for st in step_doc.get("steps", []):
+        sid = st.get("id", "<unknown>")
+        skind = st.get("source_kind")
+        if skind == "tier0_json":
+            rid = st.get("source_run_id", "")
+            if rid not in tier0_by_run_id:
+                errors.append(f"step-before-after.json {sid}: unknown source_run_id '{rid}'")
+                continue
+            src_doc = tier0_by_run_id[rid]
+            metrics_map = {m["metric_id"]: m for m in src_doc.get("metrics", []) if "metric_id" in m}
+            cmp_map = {c["id"]: c for c in src_doc.get("comparisons", []) if "id" in c}
+            all_ids = set(metrics_map) | set(cmp_map)
+            for mid in st.get("source_metric_ids", []):
+                if mid not in all_ids:
+                    errors.append(f"step-before-after.json {sid}: source_metric_id '{mid}' not found in run '{rid}'")
+            for idx, row in enumerate(st.get("rows", [])):
+                sref = row.get("source_ref")
+                if not isinstance(sref, dict):
+                    errors.append(f"step-before-after.json {sid}.rows[{idx}]: missing source_ref for tier0_json step")
+                    continue
+                if "comparison_id" in sref:
+                    cid = sref["comparison_id"]
+                    if cid not in cmp_map:
+                        errors.append(f"step-before-after.json {sid}.rows[{idx}]: comparison_id '{cid}' not found in '{rid}'")
+                    else:
+                        c = cmp_map[cid]
+                        if abs(float(row["before_val"]) - float(c["baseline_val"])) > 0.05:
+                            errors.append(f"step-before-after.json {sid}.rows[{idx}]: before_val {row['before_val']} != {c['baseline_val']} ({cid})")
+                        if abs(float(row["after_val"]) - float(c["optimized_val"])) > 0.05:
+                            errors.append(f"step-before-after.json {sid}.rows[{idx}]: after_val {row['after_val']} != {c['optimized_val']} ({cid})")
+                elif "before_metric_id" in sref and "after_metric_id" in sref:
+                    bmid, amid = sref["before_metric_id"], sref["after_metric_id"]
+                    if bmid not in metrics_map or amid not in metrics_map:
+                        errors.append(f"step-before-after.json {sid}.rows[{idx}]: metric_id '{bmid}'/'{amid}' not found in '{rid}'")
+                    else:
+                        if abs(float(row["before_val"]) - float(metrics_map[bmid]["median"])) > 0.05:
+                            errors.append(f"step-before-after.json {sid}.rows[{idx}]: before_val {row['before_val']} != {metrics_map[bmid]['median']} ({bmid})")
+                        if abs(float(row["after_val"]) - float(metrics_map[amid]["median"])) > 0.05:
+                            errors.append(f"step-before-after.json {sid}.rows[{idx}]: after_val {row['after_val']} != {metrics_map[amid]['median']} ({amid})")
+                else:
+                    errors.append(f"step-before-after.json {sid}.rows[{idx}]: invalid source_ref {sref}")
+        elif skind == "empirical_report":
+            doc_rel = st.get("source_document", "")
+            sec_title = st.get("source_section", "")
+            doc_p = repo / doc_rel
+            if not doc_rel or not doc_p.is_file():
+                errors.append(f"step-before-after.json {sid}: source_document '{doc_rel}' not found")
+                continue
+            rtxt = doc_p.read_text(encoding="utf-8")
+            if sec_title and sec_title not in rtxt:
+                errors.append(f"step-before-after.json {sid}: source_section '{sec_title}' not found in '{doc_rel}'")
+            for idx, row in enumerate(st.get("rows", [])):
+                for fld in ("before_val", "after_val"):
+                    if not _num_in_report(float(row[fld]), rtxt):
+                        errors.append(f"step-before-after.json {sid}.rows[{idx}]: {fld}={row[fld]} not found in '{doc_rel}'")
+        else:
+            errors.append(f"step-before-after.json {sid}: missing or invalid source_kind '{skind}'")
 
 
 def main() -> int:
@@ -91,6 +224,7 @@ def main() -> int:
         "llms.txt",
         "README.md",
         "README.en.md",
+        "scripts/hf_common.py",
         "scripts/audit.py",
         "scripts/render_visuals.py",
         "scripts/generate_repo_charts.py",
@@ -98,6 +232,8 @@ def main() -> int:
         "scripts/sentinel.py",
         "spec/desired-state.json",
         "schemas/desired-state.schema.json",
+        "schemas/step-before-after.schema.json",
+        "schemas/codex-ab-token-runs.schema.json",
         "data/comparisons/step-before-after.json",
         "data/comparisons/codex-ab-token-runs.json",
     ]:
@@ -129,13 +265,17 @@ def main() -> int:
         except Exception as exc:
             errors.append(f"Schema parse error {sp.name}: {exc}")
 
-    # 3. Data validation
+    # 3. Data validation & provenance indexing
     t0_files = sorted((repo / "data" / "benchmarks" / "tier0").glob("*.json"))
     t1_files = sorted((repo / "data" / "benchmarks" / "tier1").glob("*.json"))
+    tier0_by_run_id: dict[str, dict[str, Any]] = {}
     if not t0_files:
         errors.append("No Tier 0 benchmark JSON files found under data/benchmarks/tier0/")
     for p in t0_files:
-        check_tier0(json.loads(p.read_text(encoding="utf-8")), str(p.relative_to(repo)), errors)
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        check_tier0(doc, str(p.relative_to(repo)), errors)
+        if "run_id" in doc:
+            tier0_by_run_id[doc["run_id"]] = doc
     for p in t1_files:
         check_tier1(json.loads(p.read_text(encoding="utf-8")), str(p.relative_to(repo)), errors)
 
@@ -153,25 +293,18 @@ def main() -> int:
     else:
         errors.append("Missing data/playbooks/optimization-playbooks.json")
 
+    step_cmp_p = repo / "data" / "comparisons" / "step-before-after.json"
+    if step_cmp_p.is_file():
+        step_doc = json.loads(step_cmp_p.read_text(encoding="utf-8"))
+        check_step_comparisons_provenance(step_doc, tier0_by_run_id, repo, errors)
+
     ab_p = repo / "data" / "comparisons" / "codex-ab-token-runs.json"
     ab_count = 0
     if ab_p.is_file():
         ab_doc = json.loads(ab_p.read_text(encoding="utf-8"))
-        exps = ab_doc.get("experiments", [])
-        ab_count = len(exps)
-        if ab_count < 2:
-            errors.append(f"Expected >=2 controlled Codex A/B experiments, found {ab_count}")
-        for ex in exps:
-            for arm_name in ("before", "after"):
-                arm = ex.get(arm_name, {})
-                for k in ("wall_clock_s", "fresh_input_tokens", "cached_input_tokens", "output_tokens", "tool_calls"):
-                    if k not in arm:
-                        errors.append(f"codex-ab-token-runs.json {ex.get('id')}.{arm_name} missing '{k}'")
-                gate_val = arm.get("ground_truth_pytest_pass", arm.get("ground_truth_unittest_pass"))
-                if gate_val is not True:
-                    errors.append(f"codex-ab-token-runs.json {ex.get('id')}.{arm_name} failed ground-truth quality gate")
+        ab_count = check_ab_runs(ab_doc, errors)
 
-    # 4. Bilingual SVGs 1:1 parity + valid XML + Chinese leak gate
+    # 4. Bilingual SVGs 1:1 parity + valid XML + in-memory re-render byte-for-byte parity + Chinese leak gate
     zh_dir = repo / "assets" / "charts" / "zh"
     en_dir = repo / "assets" / "charts" / "en"
     zh_svgs = sorted(p.name for p in zh_dir.glob("*.svg")) if zh_dir.is_dir() else []
@@ -181,21 +314,32 @@ def main() -> int:
     if zh_svgs != en_svgs:
         errors.append(f"Bilingual SVG parity mismatch: zh={zh_svgs} vs en={en_svgs}")
 
+    sys.path.insert(0, str(repo / "scripts"))
+    import generate_repo_charts  # noqa: E402
+
+    expected_svgs = generate_repo_charts.render_all_repo_svgs(repo)
+    on_disk_keys = {f"zh/{n}" for n in zh_svgs} | {f"en/{n}" for n in en_svgs}
+    if set(expected_svgs.keys()) != on_disk_keys:
+        errors.append(f"SVG inventory mismatch: expected={sorted(expected_svgs.keys())} on_disk={sorted(on_disk_keys)}")
+
     zh_leak_hits = 0
-    for lang_dir in (zh_dir, en_dir):
-        if not lang_dir.is_dir():
+    for rel_key, exp_txt in sorted(expected_svgs.items()):
+        svg_p = repo / "assets" / "charts" / rel_key
+        if not svg_p.is_file():
+            errors.append(f"Missing generated SVG: assets/charts/{rel_key}")
             continue
-        for svg_p in sorted(lang_dir.glob("*.svg")):
-            txt = svg_p.read_text(encoding="utf-8")
-            try:
-                ET.fromstring(txt)
-            except ET.ParseError as exc:
-                errors.append(f"Invalid SVG XML in {svg_p.relative_to(repo)}: {exc}")
-            if lang_dir == zh_dir:
-                m = ZH_BANNED_UI_RX.search(txt)
-                if m:
-                    zh_leak_hits += 1
-                    errors.append(f"Untranslated English UI phrase '{m.group(0)}' in {svg_p.relative_to(repo)}")
+        disk_txt = svg_p.read_text(encoding="utf-8")
+        if disk_txt.replace("\r\n", "\n") != exp_txt.replace("\r\n", "\n"):
+            errors.append(f"Stale SVG mismatch (run scripts/generate_repo_charts.py): assets/charts/{rel_key}")
+        try:
+            ET.fromstring(disk_txt)
+        except ET.ParseError as exc:
+            errors.append(f"Invalid SVG XML in assets/charts/{rel_key}: {exc}")
+        if rel_key.startswith("zh/"):
+            m = ZH_BANNED_UI_RX.search(disk_txt)
+            if m:
+                zh_leak_hits += 1
+                errors.append(f"Untranslated English UI phrase '{m.group(0)}' in assets/charts/{rel_key}")
 
     if (repo / "README.md").is_file():
         zh_readme = re.sub(r"```.*?```", "", (repo / "README.md").read_text(encoding="utf-8"), flags=re.S)
@@ -291,7 +435,7 @@ def main() -> int:
 
     print(
         f"VALIDATION_PASSED tier0={len(t0_files)} ab_runs={ab_count} svgs={len(zh_svgs)}x2 "
-        f"zh_leak_hits={zh_leak_hits} raw_sha256={len(raw_files)}/{len(raw_files)} "
+        f"svg_parity=exact zh_leak_hits={zh_leak_hits} raw_sha256={len(raw_files)}/{len(raw_files)} "
         f"agents_lines={agents_lines} pii_hits=0 broken_links=0"
     )
     return 0

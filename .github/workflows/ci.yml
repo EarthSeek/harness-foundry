@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   validate-linux:
-    name: Linux (Python ${{ matrix.python-version }}) — Schema, Zero-PII, Links, Raw SHA-256 & Tests
+    name: Linux (Python ${{ matrix.python-version }}) — Schema, Provenance, SVG Parity, Zero-PII & Tests
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -28,10 +28,10 @@ jobs:
       - name: Compile-check all Python scripts
         run: python3 -X utf8 -m py_compile scripts/*.py bench/*.py tests/*.py
 
-      - name: Run unified stdlib-only repo validator
+      - name: Run unified stdlib-only repo validator (incl. provenance & SVG byte-for-byte parity)
         run: python3 -X utf8 bench/validate_repo.py
 
-      - name: Run strict Draft 2020-12 JSON Schema validation (CI-only dependency)
+      - name: Run strict Draft 2020-12 JSON Schema validation across all 7 schemas
         run: |
           python3 -m pip install --quiet jsonschema
           python3 -X utf8 -c "
@@ -43,6 +43,8 @@ jobs:
               ('schemas/playbooks.schema.json', ['data/playbooks/optimization-playbooks.json']),
               ('schemas/tier0-benchmark.schema.json', sorted(str(p) for p in pathlib.Path('data/benchmarks/tier0').glob('*.json'))),
               ('schemas/tier1-ab-run.schema.json', sorted(str(p) for p in pathlib.Path('data/benchmarks/tier1').glob('*.json'))),
+              ('schemas/step-before-after.schema.json', ['data/comparisons/step-before-after.json']),
+              ('schemas/codex-ab-token-runs.schema.json', ['data/comparisons/codex-ab-token-runs.json']),
           ]
           for s_path, d_paths in pairs:
               schema = json.loads(pathlib.Path(s_path).read_text(encoding='utf-8'))
@@ -53,11 +55,11 @@ jobs:
                   print(f'SCHEMA_OK {d_path} <= {s_path}')
           "
 
-      - name: Run cross-platform stdlib unit tests
+      - name: Run cross-platform stdlib unit & integration tests
         run: python3 -X utf8 -m unittest discover -s tests -v
 
   validate-windows:
-    name: Windows (Python ${{ matrix.python-version }}) — Tests, Quickstart & ConstrainedLanguage Smoke
+    name: Windows (Python ${{ matrix.python-version }}) — Schema, Zero-Write AuditHook, Tests & ConstrainedLanguage
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -75,26 +77,78 @@ jobs:
       - name: Run unified repo validator on Windows
         run: python -X utf8 bench/validate_repo.py
 
-      - name: Run unit tests on Windows
+      - name: Run strict Draft 2020-12 JSON Schema validation on Windows (all 7 schemas)
+        run: |
+          python -m pip install --quiet jsonschema
+          python -X utf8 -c "
+          import json, pathlib
+          from jsonschema import Draft202012Validator
+          pairs = [
+              ('schemas/desired-state.schema.json', ['spec/desired-state.json']),
+              ('schemas/compatibility-matrix.schema.json', ['data/compatibility/harnesses-matrix.json']),
+              ('schemas/playbooks.schema.json', ['data/playbooks/optimization-playbooks.json']),
+              ('schemas/tier0-benchmark.schema.json', sorted(str(p) for p in pathlib.Path('data/benchmarks/tier0').glob('*.json'))),
+              ('schemas/tier1-ab-run.schema.json', sorted(str(p) for p in pathlib.Path('data/benchmarks/tier1').glob('*.json'))),
+              ('schemas/step-before-after.schema.json', ['data/comparisons/step-before-after.json']),
+              ('schemas/codex-ab-token-runs.schema.json', ['data/comparisons/codex-ab-token-runs.json']),
+          ]
+          for s_path, d_paths in pairs:
+              schema = json.loads(pathlib.Path(s_path).read_text(encoding='utf-8'))
+              v = Draft202012Validator(schema)
+              for d_path in d_paths:
+                  doc = json.loads(pathlib.Path(d_path).read_text(encoding='utf-8'))
+                  v.validate(doc)
+                  print(f'SCHEMA_OK {d_path} <= {s_path}')
+          "
+
+      - name: Run unit & integration tests on Windows
         run: python -X utf8 -m unittest discover -s tests -v
 
-      - name: Smoke-test all 3 README read-only quickstart commands (zero writes)
+      - name: Smoke-test all 3 README read-only quickstart commands with sys.addaudithook zero-write enforcement
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          python -X utf8 scripts/audit.py --phase baseline --lang en --stdout-only
-          if ($LASTEXITCODE -ne 0) { throw "audit.py baseline failed: $LASTEXITCODE" }
+          @'
+          import os, runpy, sys
+
+          blocked = []
+          def hook(event, args):
+              if event == 'open':
+                  path_arg = args[0]
+                  if not isinstance(path_arg, (str, bytes, os.PathLike)):
+                      return
+                  mode = args[1] if len(args) > 1 else ''
+                  flags = args[2] if len(args) > 2 else 0
+                  is_write = (isinstance(mode, str) and any(c in mode for c in ('w', 'a', 'x', '+'))) or (
+                      isinstance(flags, int) and bool(flags & (os.O_CREAT | os.O_WRONLY | os.O_RDWR | getattr(os, 'O_TRUNC', 0)))
+                  )
+                  if is_write:
+                      blocked.append((event, str(path_arg), mode, flags))
+                      raise PermissionError(f'zero-write audit blocked open: {path_arg}')
+              elif event in ('os.mkdir', 'os.makedirs', 'os.remove', 'os.unlink', 'os.rename'):
+                  blocked.append((event, str(args[0]) if args else ''))
+                  raise PermissionError(f'zero-write audit blocked {event}')
+
+          # Pre-warm runpy helper imports before installing hook (we audit the 3 target scripts, not runpy itself)
+          import pkgutil  # noqa: F401
+          sys.addaudithook(hook)
+          for argv in (
+              ['scripts/audit.py', '--phase', 'baseline', '--lang', 'en', '--stdout-only'],
+              ['scripts/reconcile.py', '--mode', 'plan'],
+              ['scripts/sentinel.py', '--once'],
+          ):
+              sys.argv = argv
+              try:
+                  runpy.run_path(argv[0], run_name='__main__')
+              except SystemExit as e:
+                  if e.code not in (0, None):
+                      raise SystemExit(f'{argv} exited {e.code}')
+          if blocked:
+              raise SystemExit(f'ZERO_WRITE_VIOLATION: {blocked}')
+          print('ZERO_WRITE_AUDITHOOK_PASSED commands=3 blocked=0')
+          '@ | python -X utf8 -
+          if ($LASTEXITCODE -ne 0) { throw "Zero-write audithook smoke failed: $LASTEXITCODE" }
           if (Test-Path './local-audit') { throw "audit.py --stdout-only unexpectedly created ./local-audit" }
-
-          python -X utf8 scripts/reconcile.py --mode plan
-          if ($LASTEXITCODE -ne 0) { throw "reconcile.py plan failed: $LASTEXITCODE" }
-
-          $sOut = python -X utf8 scripts/sentinel.py --once
-          if ($LASTEXITCODE -ne 0) { throw "sentinel.py --once failed: $LASTEXITCODE" }
-          $sObj = $sOut | ConvertFrom-Json
-          if ($sObj.mode -ne 'dry_run_readonly' -or $sObj.state_written -ne $false) {
-            throw "sentinel.py --once violated zero-write default"
-          }
 
       - name: Smoke-test preflight.ps1 & audit.ps1 under real ConstrainedLanguage
         shell: pwsh

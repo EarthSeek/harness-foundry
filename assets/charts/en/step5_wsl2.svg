@@ -45,5 +45,5 @@
   <text x="630" y="282" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">6.67 ms</text>
   <rect x="782" y="254" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
   <text x="838" y="272" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">37.2× faster</text>
-  <text x="26" y="346" class="t" font-size="11" fill="#94a3b8">Measured in 2026-12-07_ref-win11-26100-4652_historical-audit (/mnt/d 9P vs ext4 &amp; appendWindowsPath=false)</text>
+  <text x="26" y="346" class="t" font-size="11" fill="#94a3b8">Provenance: tier0/2026-12-07_win11-26100-4652_historical-audit.json (4,050-file /mnt/d 9P vs ext4 &amp; appendWindowsPath=false)</text>
 </svg>

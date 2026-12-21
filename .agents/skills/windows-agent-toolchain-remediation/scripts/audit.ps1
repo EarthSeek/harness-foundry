@@ -191,7 +191,10 @@ if ($uvCmd) {
     try {
         $global:LASTEXITCODE = 0
         $uvOut = (& $uvCmd.Source python list --only-installed 2>&1) -join ' '
-        if ($LASTEXITCODE -ne 0 -or $uvOut -match 'warning:|failed to locate pyvenv\.cfg|exit code: 106') {
+        if ($LASTEXITCODE -ne 0 -and $uvOut -match 'Access is denied|os error 5|PermissionDenied|failed to open file.*cache') {
+            $uvWarn = 'cache_access_denied'
+            Add-Finding 'UV_CACHE_ACCESS_DENIED'
+        } elseif ($LASTEXITCODE -ne 0 -or $uvOut -match 'warning:|failed to locate pyvenv\.cfg|exit code: 106') {
             $uvWarn = 'true'
             Add-Finding 'PYTHON_BROKEN_STUBS'
         } else {
@@ -204,15 +207,15 @@ if ($uvCmd) {
 }
 Write-Output ("probe_uv_python_warning={0}" -f $uvWarn)
 
-# Machine tool directory ACL (require ALLOW RX AND forbid ALLOW non-admin write/modify/full-control; ignore DENY lines)
+# Machine tool directory ACL (require effective ALLOW RX ignoring DENY & IO inherit-only; forbid non-admin write/delete/WDAC/WO)
 function Test-AclHasAllowRx {
     param([string]$AclText, [string[]]$PrincipalPatterns)
     if (-not $AclText) { return $false }
     foreach ($ln in ($AclText -split "`r?`n")) {
         $s = $ln.Trim()
-        if (-not $s -or $s -match '\(\s*(DENY|N)\s*\)') { continue }
+        if (-not $s -or $s -match '\(\s*(DENY|N)\s*\)' -or $s -match '\(\s*IO\s*\)') { continue }
         foreach ($pat in $PrincipalPatterns) {
-            if ($s -match ($pat + ':[^\r\n]*\((RX|F|M)\)')) { return $true }
+            if ($s -match ($pat + ':[^\r\n]*\((?:[^()\r\n]*,)?(RX|F|M)(?:,[^()\r\n]*)?\)')) { return $true }
         }
     }
     return $false
@@ -225,7 +228,7 @@ function Test-AclHasNonAdminWrite {
         $s = $ln.Trim()
         if (-not $s -or $s -match '\(\s*(DENY|N)\s*\)') { continue }
         if ($s -like '*NT AUTHORITY\SYSTEM*' -or $s -like '*BUILTIN\Administrators*' -or $s -like '*TrustedInstaller*' -or $s -like '*S-1-5-18:*' -or $s -like '*S-1-5-32-544:*') { continue }
-        if ($s -match '(Authenticated Users|BUILTIN\\Users|Everyone|CodexSandboxUsers|S-1-5-11|S-1-1-0|S-1-5-32-545|S-1-5-21-[0-9-]+):[^\r\n]*\(([A-Z,]*?(F|M|W|WD|AD|WA|WEA|DC)[A-Z,]*?)\)') {
+        if ($s -match '(Authenticated Users|BUILTIN\\Users|Everyone|CodexSandboxUsers|S-1-5-11|S-1-1-0|S-1-5-32-545|S-1-5-21-[0-9-]+):[^\r\n]*\((?:[^()\r\n]*,)?(F|M|W|D|DE|WD|AD|WA|WEA|DC|WDAC|WO|GW|GA)(?:,[^()\r\n]*)?\)') {
             return $true
         }
     }
@@ -342,12 +345,19 @@ if ($wbExists) {
 }
 Write-Output ("harness_workbuddy_skill_overrides_count={0}" -f $wbOverrideCount)
 
-# DSH non-secret boundary flags
+# DSH non-secret boundary flags (normalized enum; never echoes arbitrary raw env strings)
 $dshPermUser = Get-RegEnv -Scope 'User' -Name 'DSH_PERMISSION_MODE'
+$dshPermNorm = if (-not $dshPermUser) {
+    'UNSET'
+} elseif ($dshPermUser.Trim().ToLower() -in @('workspace-write', 'read-only', 'strict', 'danger-full-access')) {
+    $dshPermUser.Trim().ToLower()
+} else {
+    'custom_non_danger'
+}
 $dshDesktopHome = if ($env:APPDATA) { Join-Path $env:APPDATA 'dsh-desktop\harness' } else { '' }
 $dshDesktopExists = [bool]($dshDesktopHome -and (Test-Path -LiteralPath $dshDesktopHome -ErrorAction SilentlyContinue))
 $dshHooksExists = Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.dsh\hooks\hooks.json') -ErrorAction SilentlyContinue
-Write-Output ("harness_dsh_env_permission_mode={0}" -f $(if ($dshPermUser) { $dshPermUser } else { 'UNSET' }))
+Write-Output ("harness_dsh_env_permission_mode={0}" -f $dshPermNorm)
 Write-Output ("harness_dsh_desktop_home_exists={0}" -f ([string]$dshDesktopExists).ToLower())
 Write-Output ("harness_dsh_hooks_exists={0}" -f ([string]$dshHooksExists).ToLower())
 

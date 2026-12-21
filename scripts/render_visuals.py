@@ -13,8 +13,11 @@ Generates:
 from __future__ import annotations
 
 import html
+import sys
 from pathlib import Path
 from typing import Any
+
+sys.dont_write_bytecode = True
 
 FONT_ZH = "'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif"
 FONT_EN = "'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif"

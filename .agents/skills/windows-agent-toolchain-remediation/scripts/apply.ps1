@@ -1,8 +1,9 @@
-# Controlled, reversible remediation helper for Windows multi-Harness AI coding agents (v2.1).
+# Controlled, reversible remediation helper for Windows multi-Harness AI coding agents (v2.2).
 # STRICT DRY-RUN unless -Approve is explicitly passed.
-# Backs up files & ACLs BEFORE writing, verifies expected WinGet package prefixes,
-# checks every icacls exit code, redacts personal paths, and prints exact rollback commands.
-# Never deletes WinGet original installs, Defender, OS sandboxes, PowerShell 5.1, or user hooks.
+# Captures pre-mutation ACL & file snapshots BEFORE the first write, enforces expected WinGet
+# package prefixes (requiring -AllowNonWinGetPath for unknown tools), checks every icacls exit
+# code, verifies zero non-admin writes post-apply, writes a runnable local rollback script,
+# and redacts all personal paths from stdout.
 param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('WorkBuddySkillOverrides', 'MachineToolMirror', 'RipgrepConfig', 'SyncToolMirror')]
@@ -89,18 +90,31 @@ function Invoke-CheckedIcacls {
     }
 }
 
+function Test-AclHasNonAdminWrite {
+    param([string]$AclText)
+    if (-not $AclText) { return $false }
+    foreach ($ln in ($AclText -split "`r?`n")) {
+        $s = $ln.Trim()
+        if (-not $s -or $s -match '\(\s*(DENY|N)\s*\)') { continue }
+        if ($s -like '*NT AUTHORITY\SYSTEM*' -or $s -like '*BUILTIN\Administrators*' -or $s -like '*TrustedInstaller*' -or $s -like '*S-1-5-18:*' -or $s -like '*S-1-5-32-544:*') { continue }
+        if ($s -match '(Authenticated Users|BUILTIN\\Users|Everyone|CodexSandboxUsers|S-1-5-11|S-1-1-0|S-1-5-32-545|S-1-5-21-[0-9-]+):[^\r\n]*\((?:[^()\r\n]*,)?(F|M|W|D|DE|WD|AD|WA|WEA|DC|WDAC|WO|GW|GA)(?:,[^()\r\n]*)?\)') {
+            return $true
+        }
+    }
+    return $false
+}
+
 function Find-TrustedToolSource {
     param([string]$ToolName)
     $exe = $ToolName + '.exe'
     $pkgPrefix = $ExpectedWinGetPrefixes[$ToolName]
-    if ($env:LOCALAPPDATA) {
+    if (-not $pkgPrefix -and -not $AllowNonWinGetPath) {
+        return @{ status = 'unknown_tool_requires_opt_in'; path = ''; count = 0 }
+    }
+    if ($pkgPrefix -and $env:LOCALAPPDATA) {
         $wgRoot = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'
         if (Test-Path -LiteralPath $wgRoot -ErrorAction SilentlyContinue) {
-            $pkgDirs = if ($pkgPrefix) {
-                @(Get-ChildItem -LiteralPath $wgRoot -Directory -Filter $pkgPrefix -ErrorAction SilentlyContinue)
-            } else {
-                @(Get-ChildItem -LiteralPath $wgRoot -Directory -ErrorAction SilentlyContinue)
-            }
+            $pkgDirs = @(Get-ChildItem -LiteralPath $wgRoot -Directory -Filter $pkgPrefix -ErrorAction SilentlyContinue)
             $hits = @()
             foreach ($pd in $pkgDirs) {
                 $hits += @(Get-ChildItem -LiteralPath $pd.FullName -Filter $exe -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.FullName })
@@ -142,22 +156,38 @@ function Backup-FileIfPresent {
     return ''
 }
 
+function Save-PreMutationAcl {
+    param(
+        [string]$TargetDir,
+        [string]$AclBackupName
+    )
+    if (-not (Test-Path -LiteralPath $TargetDir -PathType Container)) {
+        return ''
+    }
+    Assert-NotReparsePoint -DirPath $TargetDir
+    Ensure-BackupDir
+    $aclBak = Join-Path $BackupDir ("{0}.{1}.pre-mutation.acl" -f $AclBackupName, $timestamp)
+    Invoke-CheckedIcacls -IcaclsArgs @($TargetDir, '/save', $aclBak, '/T', '/C', '/Q')
+    Write-Output ("acl_backup={0}" -f (Redact-Text $aclBak))
+    Write-Output ("rollback_acl_cmd=icacls.exe '{0}' /restore '{1}'" -f (Redact-Text (Split-Path -Parent $TargetDir)), (Redact-Text $aclBak))
+    return $aclBak
+}
+
 function Apply-HardenedAcl {
     param(
         [string]$TargetDir,
-        [string]$AclBackupName,
         [string[]]$ManagedFiles
     )
     Assert-NotReparsePoint -DirPath $TargetDir
-    Ensure-BackupDir
-    $aclBak = Join-Path $BackupDir ("{0}.{1}.acl" -f $AclBackupName, $timestamp)
-    Invoke-CheckedIcacls -IcaclsArgs @($TargetDir, '/save', $aclBak, '/T', '/C', '/Q')
-    Write-Output ("acl_backup={0}" -f (Redact-Text $aclBak))
-    Write-Output ("rollback_acl_cmd=icacls.exe '{0}' /restore '{1}'" -f (Split-Path -Parent $TargetDir), (Redact-Text $aclBak))
 
-    # Break inheritance & apply hardened C:\Program Files\ ACE template (ZERO Authenticated Users write)
+    # Break inheritance, remove common non-admin explicit Allow ACEs, and apply hardened C:\Program Files\ template
+    Invoke-CheckedIcacls -IcaclsArgs @($TargetDir, '/inheritance:r', '/Q')
+    foreach ($rmSid in @('*S-1-5-11', '*S-1-1-0', '*S-1-5-32-545')) {
+        $global:LASTEXITCODE = 0
+        $null = & icacls.exe $TargetDir /remove:g $rmSid /Q 2>&1
+    }
     Invoke-CheckedIcacls -IcaclsArgs @(
-        $TargetDir, '/inheritance:r',
+        $TargetDir,
         '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F',
         '*S-1-5-32-545:(OI)(CI)RX', '*S-1-15-2-1:(OI)(CI)RX', '*S-1-15-2-2:(OI)(CI)RX', '/Q'
     )
@@ -169,12 +199,35 @@ function Apply-HardenedAcl {
     } else {
         Write-Output 'acl_codex_sandbox_users=group_not_present'
     }
-    # Reset ACL inheritance ONLY on files managed by this script (never sweep unrelated files)
+    # Reset ACL inheritance ONLY on files managed by this script
     foreach ($mf in $ManagedFiles) {
         if ($mf -and (Test-Path -LiteralPath $mf -PathType Leaf)) {
             Invoke-CheckedIcacls -IcaclsArgs @($mf, '/reset', '/Q')
         }
     }
+    # Post-apply read-back verification: assert zero non-admin write ACEs remain on target dir
+    $global:LASTEXITCODE = 0
+    $postAcl = (& icacls.exe $TargetDir 2>$null) -join "`n"
+    if ($LASTEXITCODE -ne 0 -or (Test-AclHasNonAdminWrite -AclText $postAcl)) {
+        throw "Post-apply ACL verification failed on $(Redact-Text $TargetDir): unexpected non-admin write ACE remains"
+    }
+    Write-Output 'acl_post_verify=passed_zero_non_admin_write'
+}
+
+function Write-RollbackScript {
+    param(
+        [string]$ActionName,
+        [string[]]$Lines
+    )
+    Ensure-BackupDir
+    $rbPath = Join-Path $BackupDir ("rollback-{0}-{1}.ps1" -f $ActionName, $timestamp)
+    $header = @(
+        "# Auto-generated local rollback script for $ActionName ($timestamp)",
+        '$ErrorActionPreference = ''Stop'''
+    )
+    [System.IO.File]::WriteAllText($rbPath, (($header + $Lines) -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
+    Write-Output ("rollback_script={0}" -f (Redact-Text $rbPath))
+    return $rbPath
 }
 
 $needsAdmin = $false
@@ -207,7 +260,6 @@ switch ($Action) {
         $plannedBak = Join-Path $BackupDir ("settings.json.{0}.bak" -f $timestamp)
         Write-Output ("planned_backup={0}" -f (Redact-Text $plannedBak))
         Write-Output ("keys_to_remove={0}" -f ($RemoveWorkBuddySkillOverrides -join ','))
-        Write-Output ("rollback_cmd=Copy-Item -LiteralPath '{0}' -Destination '{1}' -Force" -f (Redact-Text $plannedBak), (Redact-Text $target))
         if (-not $Approve) {
             Write-Output 'dry_run_complete=true'
             exit 0
@@ -226,6 +278,9 @@ switch ($Action) {
         }
         $jsonOut = $obj | ConvertTo-Json -Depth 32
         [System.IO.File]::WriteAllText($target, $jsonOut + "`n", (New-Object System.Text.UTF8Encoding($false)))
+        $null = Write-RollbackScript -ActionName $Action -Lines @(
+            ("Copy-Item -LiteralPath '{0}' -Destination '{1}' -Force" -f $bak, $target)
+        )
         Write-Output ("backup_created={0}" -f (Redact-Text $bak))
         Write-Output ("removed_keys={0}" -f $(if ($removed.Count -gt 0) { $removed -join ',' } else { 'NONE' }))
         Write-Output 'status=applied'
@@ -235,6 +290,7 @@ switch ($Action) {
         Write-Output ("target_dir={0}" -f (Redact-Text $ToolsDir))
         $plan = @()
         $hasAmbiguous = $false
+        $hasUnknownTool = $false
         foreach ($t in $Tools) {
             $res = Find-TrustedToolSource -ToolName $t
             $dst = Join-Path $ToolsDir ($t + '.exe')
@@ -242,35 +298,59 @@ switch ($Action) {
             Write-Output ("plan_tool_{0}_src={1}" -f $t, $(if ($res.path) { Redact-Text $res.path } else { 'MISSING' }))
             Write-Output ("plan_tool_{0}_dst={1}" -f $t, (Redact-Text $dst))
             if ($res.status -eq 'ambiguous') { $hasAmbiguous = $true }
+            elseif ($res.status -eq 'unknown_tool_requires_opt_in') { $hasUnknownTool = $true }
             elseif ($res.path) { $plan += ,@($t, $res.path, $dst) }
         }
-        Write-Output 'plan_acl=SYSTEM/Admins:F; Users/CodexSandboxUsers/AppContainer:RX (inheritance broken)'
+        Write-Output 'plan_acl=SYSTEM/Admins:F; Users/CodexSandboxUsers/AppContainer:RX (inheritance broken + post-verified)'
         Write-Output ("plan_add_machine_path={0}" -f ([string][bool]$AddToolsDirToMachinePath).ToLower())
         Write-Output 'note=WinGet original packages are preserved; pass -AllowNonWinGetPath only if explicitly trusting PATH.'
         if ($hasAmbiguous) {
             Write-Output 'error=ambiguous_winget_source'
             exit 2
         }
+        if ($hasUnknownTool) {
+            Write-Output 'error=unknown_tool_requires_allow_non_winget_path'
+            exit 2
+        }
         if (-not $Approve) {
             Write-Output 'dry_run_complete=true'
             exit 0
         }
-        if (-not (Test-Path -LiteralPath $ToolsDir -PathType Container)) {
+        if ($plan.Count -eq 0) {
+            Write-Output 'status=no_trusted_sources'
+            exit 2
+        }
+        $dirExisted = Test-Path -LiteralPath $ToolsDir -PathType Container
+        $rbLines = @()
+        # Capture pre-mutation ACL snapshot BEFORE creating/copying any files
+        $aclBak = ''
+        if ($dirExisted) {
+            $aclBak = Save-PreMutationAcl -TargetDir $ToolsDir -AclBackupName 'tools-dir'
+        } else {
             New-Item -ItemType Directory -Path $ToolsDir -Force | Out-Null
+            $rbLines += ("# Directory '{0}' did not exist before remediation (created by script)" -f $ToolsDir)
         }
         Assert-NotReparsePoint -DirPath $ToolsDir
-        # Backup directory ACL BEFORE mutating any files
         Ensure-BackupDir
         $managedFiles = @()
         foreach ($row in $plan) {
             $tName = $row[0]; $src = $row[1]; $dst = $row[2]
+            $existedBefore = Test-Path -LiteralPath $dst -PathType Leaf
             $bak = Backup-FileIfPresent -PathToBackup $dst
-            if ($bak) { Write-Output ("backup_{0}={1}" -f $tName, (Redact-Text $bak)) }
+            if ($bak) {
+                Write-Output ("backup_{0}={1}" -f $tName, (Redact-Text $bak))
+                $rbLines += ("Copy-Item -LiteralPath '{0}' -Destination '{1}' -Force" -f $bak, $dst)
+            } elseif (-not $existedBefore) {
+                $rbLines += ("Remove-Item -LiteralPath '{0}' -ErrorAction SilentlyContinue" -f $dst)
+            }
             Copy-Item -LiteralPath $src -Destination $dst -Force
             $managedFiles += $dst
             Write-Output ("mirrored_{0}=ok" -f $tName)
         }
-        Apply-HardenedAcl -TargetDir $ToolsDir -AclBackupName 'tools-dir' -ManagedFiles $managedFiles
+        Apply-HardenedAcl -TargetDir $ToolsDir -ManagedFiles $managedFiles
+        if ($aclBak) {
+            $rbLines += ("& icacls.exe '{0}' /restore '{1}'" -f (Split-Path -Parent $ToolsDir), $aclBak)
+        }
         if ($AddToolsDirToMachinePath) {
             $mPath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
             $bakPathFile = Join-Path $BackupDir ("machine-path.{0}.txt" -f $timestamp)
@@ -286,10 +366,12 @@ switch ($Action) {
                 [Environment]::SetEnvironmentVariable('Path', $newPath, 'Machine')
                 Write-Output ("machine_path_backup={0}" -f (Redact-Text $bakPathFile))
                 Write-Output 'machine_path_updated=true'
+                $rbLines += ("`$origPath = Get-Content -LiteralPath '{0}' -Raw; [Environment]::SetEnvironmentVariable('Path', `$origPath, 'Machine')" -f $bakPathFile)
             } else {
                 Write-Output 'machine_path_updated=already_present'
             }
         }
+        $null = Write-RollbackScript -ActionName $Action -Lines $rbLines
         Write-Output 'status=applied'
     }
 
@@ -304,19 +386,35 @@ switch ($Action) {
             exit 0
         }
         $parent = Split-Path -Parent $RipgrepConfigPath
-        if (-not (Test-Path -LiteralPath $parent -PathType Container)) {
+        $parentExisted = Test-Path -LiteralPath $parent -PathType Container
+        $rbLines = @()
+        # Capture pre-mutation ACL snapshot BEFORE writing config file
+        $aclBak = ''
+        if ($parentExisted) {
+            $aclBak = Save-PreMutationAcl -TargetDir $parent -AclBackupName 'ripgrep-dir'
+        } else {
             New-Item -ItemType Directory -Path $parent -Force | Out-Null
+            $rbLines += ("# Directory '{0}' did not exist before remediation" -f $parent)
         }
         Assert-NotReparsePoint -DirPath $parent
+        $existedBefore = Test-Path -LiteralPath $RipgrepConfigPath -PathType Leaf
         $bak = Backup-FileIfPresent -PathToBackup $RipgrepConfigPath
-        if ($bak) { Write-Output ("backup_ripgreprc={0}" -f (Redact-Text $bak)) }
+        if ($bak) {
+            Write-Output ("backup_ripgreprc={0}" -f (Redact-Text $bak))
+            $rbLines += ("Copy-Item -LiteralPath '{0}' -Destination '{1}' -Force" -f $bak, $RipgrepConfigPath)
+        } elseif (-not $existedBefore) {
+            $rbLines += ("Remove-Item -LiteralPath '{0}' -ErrorAction SilentlyContinue" -f $RipgrepConfigPath)
+        }
         if (Test-Path -LiteralPath $userRg -PathType Leaf) {
             Copy-Item -LiteralPath $userRg -Destination $RipgrepConfigPath -Force
         } else {
             $defaultCfg = "--max-columns=150`n--max-columns-preview`n--smart-case`n"
             [System.IO.File]::WriteAllText($RipgrepConfigPath, $defaultCfg, (New-Object System.Text.UTF8Encoding($false)))
         }
-        Apply-HardenedAcl -TargetDir $parent -AclBackupName 'ripgrep-dir' -ManagedFiles @($RipgrepConfigPath)
+        Apply-HardenedAcl -TargetDir $parent -ManagedFiles @($RipgrepConfigPath)
+        if ($aclBak) {
+            $rbLines += ("& icacls.exe '{0}' /restore '{1}'" -f (Split-Path -Parent $parent), $aclBak)
+        }
         if ($SetMachineRipgrepConfigPath) {
             $prevM = [Environment]::GetEnvironmentVariable('RIPGREP_CONFIG_PATH', 'Machine')
             Ensure-BackupDir
@@ -324,6 +422,7 @@ switch ($Action) {
             [System.IO.File]::WriteAllText($mBak, [string]$prevM, (New-Object System.Text.UTF8Encoding($false)))
             [Environment]::SetEnvironmentVariable('RIPGREP_CONFIG_PATH', $RipgrepConfigPath, 'Machine')
             Write-Output ("backup_machine_env={0}" -f (Redact-Text $mBak))
+            $rbLines += ("`$v = Get-Content -LiteralPath '{0}' -Raw; [Environment]::SetEnvironmentVariable('RIPGREP_CONFIG_PATH', `$(if (`$v) {{ `$v }} else {{ `$null }}), 'Machine')" -f $mBak)
         }
         if ($SetUserRipgrepConfigPath) {
             $prevU = [Environment]::GetEnvironmentVariable('RIPGREP_CONFIG_PATH', 'User')
@@ -332,7 +431,9 @@ switch ($Action) {
             [System.IO.File]::WriteAllText($uBak, [string]$prevU, (New-Object System.Text.UTF8Encoding($false)))
             [Environment]::SetEnvironmentVariable('RIPGREP_CONFIG_PATH', $RipgrepConfigPath, 'User')
             Write-Output ("backup_user_env={0}" -f (Redact-Text $uBak))
+            $rbLines += ("`$v = Get-Content -LiteralPath '{0}' -Raw; [Environment]::SetEnvironmentVariable('RIPGREP_CONFIG_PATH', `$(if (`$v) {{ `$v }} else {{ `$null }}), 'User')" -f $uBak)
         }
+        $null = Write-RollbackScript -ActionName $Action -Lines $rbLines
         Write-Output 'status=applied'
     }
 
@@ -349,6 +450,10 @@ switch ($Action) {
             $res = Find-TrustedToolSource -ToolName $t
             if ($res.status -eq 'ambiguous') {
                 Write-Output ("sync_{0}=ambiguous_source" -f $t)
+                exit 2
+            }
+            if ($res.status -eq 'unknown_tool_requires_opt_in') {
+                Write-Output ("sync_{0}=unknown_tool_requires_opt_in" -f $t)
                 exit 2
             }
             if (-not $res.path -or -not (Test-Path -LiteralPath $dst -PathType Leaf)) {
@@ -369,14 +474,26 @@ switch ($Action) {
             Write-Output 'dry_run_complete=true'
             exit 0
         }
+        if ($drifted.Count -eq 0) {
+            Write-Output 'status=already_synced'
+            exit 0
+        }
+        # Capture pre-mutation ACL snapshot BEFORE syncing any drifted binary
+        $aclBak = Save-PreMutationAcl -TargetDir $ToolsDir -AclBackupName 'tools-dir-sync'
+        $rbLines = @()
         foreach ($row in $drifted) {
             $tName = $row[0]; $src = $row[1]; $dst = $row[2]
             $bak = Backup-FileIfPresent -PathToBackup $dst
+            $rbLines += ("Copy-Item -LiteralPath '{0}' -Destination '{1}' -Force" -f $bak, $dst)
             Copy-Item -LiteralPath $src -Destination $dst -Force
             Invoke-CheckedIcacls -IcaclsArgs @($dst, '/reset', '/Q')
             Write-Output ("backup_{0}={1}" -f $tName, (Redact-Text $bak))
             Write-Output ("synced_{0}=ok" -f $tName)
         }
+        if ($aclBak) {
+            $rbLines += ("& icacls.exe '{0}' /restore '{1}'" -f (Split-Path -Parent $ToolsDir), $aclBak)
+        }
+        $null = Write-RollbackScript -ActionName $Action -Lines $rbLines
         Write-Output 'status=applied'
     }
 }

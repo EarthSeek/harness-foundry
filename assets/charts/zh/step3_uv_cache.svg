@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="290" viewBox="0 0 920 290" role="img" aria-label="步骤 3（L1/L2）：Python uv 同卷硬链接缓存治理">
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="216" viewBox="0 0 920 216" role="img" aria-label="步骤 3（L1/L2）：Python uv 同卷硬链接缓存治理">
   <defs>
     <style>.t{font-family:'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Segoe UI', system-ui, sans-serif;} .m{font-family:'Cascadia Code', 'JetBrains Mono', Consolas, monospace;}</style>
   </defs>
-  <rect x="1" y="1" width="918" height="288" rx="14" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+  <rect x="1" y="1" width="918" height="214" rx="14" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
   <text x="26" y="34" class="t" font-size="15.5" font-weight="700" fill="#f8fafc">步骤 3（L1/L2）：Python uv 同卷硬链接缓存治理</text>
   <text x="26" y="56" class="t" font-size="11.5" fill="#94a3b8">50 文件本地 wheel 跨卷拷贝退化对比同卷硬链接（3 轮中位，消除 hardlink 告警，越低越好）</text>
   <rect x="692" y="15" width="204" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-width="1"/>
@@ -23,16 +23,5 @@
   <text x="630" y="134" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">1,136.7 毫秒（零告警）</text>
   <rect x="782" y="106" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
   <text x="838" y="124" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">提速 1.52×</text>
-  <rect x="24" y="162" width="872" height="64" rx="9" fill="#162033" stroke="#334155" stroke-opacity="0.55" stroke-width="1"/>
-  <text x="38" y="188" class="t" font-size="13" font-weight="600" fill="#f8fafc">pallets/flask 14 包 uv 同步</text>
-  <text x="38" y="207" class="t" font-size="11" fill="#94a3b8">WSL2 ext4：uv venv（210 毫秒）与暖缓存 sync（37 毫秒）</text>
-  <rect x="276" y="173" width="340" height="16" rx="4" fill="#1e293b"/>
-  <rect x="276" y="173" width="340" height="16" rx="4" fill="#f43f5e"/>
-  <text x="630" y="185" class="m" font-size="11.5" fill="#94a3b8">venv 210 毫秒</text>
-  <rect x="276" y="196" width="340" height="16" rx="4" fill="#1e293b"/>
-  <rect x="276" y="196" width="60" height="16" rx="4" fill="#10b981"/>
-  <text x="630" y="208" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">sync 37 毫秒</text>
-  <rect x="782" y="180" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
-  <text x="838" y="198" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">494 单测全绿</text>
-  <text x="26" y="272" class="t" font-size="11" fill="#94a3b8">实测依据：P2-14 跨卷 C:→D: vs 同卷 UV_CACHE_DIR 3 轮对照（data/benchmarks/tier0/）；另附 Flask 14 包暖同步 37 ms</text>
+  <text x="26" y="198" class="t" font-size="11" fill="#94a3b8">实测依据：P2-14 跨卷 C:→D: vs 同卷 UV_CACHE_DIR 3 轮配对（tier0 JSON）；另注：WSL2 ext4 Flask 14 包暖同步 37 ms（tier1/2026-12-08_flask-wsl2-acceptance.json，独立验收非对照）</text>
 </svg>

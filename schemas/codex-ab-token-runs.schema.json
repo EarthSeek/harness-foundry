@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://earthseek.local/schemas/codex-ab-token-runs.schema.json",
+  "title": "Paired On-Device Codex A/B Token & Latency Benchmark Runs",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at_utc",
+    "model",
+    "reasoning_effort",
+    "experiments"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "pattern": "^(1|2)\\.[0-9]+\\.[0-9]+$" },
+    "generated_at_utc": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T" },
+    "workstation_fingerprint": { "type": "string" },
+    "harness": { "type": "string" },
+    "model": { "type": "string", "minLength": 2 },
+    "reasoning_effort": { "type": "string", "minLength": 2 },
+    "evaluator": { "type": "string" },
+    "all_trials_valid": { "type": "boolean" },
+    "experiments": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["id", "before", "after"],
+        "properties": {
+          "id": { "type": "string", "minLength": 2 },
+          "chart_id": { "type": "string" },
+          "before": { "$ref": "#/$defs/arm" },
+          "after": { "$ref": "#/$defs/arm" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "arm": {
+      "type": "object",
+      "required": [
+        "wall_clock_s",
+        "turns",
+        "tool_calls",
+        "shell_errors",
+        "shell_stdout_bytes",
+        "input_tokens_total",
+        "cached_input_tokens",
+        "fresh_input_tokens",
+        "output_tokens",
+        "reasoning_output_tokens"
+      ],
+      "properties": {
+        "wall_clock_s": { "type": "number", "minimum": 0 },
+        "turns": { "type": "integer", "minimum": 1 },
+        "tool_calls": { "type": "integer", "minimum": 0 },
+        "shell_errors": { "type": "integer", "minimum": 0 },
+        "shell_stdout_bytes": { "type": "integer", "minimum": 0 },
+        "input_tokens_total": { "type": "integer", "minimum": 0 },
+        "cached_input_tokens": { "type": "integer", "minimum": 0 },
+        "fresh_input_tokens": { "type": "integer", "minimum": 0 },
+        "output_tokens": { "type": "integer", "minimum": 0 },
+        "reasoning_output_tokens": { "type": "integer", "minimum": 0 },
+        "codex_exit_code": { "type": "integer", "const": 0 },
+        "trial_valid": { "type": "boolean", "const": true },
+        "tamper_detected": { "type": "boolean", "const": false },
+        "eval_sandbox": { "enum": ["windows_appcontainer", "linux_bwrap", "unsandboxed_opt_in"] },
+        "ground_truth_pytest_pass": { "type": "boolean", "const": true },
+        "ground_truth_unittest_pass": { "type": "boolean", "const": true }
+      },
+      "anyOf": [
+        { "required": ["ground_truth_pytest_pass"] },
+        { "required": ["ground_truth_unittest_pass"] }
+      ]
+    }
+  }
+}

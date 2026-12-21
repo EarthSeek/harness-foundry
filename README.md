@@ -30,10 +30,10 @@
 ### 三条命令零依赖直跑（不经 AI 也能 1 分钟只读自检）
 
 ```powershell
-# 1. 严格零写入基线摸底（仅输出到 stdout；加 --out ./local-audit/baseline.json 可保存后续步骤对比基线）
+# 1. 严格零写入基线摸底（仅输出到 stdout；若需保存后续步骤对比基线，请移除 --stdout-only 并传 --out ./local-audit/baseline.json）
 python -X utf8 scripts/audit.py --phase baseline --lang zh --stdout-only
 
-# 2. v2.1 声明式期望状态只读规划（自动发现 Python/Git/Node/uv 路径，零写入；加固后可用 --mode verify 跑负向拒写实测）
+# 2. v2.2 声明式期望状态只读规划（自动发现 Python/Git/Node/uv 路径，零写入；加固后可用 --mode verify 跑负向拒写与 WRITE_DAC 实测）
 python -X utf8 scripts/reconcile.py --mode plan
 
 # 3. 零唤醒哨兵只读预演（默认严格零落盘、零冷启 WSL、零进程操作；显式传 --write-state --allow-prewarm --allow-zcode-reap 才激活自愈）
@@ -55,7 +55,7 @@ python -X utf8 scripts/sentinel.py --once
 | **真机 A/B 1（工具链与沙箱可读性）** | `110.0 秒` · 新增 Token `32,905` · 输出 `758.9 KB` | **`76.4 秒` · 新增 Token `16,948` · 输出 `5.0 KB`** | **耗时 -30.6% · Token -48.5%** | [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) |
 | **真机 A/B 2（防毒化规则与截断）** | `110.7 秒` · 新增 Token `43,784` · 推理 `630` | **`76.5 秒` · 新增 Token `16,129` · 推理 `68`** | **耗时 -30.9% · Token -63.2%** | [`codex-ab-token-runs.json`](data/comparisons/codex-ab-token-runs.json) |
 
-> **口径声明**：两组真机 Codex A/B（2026-12-08）锁定同一模型 `gpt-6-luna`、同一思考强度 `high`、同一任务提示词与真实 Windows `elevated` 沙箱，4/4 次独立外部单测门禁全部通过；由于为单机单对（`n = 1` 对）实证，不作统计显著性或跨机账单承诺。v2.1 复现脚本 [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) 采用黄金只读隔离 stdlib `unittest` 评测器，绝不在宿主执行被测代理可写的测试文件。
+> **口径声明**：两组真机 Codex A/B（2026-12-08）锁定同一模型 `gpt-6-luna`、同一思考强度 `high`、同一任务提示词与真实 Windows `elevated` 沙箱，4/4 次独立外部测试门禁全部通过（归档记录字段为 `ground_truth_pytest_pass=true`）；由于为单机单对（`n = 1` 对）实证，不作统计显著性或跨机账单承诺。v2.2 复现脚本 [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) 采用 **OS 级零网络沙箱（Windows 零权限 AppContainer / Linux `bwrap`）** + 不可变夹具清单校验 + 黄金只读 stdlib `unittest` 评测器，默认 Fail-Closed，绝不在宿主直接执行被测代码。
 
 ---
 
@@ -92,7 +92,7 @@ python -X utf8 scripts/sentinel.py --once
 
 在 620+ 文件（含 6 份压缩前端包与 300 份三方存根）的真实 Bug 修复任务中，锁定 Codex `gpt-6-luna` / `high` 与同一提示词：
 - **优化前**：首步 `rg` 在沙箱内找不到报错，回退 `git grep` 一次性把 **752.5 KB** 压缩包与三方存根灌入上下文，共调用 6 次命令、耗时 **110.0 秒**、消耗 **32,905** 新增输入 Token；
-- **优化后**：首步 `rg` 精准命中且自动截断过滤，仅返回 **623 字节**，总输出噪音从 **758.9 KB → 5.0 KB（-99.3%）**，新增输入 Token **-48.5%**，缓存读 Token **-36.7%**，端到端耗时 **-30.6%**，外部 `unittest` 双组全通。
+- **优化后**：首步 `rg` 精准命中且自动截断过滤，仅返回 **623 字节**，总输出噪音从 **758.9 KB → 5.0 KB（-99.3%）**，新增输入 Token **-48.5%**，缓存读 Token **-36.7%**，端到端耗时 **-30.6%**，双组独立外部测试门禁全通（历史归档记录字段 `ground_truth_pytest_pass=true`；v2.2 复现脚本采用 OS 沙箱隔离黄金 stdlib `unittest`）。
 
 ![真机 A/B 1 对比](assets/charts/zh/ab01_toolchain_token.svg)
 
@@ -120,10 +120,10 @@ python -X utf8 scripts/sentinel.py --once
   2. 第一条写明**「事实优先：若任何文档与源码或真实命令输出冲突，一律以代码实测为准」**，并约定单测优先只跑最小受影响用例。
 - **本步实机验证命令**：`python -X utf8 scripts/audit.py --phase step --step step4_uv_rules --baseline ./local-audit/baseline.json --lang zh`
 
-#### 真机实测 A/B 2：两组均已装沙箱可读 `rg`/`fd`，仅对比「380 行过时规则 + 无 `.ripgreprc`」vs「5 行防毒化规则 + `.ripgreprc`」
+#### 真机实测 A/B 2：两组均已装沙箱可读 `rg`/`fd`，仅对比「380 行过时规则 + 无 `.ripgreprc`」vs「5 条防毒化规则（7 物理行）+ `.ripgreprc`」
 
 - **优化前**：未设 `.ripgreprc` 首步即灌入 **753.1 KB** 压缩包噪音，且 380 行过时 `AGENTS.md` 诱导 Agent 额外排查旧目录并跑满 20 份无关服务全量单测；总输入达 **263,176 Token**（新增 **43,784**）、输出 **1,747 Token**（其中思考推理高达 **630**）、耗时 **110.7 秒**；
-- **优化后**：首步 `rg` 仅返回 **414 字节**、精准直达目标文件与最小单测；新增输入 Token **直降 63.2%（43,784 → 16,129）**、总输入 **-64.5%**、输出 Token **-56.4%**（其中推理 Token 从 `630 → 68` 暴降 **89.2%**）、端到端耗时 **-30.9%**，双组外部 `unittest` 均 100% 通过！
+- **优化后**：首步 `rg` 仅返回 **414 字节**、精准直达目标文件与最小单测；新增输入 Token **直降 63.2%（43,784 → 16,129）**、总输入 **-64.5%**、输出 Token **-56.4%**（其中推理 Token 从 `630 → 68` 暴降 **89.2%**）、端到端耗时 **-30.9%**，双组独立外部测试门禁 100% 通过（历史归档记录字段 `ground_truth_pytest_pass=true`）！
 
 ![真机 A/B 2 对比](assets/charts/zh/ab02_context_token.svg)
 
@@ -177,9 +177,10 @@ harness-foundry/
 ├── llms.txt                          # 机器可读仓库地图（让外部任意 AI 10 秒接管标准 3 阶段流程）
 ├── AGENTS.md / CLAUDE.md             # 跨端规范入口（严格 <100 行，无重复 GEMINI/CODEBUDDY 文件）
 ├── scripts/
+│   ├── hf_common.py                  # 共享标准库基础层（字符串感知 JSONC / 脱敏 / ACL 与 Win32 所有者检查）
 │   ├── audit.py                      # 零依赖单入口引擎：baseline 摸底 → step 即时对比 → summary 总结报告
-│   ├── reconcile.py                  # v2.0 声明式期望状态收敛器（含负向非提权拒写验证与零漂移规划）
-│   ├── sentinel.py                   # v2.0 零唤醒自愈哨兵（Antigravity 版本变更自动预热 + 闲置 ZCode 内存回收）
+│   ├── reconcile.py                  # v2.2 声明式期望状态收敛器（含负向拒写、OWNER/WRITE_DAC 校验与零漂移规划）
+│   ├── sentinel.py                   # v2.2 零唤醒自愈哨兵（默认严格零写入；可选 Antigravity 预热 + 闲置 ZCode 内存回收）
 │   ├── wsl_agy_prewarm.py            # Antigravity 2.38/2.42+ 动态 /releases 20 路并行预热器
 │   ├── render_visuals.py             # 纯标准库双语 SVG / 终端条形图 / 极简离线 HTML 报告生成器
 │   └── generate_repo_charts.py       # 由 data/comparisons/*.json 确定性生成全套中/英 SVG

@@ -38,7 +38,7 @@
 - **交付物**：
   - 本地临时原始记录（仅放 `.gitignore` 忽略的 `local-snapshots/`，严禁提交）；
   - 可入库脱敏基线摘要（每条统一四列：`入口 | 版本来源 | 结果 | 证据范围`，所有路径占位符化、敏感字段按白名单过滤），并回填至 `docs/harnesses/*.md`。
-- **退出标准**：六款 Harness、OS Build、`pwsh` 候选路径与静态配置白名单均已有明确记录（允许合法终态：`installed` / `not_installed` / `unreadable` / `not_tested` / `unknown`），且全过程未启动新服务、未发起模型请求、未加载用户 Profile、未泄露凭证、未写宿主机持久配置。
+- **退出标准（历史 Phase 1 范围）**：当时覆盖的六款 Harness（后续已于 Stage C / `v2.0.1` 扩展为七款含 OpenCode，统一索引见 [`data/compatibility/harnesses-matrix.json`](data/compatibility/harnesses-matrix.json)）、OS Build、`pwsh` 候选路径与静态配置白名单均已有明确记录（允许合法终态：`installed` / `not_installed` / `unreadable` / `not_tested` / `unknown`），且全过程未启动新服务、未发起模型请求、未加载用户 Profile、未泄露凭证、未写宿主机持久配置。
 
 ### Phase 1.5（按需）：有状态低风险探测（Bucket B2）
 - **交付物**：按需记录的 Profile 计时、Codex MXC 分句自检、隔离目录 DSH 探测与会话 `/context` 快照。

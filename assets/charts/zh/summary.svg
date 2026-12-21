@@ -4,7 +4,7 @@
   </defs>
   <rect x="1" y="1" width="958" height="442" rx="14" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
   <text x="28" y="34" class="t" font-size="17" font-weight="700" fill="#f8fafc">全流程优化前后效果全景总结</text>
-  <text x="28" y="57" class="t" font-size="12" fill="#94a3b8">严格控制变量优化前与优化后实测对照 · 零降模型 · 零降思考 · 零关沙箱</text>
+  <text x="28" y="57" class="t" font-size="12" fill="#94a3b8">同机控制变量优化前与优化后实测对照 · 零降模型 · 零降思考 · 零关沙箱</text>
   <line x1="24" y1="78" x2="936" y2="78" stroke="#334155" stroke-width="1"/>
   <text x="28" y="100" class="t" font-size="11.5" font-weight="700" fill="#94a3b8">对比维度</text>
   <text x="306" y="100" class="t" font-size="11.5" font-weight="700" fill="#f43f5e">优化前</text>
@@ -46,5 +46,5 @@
   <text x="540" y="371" class="m" font-size="11.5" font-weight="700" fill="#6ee7b7">76.5 秒 / 16.1k 新增</text>
   <rect x="762" y="354" width="172" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
   <text x="848" y="370" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#10b981">耗时 -31% · Token -63%</text>
-  <text x="28" y="428" class="t" font-size="11" fill="#94a3b8">数据来源：data/comparisons/*.json（全部同机真实执行，可通过 bench/ 脚本一键复现）</text>
+  <text x="28" y="428" class="t" font-size="11" fill="#94a3b8">数据来源：data/comparisons/*.json（按各步注明单机样本量与对应复测脚本范围）</text>
 </svg>

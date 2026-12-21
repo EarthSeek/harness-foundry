@@ -34,5 +34,5 @@
   <text x="630" y="208" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">479.3 毫秒</text>
   <rect x="782" y="180" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
   <text x="838" y="198" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">提速 13.7×</text>
-  <text x="26" y="272" class="t" font-size="11" fill="#94a3b8">实测依据：PHASE3A_EMPIRICAL_REPORT.md §二 4,051 文件 5 轮配对对照（热缓存，不含夸张极值）</text>
+  <text x="26" y="272" class="t" font-size="11" fill="#94a3b8">实测依据：docs/PHASE3A_EMPIRICAL_REPORT.md §二（4,051 文件 5 轮配对热缓存实测；单机参考，不外推千倍极值）</text>
 </svg>

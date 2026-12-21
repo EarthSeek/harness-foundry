@@ -12,6 +12,11 @@ never reads API keys/tokens, and never auto-launches interactive agent CLIs).
 
 from __future__ import annotations
 
+import sys
+
+# Must be set BEFORE importing any stdlib or sibling modules so --stdout-only writes ZERO .pyc files
+sys.dont_write_bytecode = True
+
 import argparse
 import json
 import os
@@ -20,7 +25,6 @@ import re
 import shutil
 import statistics
 import subprocess
-import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -28,6 +32,7 @@ from typing import Any
 
 # Ensure sibling import works regardless of cwd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hf_common  # noqa: E402
 from render_visuals import (  # noqa: E402
     render_minimal_html_summary,
     render_step_comparison_svg,
@@ -113,6 +118,7 @@ TEXT = {
         "delta_ready": "保持达标",
         "delta_pending": "待处理",
         "delta_regressed": "已回退",
+        "delta_scope_changed": "范围变更",
         "delta_faster": "提速 {x}×",
         "delta_reduced": "减少 {n}",
         "delta_gained": "+{n} 项达标",
@@ -184,6 +190,7 @@ TEXT = {
         "delta_ready": "Compliant",
         "delta_pending": "Pending",
         "delta_regressed": "Regressed",
+        "delta_scope_changed": "Scope Changed",
         "delta_faster": "{x}× faster",
         "delta_reduced": "-{n}",
         "delta_gained": "+{n} passed",
@@ -425,7 +432,18 @@ def probe_step5_wsl2(wsl_distro: str = "", *, allow_wsl_wakeup: bool = False) ->
             "checks_total": 4,
         }
     parts = out2.splitlines()[-1].strip().split("|")
-    mnt_cnt, has_rg, has_fd, has_bw = (int(x) if x.isdigit() else 0 for x in parts[:4])
+    if len(parts) < 4 or not all(x.isdigit() for x in parts[:4]):
+        return {
+            "installed": True,
+            "query_ok": False,
+            "probed": False,
+            "target_distro": target,
+            "distros": len(all_distros),
+            "mnt_path_count": 0,
+            "checks_passed": 0,
+            "checks_total": 4,
+        }
+    mnt_cnt, has_rg, has_fd, has_bw = (int(x) for x in parts[:4])
     passed = int(mnt_cnt == 0) + has_rg + has_fd + has_bw
     return {
         "installed": True,
@@ -443,15 +461,15 @@ def probe_step5_wsl2(wsl_distro: str = "", *, allow_wsl_wakeup: bool = False) ->
 
 
 def _strip_jsonc_simple(text: str) -> str:
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-    return re.sub(r"(?m)//[^\r\n]*$", "", text)
+    return hf_common.strip_jsonc_comments(text)
 
 
 def probe_step6_harnesses() -> dict[str, Any]:
     """Detect installed Harnesses passively (directory/binary existence ONLY, zero secrets, never spawns interactive agent CLIs).
 
     Only counts Harnesses with verifiable local config checks in checks_passed/checks_total;
-    GUI-only (ZCode) and passive-static (Claude Code) report honest separate statuses.
+    GUI-only (ZCode) and passive static-only (Claude Code) are tracked in separate counters so
+    they never distort runtime/config readiness scores.
     """
     home = Path.home()
     local_app = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
@@ -473,21 +491,27 @@ def probe_step6_harnesses() -> dict[str, Any]:
 
     ready_count = 0
     verifiable_count = 0
+    verifiable_ids: list[str] = []
+    static_only_count = 0
+    static_only_ready_count = 0
+    unverified_count = 0
     for hid, name, present in checks:
         if not present:
             continue
         if hid == "zcode":
+            unverified_count += 1
             detected.append({"id": hid, "name": name, "status": "unverified_gui_only", "ready": False})
             continue
         if hid == "claude-code":
+            static_only_count += 1
             st_ok = py_utf8 and (home / ".bashrc").is_file()
-            detected.append({"id": hid, "name": name, "status": "static_only_ready" if st_ok else "static_only_needs_fix", "ready": st_ok})
-            verifiable_count += 1
             if st_ok:
-                ready_count += 1
+                static_only_ready_count += 1
+            detected.append({"id": hid, "name": name, "status": "static_only_ready" if st_ok else "static_only_needs_fix", "ready": st_ok})
             continue
 
         verifiable_count += 1
+        verifiable_ids.append(hid)
         ok = False
         if hid == "codex":
             ok = pwsh_msi_ok and (home / ".codex" / "config.toml").is_file()
@@ -496,8 +520,8 @@ def probe_step6_harnesses() -> dict[str, Any]:
             no_dup_gemini = not (home / ".gemini" / "GEMINI.md").is_file()
             ok = pwsh_msi_ok and no_dup_gemini and (not acp.exists() or not acp.is_symlink())
         elif hid == "dsh":
-            dsh_perm = os.environ.get("DSH_PERMISSION_MODE", "").strip().lower()
-            ok = bool(dsh_perm) and dsh_perm != "danger-full-access"
+            dsh_perm = hf_common.sanitize_dsh_permission_mode(os.environ.get("DSH_PERMISSION_MODE", ""))
+            ok = dsh_perm not in ("unset", "danger-full-access")
         elif hid == "workbuddy":
             wb_s = home / ".workbuddy" / "settings.json"
             if wb_s.is_file():
@@ -511,8 +535,13 @@ def probe_step6_harnesses() -> dict[str, Any]:
             oc_cfg = home / ".config" / "opencode" / "opencode.jsonc"
             sh_ok = True
             if oc_cfg.is_file():
-                clean = _strip_jsonc_simple(oc_cfg.read_text(encoding="utf-8", errors="replace"))
-                sh_ok = bool(re.search(r'"shell"\s*:\s*"[^"]*pwsh', clean, re.I))
+                clean = hf_common.strip_jsonc_comments(oc_cfg.read_text(encoding="utf-8", errors="replace"))
+                try:
+                    oc_doc = json.loads(clean)
+                    sh_val = str(oc_doc.get("shell", "")).strip().lower()
+                    sh_ok = sh_val == "pwsh" or sh_val.endswith("\\pwsh.exe")
+                except Exception:
+                    sh_ok = bool(re.search(r'"shell"\s*:\s*"[^"]*pwsh', clean, re.I))
             ok = pwsh_msi_ok and bool(shutil.which("opencode")) and sh_ok
 
         if ok:
@@ -523,6 +552,10 @@ def probe_step6_harnesses() -> dict[str, Any]:
         "detected": detected,
         "detected_count": len(detected),
         "verifiable_count": verifiable_count,
+        "verifiable_ids": verifiable_ids,
+        "static_only_count": static_only_count,
+        "static_only_ready_count": static_only_ready_count,
+        "unverified_count": unverified_count,
         "checks_passed": ready_count,
         "checks_total": verifiable_count,
     }
@@ -648,6 +681,9 @@ def build_step_rows(step_id: str, before: dict[str, Any], after: dict[str, Any],
         b_ok, a_ok = before["checks_passed"], after["checks_passed"]
         b_tot = before.get("verifiable_count", before.get("checks_total", before.get("detected_count", 0)))
         a_tot = after.get("verifiable_count", after.get("checks_total", after.get("detected_count", 0)))
+        b_ids = before.get("verifiable_ids")
+        a_ids = after.get("verifiable_ids")
+        scope_changed = (b_tot != a_tot) or (b_ids is not None and a_ids is not None and sorted(b_ids) != sorted(a_ids))
         if a_tot == 0 and b_tot == 0:
             rows.append({
                 "label": T["metric_harness_ok"],
@@ -659,6 +695,17 @@ def build_step_rows(step_id: str, before: dict[str, Any], after: dict[str, Any],
                 "tone": "neutral",
             })
             badge = T["status_na"]
+        elif scope_changed:
+            rows.append({
+                "label": T["metric_harness_ok"],
+                "before_val": b_ok,
+                "after_val": a_ok,
+                "before_text": f"{b_ok}/{b_tot} {T['unit_items']}",
+                "after_text": f"{a_ok}/{a_tot} {T['unit_items']}",
+                "delta_text": T["delta_scope_changed"],
+                "tone": "neutral",
+            })
+            badge = T["delta_scope_changed"]
         else:
             if a_ok > b_ok:
                 delta_text = T["delta_gained"].format(n=a_ok - b_ok)

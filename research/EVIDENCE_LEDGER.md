@@ -15,7 +15,7 @@
   - `工程设计`（基于事实/方法学的实验设计或架构取舍）
   - `团队选择`（无普适最优常数、结合成本与风险做出的 EarthSeek 默认偏好）
 
-> **跨报告复用计数纪律**：R1/R2/R3/R4 多次转引同一上游帖子或论文仍只算**单一上游来源**。截至本台账更新日（`2026-12-07`），本机已完成 Phase 1 六款 Harness 静态基线清点、Phase 1.5 DSH `0.2.2-rc.1` 配置核查、Phase 2（P2-01～P2-12）受控落地及 Phase 3A/3B 零 API 实证；凡标注 `Local-Check` / `not_tested`（如 Claude Code 进程运行态、Win11 升级后 MXC/AppContainer、需真实 API 的 EXP-02/04）仍保留 **`研究基线 / 待本机核查`** 边界。
+> **跨报告复用计数纪律**：R1/R2/R3/R4 多次转引同一上游帖子或论文仍只算**单一上游来源**。本台账最初建立于 `2026-12-07`（Phase 1 初期覆盖六款 Harness），并于 Stage C / `v2.0.1` 正式扩展至**七款 Harness**（新增 OpenCode `EV-H18`，完整索引见 [`data/compatibility/harnesses-matrix.json`](../data/compatibility/harnesses-matrix.json)）；凡标注 `Local-Check` / `not_tested`（如 Claude Code 进程运行态、ZCode GUI 运行态、需真实 API 的 EXP-02/04）仍保留 **`研究基线 / 待本机核查`** 边界。
 
 ---
 
@@ -52,7 +52,7 @@
 | **EV-T08** | 未延迟加载的 30+ 工具重型图谱 MCP（如 36 工具 Serena）占 11.4K+ 首轮前缀且实测调用增 42%；优先内置工具 + 低 Schema 原生 LSP + MCP 延迟加载。 | 实测 | **B- / C+** | 2026 下半年 | Marmelab / Repowise / Zenn 实测；Purdue 基准 | `Reject-P3`（重型 MCP）+ `Minimal-Exp`（EXP-05 LSP） |
 | **EV-T09** | Harness 原生输出截断优于第三方改写，但属原地有损截断，阈值过小可能漏关键报错（Codex `0.174.0` 模型目录可见 `10000` 条目）。 | 实测 + 事实 | **B**（HarnessTax）/ **A**（配置与模型目录）/ **C**（截断反馈） | Codex `0.174.0`（2026-12-07） | HarnessTax；`openai/codex` `models.json`、`#14206`/`#16664` | `Minimal-Exp`（EXP-02） / **L2 可选** |
 | **EV-T10** | 手工沉淀的按需 Behavioral Skills 可降任务成本 7.88%–41.73%；安全红线须下沉为确定性 Hooks / OS 沙箱规则（Fail-Closed）。 | 实测 + 事实 | **B**（预印本）/ **A**（Hooks 机制） | 2026-09 ~ 2026-12 | Purdue `arXiv:2609.30725`；各家 Hooks 文档 | 按需沉淀 / **全局 L3** |
-| **EV-T11** | **本机受控真机 Codex A/B Token 对比实测（2026-12-08，`gpt-6-luna` / `high`，真实 Windows `elevated` 沙箱，4/4 外部 `unittest` 通过，零宿主持久改动）**：① 发现 WinGet 默认安装在每用户 `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` 的 `rg`/`fd` 与 `%USERPROFILE%\.ripgreprc` 对 Codex `elevated` 沙箱账户不可读，导致沙箱内 `rg` 失败并回退 `git grep` 倾倒 `752.5 KB` 压缩 JS 进上下文；② **AB-01（默认无沙箱可读工具链 → 沙箱可读 `rg`/`fd` + `.ripgreprc` + 5 行规则）**：端到端耗时 `110.0s → 76.4s`（`-30.6%`）、新增输入 Token `32,905 → 16,948`（`-48.5%`）、缓存读 `-36.7%`、输出 `-15.6%`、Shell 输出噪音 `758.9 KB → 5.0 KB`（`-99.3%`）；③ **AB-02（均装沙箱可读 `rg`/`fd`，对比 380 行过时 `AGENTS.md` + 无截断 vs 5 行防毒化规则 + `.ripgreprc`）**：端到端耗时 `110.7s → 76.5s`（`-30.9%`）、新增输入 Token `43,784 → 16,129`（`-63.2%`）、总输入 `-64.5%`、输出 `-56.4%`（推理 Token `630 → 68`，`-89.2%`）、Shell 噪音 `759.6 KB → 3.0 KB`（`-99.6%`）。 | 本机控制变量配对 A/B 实测 | **C+**（单机 `n=1` 配对实测，脚本可一键复现） | Codex `26.1201.5006.0` / `gpt-6-luna` `high`（2026-12-08） | [`data/comparisons/codex-ab-token-runs.json`](../data/comparisons/codex-ab-token-runs.json)；[`bench/run_codex_ab_bench.py`](../bench/run_codex_ab_bench.py) | `Local-Verified` / **全局 L1 & Step 2/4 核心实证** |
+| **EV-T11** | **本机受控真机 Codex A/B Token 对比实测（2026-12-08，`gpt-6-luna` / `high`，真实 Windows `elevated` 沙箱，4/4 外部测试门禁通过［归档记录字段 `ground_truth_pytest_pass=true`；v2.2 复现脚本升级为 OS 沙箱隔离黄金 stdlib `unittest`］，零宿主持久改动）**：① 发现 WinGet 默认安装在每用户 `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` 的 `rg`/`fd` 与 `%USERPROFILE%\.ripgreprc` 对 Codex `elevated` 沙箱账户不可读，导致沙箱内 `rg` 失败并回退 `git grep` 倾倒 `752.5 KB` 压缩 JS 进上下文；② **AB-01（默认无沙箱可读工具链 → 沙箱可读 `rg`/`fd` + `.ripgreprc` + 5 条精简规则［7 物理行］）**：端到端耗时 `110.0s → 76.4s`（`-30.6%`）、新增输入 Token `32,905 → 16,948`（`-48.5%`）、缓存读 `-36.7%`、输出 `-15.6%`、Shell 输出噪音 `758.9 KB → 5.0 KB`（`-99.3%`）；③ **AB-02（均装沙箱可读 `rg`/`fd`，对比 380 行过时 `AGENTS.md` + 无截断 vs 5 条防毒化规则［7 物理行］+ `.ripgreprc`）**：端到端耗时 `110.7s → 76.5s`（`-30.9%`）、新增输入 Token `43,784 → 16,129`（`-63.2%`）、总输入 `-64.5%`、输出 `-56.4%`（推理 Token `630 → 68`，`-89.2%`）、Shell 噪音 `759.6 KB → 3.0 KB`（`-99.6%`）。 | 本机控制变量配对 A/B 实测 | **C+**（单机 `n=1` 配对实测，脚本可复现） | Codex `26.1201.5006.0` / `gpt-6-luna` `high`（2026-12-08） | [`data/comparisons/codex-ab-token-runs.json`](../data/comparisons/codex-ab-token-runs.json)；[`bench/run_codex_ab_bench.py`](../bench/run_codex_ab_bench.py) | `Local-Verified` / **全局 L1 & Step 2/4 核心实证** |
 
 ---
 
@@ -68,7 +68,7 @@
 
 ---
 
-## 四、六款 Harness 专项层（Per-Harness Evidence）
+## 四、七款 Harness 专项层（Per-Harness Evidence）
 
 | ID | Harness | 核心主张（区分事实 / 实测 / 选择） | 主张类型 | 证据等级 | 观察版本窗口 / 核验日 | 关键一手来源 | 处理分类与归属层级 |
 |---|---|---|---|---|---:|---|---|

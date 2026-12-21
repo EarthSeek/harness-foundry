@@ -1,7 +1,7 @@
 # Harness Foundry — Windows & WSL2 AI Agent Execution Optimization (`EarthSeek/harness-foundry`)
 
 > Empirical, reproducible, step-by-step optimization toolkit for Windows 11 & WSL2 AI coding agents (Codex, Antigravity, DeepSeek Harness / DSH, Tencent WorkBuddy, OpenCode, Zhipu ZCode, Claude Code).
-> Backed by controlled before/after micro-benchmarks (Steps 1-5) and paired on-device Codex A/B Token runs (AB-01 & AB-02, n=1 pair each) — zero model downgrade, zero reasoning downgrade, zero sandbox/AV weakening.
+> Backed by controlled before/after micro-benchmarks (Steps 1, 2, 3, 5) and paired on-device Codex A/B Token runs (AB-01 & AB-02, covering Steps 2 & 4, n=1 pair each) — zero model downgrade, zero reasoning downgrade, zero sandbox/AV weakening.
 
 ## Mandatory Agent Protocol (When a User Sends You This Repo)
 
@@ -49,7 +49,7 @@ After all approved steps finish:
 - [scripts/sentinel.py](scripts/sentinel.py): Zero-wakeup sentinel (strictly read-only dry-run by default; explicit `--write-state`, `--allow-prewarm`, and `--allow-zcode-reap` opt-ins for background automation).
 - [spec/desired-state.json](spec/desired-state.json): Single declarative desired-state manifest (Draft 2020-12 schema-validated in CI via `schemas/desired-state.schema.json`).
 - [scripts/render_visuals.py](scripts/render_visuals.py): Pure-stdlib bilingual (`zh` / `en`) SVG, terminal bar, and minimal HTML summary renderer.
-- [data/comparisons/step-before-after.json](data/comparisons/step-before-after.json): Structured Before-vs-After empirical metrics for Steps 1-5.
+- [data/comparisons/step-before-after.json](data/comparisons/step-before-after.json): Structured Before-vs-After empirical metrics for Steps 1, 2, 3, and 5 (Step 4 rules impact is in `codex-ab-token-runs.json` AB-02).
 - [data/comparisons/codex-ab-token-runs.json](data/comparisons/codex-ab-token-runs.json): Controlled on-device Codex (`gpt-6-luna`, `high`) paired A/B real Token, latency, and quality-gate runs.
 - [data/playbooks/optimization-playbooks.json](data/playbooks/optimization-playbooks.json): Prioritized (`P0/L1/L2/L3/P3`) playbooks across Windows, WSL2, and all 7 Harnesses.
 - [data/compatibility/harnesses-matrix.json](data/compatibility/harnesses-matrix.json): 7-Harness Windows + WSL2 compatibility matrix.

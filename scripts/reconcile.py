@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""Portable Declarative Desired-State Reconciler for EarthSeek/harness-foundry (v2.1).
+"""Portable Declarative Desired-State Reconciler for EarthSeek/harness-foundry (v2.2).
 
 Strictly stdlib-only, cross-platform importable, zero-PII, zero-credential-leak,
-and zero-WSL-cold-start by default. Works on ANY Windows 10/11 workstation using
-auto-discovery tokens (`auto:python_root`, `auto:git_root`, `auto:node_root`, `auto:uv_cache`)
-and section-aware INI rules.
+zero-bytecode-write, zero-temp-probe-write in --mode plan, and zero-WSL-cold-start by default.
 
 Modes:
-  --mode plan       Strictly read-only diff against spec/desired-state.json (zero writes)
+  --mode plan       Strictly read-only diff against spec/desired-state.json (zero disk writes)
   --mode verify     plan + live behavioral checks (absolute-path invocation) + exclusive negative
-                    non-elevated write-refusal test (attempts exclusive create on protected dirs)
+                    non-elevated write-refusal & WRITE_DAC check + owner-aware uv_cache check
   --mode apply-user Self-heal safe user-level drifts (requires --approve; backs up & re-verifies)
 
 Safety invariants:
@@ -19,6 +17,11 @@ Safety invariants:
 """
 
 from __future__ import annotations
+
+import sys
+
+# Must be set BEFORE importing any stdlib or sibling modules so --mode plan writes ZERO .pyc files
+sys.dont_write_bytecode = True
 
 import argparse
 import datetime
@@ -30,91 +33,37 @@ import re
 import secrets
 import shutil
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import hf_common  # noqa: E402
+from hf_common import (  # noqa: E402
+    ADMIN_OWNER_SIDS,
+    DENY_ACE_RX,
+    NON_ADMIN_WRITE_RX,
+    PRINCIPAL_SID_MAP,
+    PRIVATE_OTHER_USERS_RX,
+    check_windows_write_dac,
+    get_current_process_user_sid,
+    get_windows_path_owner_sid,
+    has_non_admin_write,
+    has_rx_ace,
+    is_windows_process_elevated,
+    redact,
+    sanitize_dsh_permission_mode,
+    strip_jsonc_comments,
+)
 
 try:
     import winreg
 except ImportError:  # Non-Windows CI / unit-test import safety
     winreg = None  # type: ignore[assignment]
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SPEC = REPO_ROOT / "spec" / "desired-state.json"
-
-# DENY ACE marker detector (must never be misclassified as Allow write or Allow RX)
-DENY_ACE_RX = re.compile(r"\(\s*(?:DENY|N)\s*\)", re.I)
-
-# Principals (both English/localized names AND well-known SIDs) representing non-admin identities
-NON_ADMIN_WRITE_RX = re.compile(
-    r"(Authenticated Users|BUILTIN\\Users|Everyone|CodexSandboxUsers|"
-    r"S-1-5-11|S-1-1-0|S-1-5-32-545|S-1-5-21-[0-9-]+)"
-    r":[^\r\n]*\((?:[A-Z,]*?(?:F|M|W|WD|AD|WA|WEA|DC)[A-Z,]*?)\)",
-    re.I,
-)
-PRIVATE_OTHER_USERS_RX = re.compile(
-    r"(Authenticated Users|BUILTIN\\Users|Everyone|CodexSandboxUsers|S-1-5-11|S-1-1-0|S-1-5-32-545):",
-    re.I,
-)
-PRINCIPAL_SID_MAP = {
-    "builtin\\users": ("BUILTIN\\Users", "S-1-5-32-545"),
-    "authenticated users": ("Authenticated Users", "S-1-5-11"),
-    "everyone": ("Everyone", "S-1-1-0"),
-    "all application packages": ("ALL APPLICATION PACKAGES", "S-1-15-2-1"),
-    "all restricted application packages": ("ALL RESTRICTED APPLICATION PACKAGES", "S-1-15-2-2"),
-}
-
-
-def redact(text: str) -> str:
-    out = str(text or "")
-    up = os.environ.get("USERPROFILE", "")
-    cn = os.environ.get("COMPUTERNAME", "")
-    un = os.environ.get("USERNAME", "")
-    if up:
-        out = out.replace(up, "%USERPROFILE%").replace(up.replace("\\", "/"), "%USERPROFILE%")
-    if cn:
-        out = out.replace(cn, "<HOST>")
-    if un and un.lower() not in {"user", "admin", "dev", "root", "runner", "runneradmin"}:
-        out = re.sub(re.escape(un), "<user>", out, flags=re.I)
-    return out
-
-
-def strip_jsonc_comments(text: str) -> str:
-    """Remove // and /* ... */ comments from JSONC while preserving quoted strings."""
-    out: list[str] = []
-    i, n = 0, len(text)
-    in_str = False
-    esc = False
-    while i < n:
-        ch = text[i]
-        if in_str:
-            out.append(ch)
-            if esc:
-                esc = False
-            elif ch == "\\":
-                esc = True
-            elif ch == '"':
-                in_str = False
-            i += 1
-            continue
-        if ch == '"':
-            in_str = True
-            out.append(ch)
-            i += 1
-        elif ch == "/" and i + 1 < n and text[i + 1] == "/":
-            i += 2
-            while i < n and text[i] != "\n":
-                i += 1
-        elif ch == "/" and i + 1 < n and text[i + 1] == "*":
-            i += 2
-            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
-                i += 1
-            i += 2
-        else:
-            out.append(ch)
-            i += 1
-    return "".join(out)
 
 
 def parse_ini_sections(text: str) -> dict[str, dict[str, str]]:
@@ -132,7 +81,6 @@ def parse_ini_sections(text: str) -> dict[str, dict[str, str]]:
             continue
         if "=" in ln and cur:
             k, v = ln.split("=", 1)
-            # Strip inline comments preceded by whitespace
             v_clean = re.split(r"\s+[#;]", v.strip(), maxsplit=1)[0].strip()
             sections.setdefault(cur, {})[k.strip().lower()] = v_clean
     return sections
@@ -141,7 +89,6 @@ def parse_ini_sections(text: str) -> dict[str, dict[str, str]]:
 def upsert_ini_sections(text: str, required_sections: dict[str, dict[str, str]]) -> str:
     """Update conflicting values in-place within their target [section] and insert missing keys cleanly."""
     lines = text.splitlines()
-    # Normalize target keys by lowercased section
     targets: dict[str, dict[str, tuple[str, str]]] = {}
     for sec, kv in required_sections.items():
         targets[sec.lower()] = {k.lower(): (k, str(v)) for k, v in kv.items()}
@@ -176,7 +123,6 @@ def upsert_ini_sections(text: str, required_sections: dict[str, dict[str, str]])
             if k_low in targets[cur_sec]:
                 done = seen_in_sec.setdefault(cur_sec, set())
                 if k_low in done:
-                    # Drop duplicate key in same section
                     continue
                 k_orig, v_want = targets[cur_sec][k_low]
                 out.append(f"{k_orig}={v_want}")
@@ -302,39 +248,6 @@ def get_icacls_text(target: Path) -> tuple[bool, str]:
     return True, r.stdout.decode("mbcs", errors="replace")
 
 
-def has_rx_ace(acl_text: str, principal: str) -> bool:
-    """Check for an ALLOW RX/F/M ACE matching principal name or SID; ignores (DENY) lines."""
-    candidates = PRINCIPAL_SID_MAP.get(principal.lower(), (principal,))
-    pats = [re.compile(re.escape(c) + r":[^\r\n]*\((?:RX|F|M)\)", re.I) for c in candidates]
-    for ln in acl_text.splitlines():
-        s = ln.strip()
-        if not s or DENY_ACE_RX.search(s):
-            continue
-        if any(p.search(s) for p in pats):
-            return True
-    return False
-
-
-def has_non_admin_write(acl_text: str) -> list[str]:
-    """Detect ALLOW non-admin write/modify/full-control ACEs (names + SIDs); ignores (DENY) lines."""
-    hits: list[str] = []
-    for ln in acl_text.splitlines():
-        s = ln.strip()
-        if not s or DENY_ACE_RX.search(s):
-            continue
-        if (
-            "NT AUTHORITY\\SYSTEM" in s
-            or "BUILTIN\\Administrators" in s
-            or "TrustedInstaller" in s
-            or "S-1-5-18:" in s
-            or "S-1-5-32-544:" in s
-        ):
-            continue
-        if NON_ADMIN_WRITE_RX.search(s):
-            hits.append(redact(s))
-    return hits
-
-
 def find_winget_binaries(exe_name: str) -> list[Path]:
     la = os.environ.get("LOCALAPPDATA", "")
     if not la:
@@ -377,9 +290,14 @@ def is_per_user_profile_dir(path: Path) -> bool:
 def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
     drifts: list[dict[str, Any]] = []
     checks: dict[str, Any] = {}
-    has_codex_group = local_group_exists("CodexSandboxUsers")
+    unverified_mirrors: list[str] = []
+    unknown_groups: list[str] = []
 
-    # 1. Protected read-only directories ACLs
+    has_codex_group = local_group_exists("CodexSandboxUsers")
+    if has_codex_group is None:
+        unknown_groups.append("CodexSandboxUsers")
+
+    # 1. Protected read-only directories ACLs + Owner-SID check (catches implicit WRITE_DAC)
     ro_results = []
     for item in spec.get("protected_readonly_dirs", []):
         resolved = resolve_auto_path(item["path"])
@@ -391,7 +309,14 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
                 "skipped_optional": bool(item.get("optional_if_missing")),
             }
             if not item.get("optional_if_missing"):
-                drifts.append({"domain": "acl", "id": item["id"], "scope": "admin", "detail": f"missing dir {rec['path']}"})
+                cat = "layout_not_adopted" if not str(item["path"]).startswith("auto:") else "host_defect"
+                drifts.append({
+                    "domain": "acl",
+                    "id": item["id"],
+                    "scope": "admin",
+                    "category": cat,
+                    "detail": f"missing dir {rec['path']}",
+                })
             ro_results.append(rec)
             continue
 
@@ -406,7 +331,13 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
         acl_ok, acl = get_icacls_text(resolved)
         if not acl_ok:
             rec = {"id": item["id"], "path": redact(str(resolved)), "exists": True, "acl_status": "unknown_icacls_failed"}
-            drifts.append({"domain": "acl", "id": item["id"], "scope": "admin", "detail": f"path={rec['path']} icacls_failed"})
+            drifts.append({
+                "domain": "acl",
+                "id": item["id"],
+                "scope": "admin",
+                "category": "host_defect",
+                "detail": f"path={rec['path']} icacls_failed",
+            })
             ro_results.append(rec)
             continue
 
@@ -414,6 +345,10 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
         missing_rx = [pr for pr in req_rx if not has_rx_ace(acl, pr)]
         app_rx = has_rx_ace(acl, "ALL APPLICATION PACKAGES")
         bad_writes = has_non_admin_write(acl) if item.get("forbid_non_admin_write") else []
+        owner_sid = get_windows_path_owner_sid(resolved)
+        owner_is_admin: bool | None = (owner_sid in ADMIN_OWNER_SIDS) if owner_sid else None
+        owner_risk = bool(item.get("forbid_non_admin_write") and owner_is_admin is False)
+
         rec = {
             "id": item["id"],
             "path": redact(str(resolved)),
@@ -423,13 +358,18 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
             "missing_rx": missing_rx,
             "appcontainer_rx": app_rx,
             "non_admin_write_hits": len(bad_writes),
+            "owner_is_admin": owner_is_admin,
         }
-        if missing_rx or bad_writes or (item.get("require_appcontainer_rx") and not app_rx):
+        if missing_rx or bad_writes or owner_risk or (item.get("require_appcontainer_rx") and not app_rx):
             drifts.append({
                 "domain": "acl",
                 "id": item["id"],
                 "scope": "admin",
-                "detail": f"path={rec['path']} missing_rx={missing_rx} app_rx={app_rx} non_admin_writes={len(bad_writes)}",
+                "category": "host_defect",
+                "detail": (
+                    f"path={rec['path']} missing_rx={missing_rx} app_rx={app_rx} "
+                    f"non_admin_writes={len(bad_writes)} owner_is_admin={owner_is_admin}"
+                ),
             })
         ro_results.append(rec)
     checks["protected_readonly_dirs"] = ro_results
@@ -444,7 +384,13 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
         acl_ok, acl = get_icacls_text(resolved)
         if not acl_ok:
             priv_results.append({"id": item["id"], "path": redact(str(resolved)), "exists": True, "acl_status": "unknown_icacls_failed"})
-            drifts.append({"domain": "private_cache_acl", "id": item["id"], "scope": "admin", "detail": f"path={redact(str(resolved))} icacls_failed"})
+            drifts.append({
+                "domain": "private_cache_acl",
+                "id": item["id"],
+                "scope": "admin",
+                "category": "host_defect",
+                "detail": f"path={redact(str(resolved))} icacls_failed",
+            })
             continue
         leaks = [
             redact(ln.strip())
@@ -457,6 +403,7 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
                 "domain": "private_cache_acl",
                 "id": item["id"],
                 "scope": "admin",
+                "category": "host_defect",
                 "detail": f"path={redact(str(resolved))} other_user_aces={len(leaks)}",
             })
     checks["private_user_cache_dirs"] = priv_results
@@ -479,11 +426,11 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
         "missing_required_machine_entries": missing_req,
     }
     if spec["path_hygiene"].get("forbid_machine_drive_root") and m_roots:
-        drifts.append({"domain": "path", "id": "machine_drive_root", "scope": "admin", "detail": f"roots={m_roots}"})
+        drifts.append({"domain": "path", "id": "machine_drive_root", "scope": "admin", "category": "host_defect", "detail": f"roots={m_roots}"})
     if spec["path_hygiene"].get("forbid_user_drive_root") and u_roots:
-        drifts.append({"domain": "path", "id": "user_drive_root", "scope": "user", "detail": f"roots={u_roots}"})
+        drifts.append({"domain": "path", "id": "user_drive_root", "scope": "user", "category": "host_defect", "detail": f"roots={u_roots}"})
     if missing_req:
-        drifts.append({"domain": "path", "id": "missing_machine_entries", "scope": "admin", "detail": f"missing={missing_req}"})
+        drifts.append({"domain": "path", "id": "missing_machine_entries", "scope": "admin", "category": "layout_not_adopted", "detail": f"missing={missing_req}"})
 
     # 4. WinGet -> machine tools_dir mirror SHA-256 sync
     mspec = spec["winget_mirror_sync"]
@@ -495,15 +442,16 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
         srcs = find_winget_binaries(f"{tool}.exe")
         if len(srcs) > 1:
             mirror_status[tool] = "ambiguous_winget_src"
-            drifts.append({"domain": "mirror", "id": tool, "scope": "admin", "detail": f"multiple WinGet sources ({len(srcs)})"})
+            drifts.append({"domain": "mirror", "id": tool, "scope": "admin", "category": "host_defect", "detail": f"multiple WinGet sources ({len(srcs)})"})
             continue
         src = srcs[0] if srcs else None
         if not dst.is_file():
             mirror_status[tool] = "missing"
             if src is not None:
-                drifts.append({"domain": "mirror", "id": tool, "scope": "admin", "detail": f"winget binary exists but mirror missing at {dst}"})
+                drifts.append({"domain": "mirror", "id": tool, "scope": "admin", "category": "layout_not_adopted", "detail": f"winget binary exists but mirror missing at {dst}"})
         elif src is None:
             mirror_status[tool] = "present_no_winget_src"
+            unverified_mirrors.append(tool)
         elif not req_sha:
             mirror_status[tool] = "present_sha_check_disabled"
         else:
@@ -512,13 +460,13 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
                 h_src = sha256_file(src)
             except OSError:
                 mirror_status[tool] = "unreadable"
-                drifts.append({"domain": "mirror", "id": tool, "scope": "admin", "detail": "failed to read SHA-256"})
+                drifts.append({"domain": "mirror", "id": tool, "scope": "admin", "category": "host_defect", "detail": "failed to read SHA-256"})
                 continue
             if h_dst == h_src:
                 mirror_status[tool] = "synced"
             else:
                 mirror_status[tool] = "drifted"
-                drifts.append({"domain": "mirror", "id": tool, "scope": "admin", "detail": "sha256 mismatch with WinGet"})
+                drifts.append({"domain": "mirror", "id": tool, "scope": "admin", "category": "host_defect", "detail": "sha256 mismatch with WinGet"})
     checks["winget_mirror_sync"] = mirror_status
 
     # 5. Ripgrep config
@@ -538,7 +486,8 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
         "missing_flags": rg_flags_missing,
     }
     if not rg_cfg_p.is_file() or rg_flags_missing or not checks["ripgrep_config"]["machine_env_match"]:
-        drifts.append({"domain": "ripgrep", "id": "ripgreprc", "scope": "admin", "detail": str(checks["ripgrep_config"])})
+        cat = "layout_not_adopted" if not rg_cfg_p.is_file() else "host_defect"
+        drifts.append({"domain": "ripgrep", "id": "ripgreprc", "scope": "admin", "category": cat, "detail": str(checks["ripgrep_config"])})
 
     # 6. WorkBuddy skillOverrides hygiene
     wb_spec = spec.get("workbuddy_hygiene", {})
@@ -554,9 +503,9 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
             wb_bad = ["UNREADABLE"]
     checks["workbuddy_hygiene"] = {"settings_exists": wb_p.is_file(), "forbidden_overrides_present": wb_bad}
     if wb_p.is_file() and wb_bad:
-        drifts.append({"domain": "workbuddy", "id": "skill_overrides", "scope": "user", "detail": f"present={wb_bad}"})
+        drifts.append({"domain": "workbuddy", "id": "skill_overrides", "scope": "user", "category": "host_defect", "detail": f"present={wb_bad}"})
     elif not wb_p.is_file() and not wb_opt:
-        drifts.append({"domain": "workbuddy", "id": "not_installed", "scope": "user", "detail": "WorkBuddy settings missing"})
+        drifts.append({"domain": "workbuddy", "id": "not_installed", "scope": "user", "category": "host_defect", "detail": "WorkBuddy settings missing"})
 
     # 7. DSH generic permission hygiene (sanitized enum state, no raw env echo)
     dsh_spec = spec.get("dsh_hygiene", {})
@@ -564,32 +513,25 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
     dsh_home = Path(os.environ.get("APPDATA", "")) / "dsh-desktop" / "harness"
     dsh_user_dir = Path.home() / ".dsh"
     dsh_installed = dsh_home.is_dir() or dsh_user_dir.is_dir() or bool(which_in_reg_path("dsh") or shutil.which("dsh"))
-    dsh_perm = (
+    dsh_perm_raw = (
         read_reg_env("User", "DSH_PERMISSION_MODE")
         or read_reg_env("Machine", "DSH_PERMISSION_MODE")
         or os.environ.get("DSH_PERMISSION_MODE", "")
-    ).strip().lower()
-    if not dsh_perm:
-        dsh_perm_state = "unset"
-    elif dsh_perm == "danger-full-access":
-        dsh_perm_state = "danger-full-access"
-    elif dsh_perm in {"workspace-write", "read-only", "strict"}:
-        dsh_perm_state = dsh_perm
-    else:
-        dsh_perm_state = "custom_non_danger"
+    )
+    dsh_perm_state = sanitize_dsh_permission_mode(dsh_perm_raw)
     checks["dsh_hygiene"] = {
         "installed": dsh_installed,
         "permission_mode_state": dsh_perm_state,
     }
     if dsh_installed:
         if dsh_spec.get("require_permission_mode_env") and dsh_perm_state == "unset":
-            drifts.append({"domain": "dsh", "id": "permission_mode_env", "scope": "user", "detail": "DSH_PERMISSION_MODE unset"})
+            drifts.append({"domain": "dsh", "id": "permission_mode_env", "scope": "user", "category": "host_defect", "detail": "DSH_PERMISSION_MODE unset"})
         elif dsh_spec.get("forbid_danger_full_access_default") and dsh_perm_state == "danger-full-access":
-            drifts.append({"domain": "dsh", "id": "permission_mode_env", "scope": "user", "detail": "DSH_PERMISSION_MODE set to danger-full-access"})
+            drifts.append({"domain": "dsh", "id": "permission_mode_env", "scope": "user", "category": "host_defect", "detail": "DSH_PERMISSION_MODE set to danger-full-access"})
     elif not dsh_opt:
-        drifts.append({"domain": "dsh", "id": "not_installed", "scope": "user", "detail": "DSH not installed"})
+        drifts.append({"domain": "dsh", "id": "not_installed", "scope": "user", "category": "host_defect", "detail": "DSH not installed"})
 
-    # 7b. OpenCode hygiene (checks persisted registry PATH + comment-stripped JSONC)
+    # 7b. OpenCode hygiene (checks persisted registry PATH + string-aware JSONC stripping)
     oc_spec = spec.get("opencode_hygiene", {})
     oc_opt = bool(oc_spec.get("optional_if_not_installed", True))
     oc_cfg = Path.home() / ".config" / "opencode" / "opencode.jsonc"
@@ -617,11 +559,11 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
     }
     if oc_installed:
         if oc_spec.get("require_cli_on_path") and not oc_reg_cli:
-            drifts.append({"domain": "opencode", "id": "cli_on_path", "scope": "machine", "detail": "opencode CLI not found in persisted Machine+User PATH"})
+            drifts.append({"domain": "opencode", "id": "cli_on_path", "scope": "machine", "category": "layout_not_adopted", "detail": "opencode CLI not found in persisted Machine+User PATH"})
         if oc_cfg.is_file() and oc_spec.get("recommended_shell") and not oc_shell_ok:
-            drifts.append({"domain": "opencode", "id": "shell_pwsh", "scope": "user", "detail": "opencode.jsonc missing recommended shell=pwsh"})
+            drifts.append({"domain": "opencode", "id": "shell_pwsh", "scope": "user", "category": "host_defect", "detail": "opencode.jsonc missing recommended shell=pwsh"})
     elif not oc_opt:
-        drifts.append({"domain": "opencode", "id": "not_installed", "scope": "user", "detail": "OpenCode not installed"})
+        drifts.append({"domain": "opencode", "id": "not_installed", "scope": "user", "category": "host_defect", "detail": "OpenCode not installed"})
 
     # 8. Section-aware .wslconfig & Antigravity local version (strictly zero WSL cold-start)
     wa_spec = spec.get("wsl_and_antigravity", {})
@@ -659,12 +601,19 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
         "local_antigravity_version": agy_ver or "not_detected",
     }
     if (has_wsl_reg or not wsl_opt) and wsl_missing:
-        drifts.append({"domain": "wslconfig", "id": "wslconfig_keys", "scope": "user", "detail": f"missing_or_wrong={wsl_missing}"})
+        drifts.append({"domain": "wslconfig", "id": "wslconfig_keys", "scope": "user", "category": "host_defect", "detail": f"missing_or_wrong={wsl_missing}"})
+
+    checks["verification_gaps"] = {
+        "unverified_mirrors": unverified_mirrors,
+        "unknown_groups": unknown_groups,
+    }
 
     return {
-        "schema_version": "2.1",
+        "schema_version": "2.2",
         "checked_at": datetime.datetime.now().isoformat(timespec="seconds"),
         "drift_count": len(drifts),
+        "host_defect_count": sum(1 for d in drifts if d.get("category") != "layout_not_adopted"),
+        "layout_not_adopted_count": sum(1 for d in drifts if d.get("category") == "layout_not_adopted"),
         "drifts": drifts,
         "checks": checks,
     }
@@ -673,41 +622,49 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
 def _exclusive_write_probe(directory: Path) -> tuple[bool, str]:
     """Attempt exclusive file creation with a random filename; returns (refused_by_acl, reason).
 
-    ONLY explicit permission/access denial (PermissionError / WinError 5, 19, 1314) counts as
-    refused_by_acl=True. Disk-full (WinError 112) or other I/O errors return refused_by_acl=False.
+    Strictly separates creation (`os.open`) from write/close/unlink:
+      - ONLY explicit ACL/privilege denial on `os.open` (PermissionError / WinError 5, 1314 /
+        EACCES, EPERM) counts as refused_by_acl=True.
+      - Media write-protect (WinError 19) and disk-full (WinError 112) return refused_by_acl=False.
+      - Once `os.open` succeeds, the directory IS writable (`refused_by_acl=False`), and `fd` is
+        ALWAYS closed and `probe` ALWAYS unlinked in `finally` regardless of write errors.
     """
     probe = directory / f".__hf_probe_{os.getpid()}_{secrets.token_hex(6)}"
-    fd: int | None = None
     try:
-        flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
-        fd = os.open(str(probe), flags, 0o600)
-        os.write(fd, b"probe")
-        os.close(fd)
-        fd = None
-        cleanup_err = ""
+        fd = os.open(str(probe), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except PermissionError:
+        return True, "PermissionError_AccessDenied"
+    except OSError as exc:
+        winerr = getattr(exc, "winerror", None)
+        if winerr in (5, 1314) or (winerr is None and exc.errno in (errno.EACCES, errno.EPERM)):
+            return True, f"AccessDenied_WinError_{winerr or exc.errno}"
+        return False, f"Unexpected_OSError_{winerr if winerr is not None else exc.errno}"
+
+    # Creation succeeded -> directory is NOT write-protected by ACL; always close & unlink cleanly.
+    write_err = ""
+    cleanup_err = ""
+    try:
+        try:
+            os.write(fd, b"probe")
+        except OSError as exc:
+            write_err = f"_write_err_{getattr(exc, 'winerror', exc.errno)}"
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
         try:
             probe.unlink()
         except OSError as exc:
             cleanup_err = f"_cleanup_failed_{getattr(exc, 'winerror', exc.errno)}"
-        return False, f"WRITE_UNEXPECTEDLY_SUCCEEDED{cleanup_err}"
-    except PermissionError:
-        return True, "PermissionError_AccessDenied"
-    except OSError as exc:
-        if fd is not None:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-        winerr = getattr(exc, "winerror", None)
-        if winerr in (5, 19, 1314) or exc.errno in (errno.EACCES, errno.EPERM):
-            return True, f"AccessDenied_WinError_{winerr or exc.errno}"
-        return False, f"Unexpected_OSError_{winerr if winerr is not None else exc.errno}"
+    return False, f"WRITE_UNEXPECTEDLY_SUCCEEDED{write_err}{cleanup_err}"
 
 
 def run_verify(spec: dict[str, Any], *, probe_agent_clis: bool = False) -> dict[str, Any]:
     report = evaluate_plan(spec)
+    is_elevated = is_windows_process_elevated()
 
-    # 1. Negative non-elevated write-refusal test on every resolved shared protected_readonly_dirs entry
+    # 1. Negative non-elevated write-refusal + WRITE_DAC refusal on shared protected_readonly_dirs
     write_refusal: list[dict[str, Any]] = []
     for item in spec.get("protected_readonly_dirs", []):
         if not item.get("negative_write_refusal"):
@@ -715,12 +672,24 @@ def run_verify(spec: dict[str, Any], *, probe_agent_clis: bool = False) -> dict[
         p = resolve_auto_path(item["path"])
         if p is None or not p.is_dir():
             if not item.get("optional_if_missing"):
-                write_refusal.append({"id": item["id"], "refused": False, "reason": "dir_missing"})
+                write_refusal.append({"id": item["id"], "refused": False, "write_dac_refused": False, "reason": "dir_missing"})
             continue
         if is_per_user_profile_dir(p) or re.match(r"^[A-Za-z]:\\?$", str(p)):
             continue
         refused, reason = _exclusive_write_probe(p)
-        write_refusal.append({"id": item["id"], "path": redact(str(p)), "refused": refused, "reason": reason})
+        wdac_granted = None if is_elevated is True else check_windows_write_dac(p)
+        wdac_refused: bool | None = (not wdac_granted) if wdac_granted is not None else None
+        effective_pass = bool(refused and (wdac_granted is not True))
+        if refused and wdac_granted is True:
+            reason = f"{reason}+WRITE_DAC_GRANTED_NON_ADMIN"
+        write_refusal.append({
+            "id": item["id"],
+            "path": redact(str(p)),
+            "refused": effective_pass,
+            "data_write_refused": refused,
+            "write_dac_refused": wdac_refused,
+            "reason": reason,
+        })
 
     all_refusals_pass: bool | None = all(x["refused"] for x in write_refusal) if write_refusal else None
 
@@ -770,22 +739,41 @@ def run_verify(spec: dict[str, Any], *, probe_agent_clis: bool = False) -> dict[
         except OSError as exc:
             tool_probes[cmd_name] = {"rc": -1, "status": f"exec_error_{getattr(exc, 'winerror', exc.errno)}"}
 
-    # 3. Verify private uv cache is writable (tri-state: writable | unwritable | skipped_missing)
+    # 3. Owner-aware private uv cache verification:
+    #    - Owner (desktop user): must be `writable` (else `unwritable`)
+    #    - Non-owner restricted identity (e.g. CodexSandboxOffline): Access Denied -> `isolated_from_non_owner` (PASS),
+    #      writable by non-owner -> `non_owner_write_leak` (FAIL!)
     uv_cache_status = "skipped_missing"
     if spec.get("private_user_cache_dirs"):
         uv_cache_dir = resolve_auto_path(spec["private_user_cache_dirs"][0]["path"])
         if uv_cache_dir and uv_cache_dir.is_dir():
-            probe_uv = uv_cache_dir / f".__hf_user_ok_{os.getpid()}_{secrets.token_hex(6)}"
-            try:
-                fd = os.open(str(probe_uv), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-                os.write(fd, b"ok")
-                os.close(fd)
-                probe_uv.unlink()
-                uv_cache_status = "writable"
-            except OSError:
-                uv_cache_status = "unwritable"
+            cur_sid = get_current_process_user_sid()
+            owner_sid = get_windows_path_owner_sid(uv_cache_dir)
+            if cur_sid and owner_sid and cur_sid != owner_sid and is_elevated is not True:
+                refused_uv, _ = _exclusive_write_probe(uv_cache_dir)
+                uv_cache_status = "isolated_from_non_owner" if refused_uv else "non_owner_write_leak"
+            else:
+                probe_uv = uv_cache_dir / f".__hf_user_ok_{os.getpid()}_{secrets.token_hex(6)}"
+                fd_uv: int | None = None
+                try:
+                    fd_uv = os.open(str(probe_uv), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                    os.write(fd_uv, b"ok")
+                    uv_cache_status = "writable"
+                except OSError:
+                    uv_cache_status = "unwritable"
+                finally:
+                    if fd_uv is not None:
+                        try:
+                            os.close(fd_uv)
+                        except OSError:
+                            pass
+                        try:
+                            probe_uv.unlink()
+                        except OSError:
+                            pass
 
     report["verify"] = {
+        "process_elevated": is_elevated,
         "negative_write_refusal": write_refusal,
         "all_write_refusals_passed": all_refusals_pass,
         "tool_probes": tool_probes,
@@ -795,12 +783,17 @@ def run_verify(spec: dict[str, Any], *, probe_agent_clis: bool = False) -> dict[
     return report
 
 
-def apply_user_drifts(spec: dict[str, Any], backup_dir: Path, approve: bool) -> dict[str, Any]:
+def apply_user_drifts(spec: dict[str, Any], backup_dir: Path | None, approve: bool) -> dict[str, Any]:
     plan = evaluate_plan(spec)
     user_drifts = [d for d in plan["drifts"] if d.get("scope") == "user"]
     actions: list[str] = []
     if not user_drifts:
         return {"mode": "apply-user", "approved": approve, "actions": [], "status": "no_user_drifts"}
+
+    # Lazily resolve backup_dir ONLY when approve=True (zero tempfile.gettempdir() probe in dry-run/plan!)
+    eff_backup_dir = backup_dir
+    if approve and eff_backup_dir is None:
+        eff_backup_dir = Path(tempfile.gettempdir()) / "harness-foundry-backups"
 
     ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     verify_failed = False
@@ -810,15 +803,15 @@ def apply_user_drifts(spec: dict[str, Any], backup_dir: Path, approve: bool) -> 
             if not approve:
                 actions.append(f"DRY_RUN: would clear forbidden skillOverrides in {redact(str(wb_p))}")
                 continue
-            backup_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(wb_p, backup_dir / f"settings.json.{ts}.bak")
+            assert eff_backup_dir is not None
+            eff_backup_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(wb_p, eff_backup_dir / f"settings.json.{ts}.bak")
             doc = json.loads(wb_p.read_text(encoding="utf-8"))
             ov = doc.get("skillOverrides") or {}
             for k in spec["workbuddy_hygiene"]["forbid_skill_overrides"]:
                 ov.pop(k, None)
             doc["skillOverrides"] = ov
             wb_p.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            # Re-read verification
             check_doc = json.loads(wb_p.read_text(encoding="utf-8"))
             left = [k for k in spec["workbuddy_hygiene"]["forbid_skill_overrides"] if k in (check_doc.get("skillOverrides") or {})]
             if left:
@@ -832,13 +825,13 @@ def apply_user_drifts(spec: dict[str, Any], backup_dir: Path, approve: bool) -> 
             if not approve:
                 actions.append(f"DRY_RUN: would upsert section-scoped keys {d['detail']} in %USERPROFILE%\\.wslconfig")
                 continue
-            backup_dir.mkdir(parents=True, exist_ok=True)
+            assert eff_backup_dir is not None
+            eff_backup_dir.mkdir(parents=True, exist_ok=True)
             if wsl_p.is_file():
-                shutil.copy2(wsl_p, backup_dir / f".wslconfig.{ts}.bak")
+                shutil.copy2(wsl_p, eff_backup_dir / f".wslconfig.{ts}.bak")
             raw = wsl_p.read_text(encoding="utf-8", errors="replace") if wsl_p.is_file() else ""
             updated = upsert_ini_sections(raw, req_secs)
             wsl_p.write_text(updated, encoding="utf-8")
-            # Re-read section-aware verification
             parsed = parse_ini_sections(wsl_p.read_text(encoding="utf-8", errors="replace"))
             still_bad: list[str] = []
             for sec, kv in req_secs.items():
@@ -857,14 +850,16 @@ def apply_user_drifts(spec: dict[str, Any], backup_dir: Path, approve: bool) -> 
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Harness Foundry v2.1 Portable Declarative Desired-State Reconciler")
+    ap = argparse.ArgumentParser(description="Harness Foundry v2.2 Portable Declarative Desired-State Reconciler")
     ap.add_argument("--spec", type=Path, default=DEFAULT_SPEC)
     ap.add_argument("--mode", choices=["plan", "verify", "apply-user"], default="plan")
     ap.add_argument("--approve", action="store_true", help="Required for --mode apply-user mutations")
     ap.add_argument("--probe-agent-clis", action="store_true", help="Opt-in: also run optional agent CLI --version checks during verify")
-    ap.add_argument("--backup-dir", type=Path, default=Path(tempfile.gettempdir()) / "harness-foundry-backups")
+    # Default None so `--mode plan` NEVER calls tempfile.gettempdir() (strictly zero O_CREAT probes!)
+    ap.add_argument("--backup-dir", type=Path, default=None)
     ap.add_argument("--json", action="store_true", dest="as_json")
     ap.add_argument("--strict", action="store_true", help="Exit 2 when drift_count > 0 or any verify check fails")
+    ap.add_argument("--strict-unverified", action="store_true", help="Also exit 2 when mirrors lack WinGet sources or required groups are unknown")
     args = ap.parse_args()
 
     spec = json.loads(args.spec.read_text(encoding="utf-8"))
@@ -879,15 +874,25 @@ def main() -> int:
         print(json.dumps(res, indent=2, ensure_ascii=False))
     else:
         if args.mode in ("plan", "verify"):
-            print(f"schema=harness-foundry-reconcile/v2.1 mode={args.mode} drift_count={res['drift_count']}")
+            print(
+                f"schema=harness-foundry-reconcile/v2.2 mode={args.mode} "
+                f"drift_count={res['drift_count']} host_defects={res['host_defect_count']} "
+                f"layout_not_adopted={res['layout_not_adopted_count']}"
+            )
             for d in res["drifts"]:
-                print(f"  DRIFT [{d['scope']}] {d['domain']}.{d['id']}: {d['detail']}")
+                print(f"  DRIFT [{d['scope']}/{d.get('category', 'host_defect')}] {d['domain']}.{d['id']}: {d['detail']}")
+            gaps = res["checks"].get("verification_gaps", {})
+            if gaps.get("unverified_mirrors"):
+                print(f"unverified_mirrors={','.join(gaps['unverified_mirrors'])}")
+            if gaps.get("unknown_groups"):
+                print(f"unknown_groups={','.join(gaps['unknown_groups'])}")
             if args.mode == "verify":
                 v = res["verify"]
                 wr_pass = "not_applicable" if v["all_write_refusals_passed"] is None else str(v["all_write_refusals_passed"]).lower()
                 print(f"verify_write_refusals_all_pass={wr_pass}")
                 for wr in v["negative_write_refusal"]:
-                    print(f"  WRITE_REFUSAL {wr['id']}: refused={str(wr['refused']).lower()} ({wr['reason']})")
+                    wd = "na" if wr.get("write_dac_refused") is None else str(wr["write_dac_refused"]).lower()
+                    print(f"  WRITE_REFUSAL {wr['id']}: refused={str(wr['refused']).lower()} write_dac_refused={wd} ({wr['reason']})")
                 print(f"verify_all_tools_rc0={str(v['all_tools_rc0']).lower()}")
                 for tn, tv in v["tool_probes"].items():
                     print(f"  TOOL {tn}: rc={tv['rc']} status={tv['status']}")
@@ -897,6 +902,10 @@ def main() -> int:
 
     if args.mode == "apply-user" and res.get("status") == "verify_failed":
         return 2
+    if args.strict_unverified and args.mode in ("plan", "verify"):
+        gaps = res["checks"].get("verification_gaps", {})
+        if gaps.get("unverified_mirrors") or gaps.get("unknown_groups"):
+            return 2
     if args.strict:
         if args.mode == "plan" and res["drift_count"] > 0:
             return 2
@@ -906,7 +915,7 @@ def main() -> int:
                 res["drift_count"] > 0
                 or v["all_write_refusals_passed"] is not True
                 or not v["all_tools_rc0"]
-                or v["user_uv_cache_status"] == "unwritable"
+                or v["user_uv_cache_status"] in ("unwritable", "non_owner_write_leak")
             ):
                 return 2
     return 0

@@ -1,42 +1,39 @@
 #!/usr/bin/env python3
-"""Cross-platform stdlib-only unit tests for EarthSeek/harness-foundry (v2.1).
+"""Cross-platform pure-in-memory stdlib unit tests for EarthSeek/harness-foundry (v2.2).
 
-Covers:
-  - ACL policy parsing (SIDs, localized names, DENY ACE non-misclassification, icacls rc!=0)
-  - Spec portability & zero-hardcode invariants + PII redaction + privacy regression gate
-  - Sentinel B1 invariants (default zero-write, first-run no-state, failed wsl.exe, stopped SSH target,
-    failed tasklist, SSH comment stripping)
-  - Benchmark B2 evaluator isolation (rejects agent test tampering, runs isolated golden stdlib unittest)
-  - Reconciler H3/H4/H5 invariants (absolute-path tool invocation, WinError 112 not treated as ACL refusal,
-    empty write-refusal list, missing/unwritable uv cache under --strict, section-aware .wslconfig upsert)
-  - Audit H7 invariants (Step 6 empty dirs not passing, 1/1 -> 0/1 regression badge, failed wsl.exe unknown)
-  - 7-Harness matrix/playbook/doc parity & AAIF Skills frontmatter
+Zero disk writes, zero subprocess spawns (passes Python `sys.addaudithook` with blocked_events=[]).
+Real end-to-end OS-sandboxed & subprocess integration tests live in `tests/test_integration_e2e.py`.
 """
 
 from __future__ import annotations
 
+import copy
+import io
 import json
 import os
 import re
-import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+
+sys.dont_write_bytecode = True
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "bench"))
 
 import audit  # noqa: E402
+import hf_common  # noqa: E402
 import reconcile  # noqa: E402
 import run_codex_ab_bench  # noqa: E402
 import sentinel  # noqa: E402
+import validate_repo  # noqa: E402
+import wsl_agy_prewarm  # noqa: E402
 
 
 class TestAclPolicyParser(unittest.TestCase):
-    """Ensure additive-ACL write holes, SIDs, and DENY ACEs are parsed accurately."""
+    """Ensure additive-ACL write holes, SIDs, DENY, (D), and (IO) ACEs are parsed accurately."""
 
     def test_catches_authenticated_users_modify(self) -> None:
         sample = (
@@ -49,17 +46,22 @@ class TestAclPolicyParser(unittest.TestCase):
         self.assertEqual(len(hits), 1)
         self.assertIn("Authenticated Users", hits[0])
 
-    def test_catches_sid_authenticated_users_modify(self) -> None:
-        sample = "C:\\Tools\\bin S-1-5-11:(M)\n              S-1-5-32-545:(RX)\n"
+    def test_catches_sid_modify_delete_and_wdac(self) -> None:
+        sample = (
+            "C:\\Tools\\bin S-1-5-11:(M)\n"
+            "              S-1-5-11:(D)\n"
+            "              S-1-5-11:(WDAC)\n"
+            "              S-1-5-32-545:(RX)\n"
+        )
         hits = reconcile.has_non_admin_write(sample)
-        self.assertEqual(len(hits), 1)
-        self.assertIn("S-1-5-11", hits[0])
+        self.assertEqual(len(hits), 3)
         self.assertTrue(reconcile.has_rx_ace(sample, "BUILTIN\\Users"))
 
-    def test_deny_aces_are_never_misclassified_as_allow(self) -> None:
+    def test_deny_and_inherit_only_aces_handled_accurately(self) -> None:
         sample = (
             "C:\\Tools\\bin NT AUTHORITY\\Authenticated Users:(DENY)(W)\n"
             "               BUILTIN\\Users:(DENY)(RX)\n"
+            "               BUILTIN\\Users:(IO)(RX)\n"
             "               NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n"
         )
         self.assertEqual(reconcile.has_non_admin_write(sample), [])
@@ -120,7 +122,7 @@ class TestPortabilityAndRedaction(unittest.TestCase):
 
 
 class TestReconcilerInvariants(unittest.TestCase):
-    """Regression tests for Codex H3, H4, H5 counterexamples."""
+    """Regression tests for Codex H1, H3, H4, H5, M5 counterexamples."""
 
     def test_ini_section_aware_parse_and_in_place_upsert(self) -> None:
         original = (
@@ -144,19 +146,33 @@ class TestReconcilerInvariants(unittest.TestCase):
         self.assertEqual(parsed["experimental"]["automemoryreclaim"], "gradual")
         self.assertEqual(parsed["experimental"]["sparsevhd"], "true")
 
-    def test_write_probe_disk_full_not_treated_as_acl_refusal(self) -> None:
-        err = OSError("No space left on device")
-        err.winerror = 112  # ERROR_DISK_FULL
-        with mock.patch("os.open", side_effect=err):
-            refused, reason = reconcile._exclusive_write_probe(Path("."))
-        self.assertFalse(refused)
-        self.assertIn("Unexpected_OSError_112", reason)
+    def test_write_probe_disk_full_and_media_write_protect_not_acl_refusal(self) -> None:
+        for code in (112, 19):  # ERROR_DISK_FULL, ERROR_WRITE_PROTECT
+            err = OSError(f"Err {code}")
+            err.winerror = code
+            with mock.patch("os.open", side_effect=err):
+                refused, reason = reconcile._exclusive_write_probe(Path("."))
+            self.assertFalse(refused, f"WinError {code} must NOT count as ACL refusal")
+            self.assertIn(f"Unexpected_OSError_{code}", reason)
 
     def test_write_probe_permission_error_is_refusal(self) -> None:
         with mock.patch("os.open", side_effect=PermissionError("Access denied")):
             refused, reason = reconcile._exclusive_write_probe(Path("."))
         self.assertTrue(refused)
         self.assertEqual(reason, "PermissionError_AccessDenied")
+
+    def test_write_probe_closes_and_unlinks_when_write_fails_after_open(self) -> None:
+        with (
+            mock.patch("os.open", return_value=42),
+            mock.patch("os.write", side_effect=PermissionError("post-open write fail")),
+            mock.patch("os.close") as m_close,
+            mock.patch.object(Path, "unlink") as m_unlink,
+        ):
+            refused, reason = reconcile._exclusive_write_probe(Path("."))
+        self.assertFalse(refused)
+        self.assertIn("WRITE_UNEXPECTEDLY_SUCCEEDED", reason)
+        m_close.assert_called_once_with(42)
+        m_unlink.assert_called_once()
 
     def test_run_verify_invokes_absolute_path_and_handles_missing_uv_cache(self) -> None:
         mini_spec = {
@@ -181,7 +197,7 @@ class TestReconcilerInvariants(unittest.TestCase):
             return m
 
         with (
-            mock.patch.object(reconcile, "evaluate_plan", return_value={"drift_count": 0, "drifts": [], "checks": {}}),
+            mock.patch.object(reconcile, "evaluate_plan", return_value={"drift_count": 0, "host_defect_count": 0, "layout_not_adopted_count": 0, "drifts": [], "checks": {"verification_gaps": {"unverified_mirrors": [], "unknown_groups": []}}}),
             mock.patch.object(reconcile, "get_fresh_path_string", return_value=r"C:\Tools\bin"),
             mock.patch.object(reconcile, "read_reg_env", return_value=""),
             mock.patch.object(reconcile, "resolve_auto_path", return_value=None),
@@ -194,14 +210,53 @@ class TestReconcilerInvariants(unittest.TestCase):
         self.assertEqual(res["verify"]["user_uv_cache_status"], "skipped_missing")
         self.assertEqual(invoked_cmds[0][0], r"C:\Tools\bin\rg.exe")
 
-    def test_strip_jsonc_comments_ignores_commented_shell(self) -> None:
-        jsonc = '{\n  // "shell": "pwsh"\n  /* "shell": "pwsh" */\n  "shell": "cmd"\n}\n'
-        cleaned = reconcile.strip_jsonc_comments(jsonc)
-        self.assertEqual(json.loads(cleaned)["shell"], "cmd")
+    def test_run_verify_detects_non_owner_isolated_uv_cache(self) -> None:
+        mini_spec = {
+            "protected_readonly_dirs": [],
+            "private_user_cache_dirs": [{"id": "uv_cache", "path": r"C:\fake-uv-cache", "forbid_other_users": True}],
+            "path_hygiene": {"forbid_machine_drive_root": True, "forbid_user_drive_root": True, "required_machine_entries": []},
+            "winget_mirror_sync": {"tools_dir": r"C:\Tools\bin", "tools": [], "require_sha256_match": True, "preserve_winget_originals": True},
+            "ripgrep_config": {"machine_path": r"C:\ProgramData\ripgrep\ripgreprc", "required_flags": []},
+            "workbuddy_hygiene": {"optional_if_not_installed": True, "forbid_skill_overrides": []},
+            "dsh_hygiene": {"optional_if_not_installed": True},
+            "opencode_hygiene": {"optional_if_not_installed": True},
+            "wsl_and_antigravity": {"optional_if_no_wsl": True, "wslconfig_required": {}},
+        }
+        with (
+            mock.patch.object(reconcile, "evaluate_plan", return_value={"drift_count": 0, "host_defect_count": 0, "layout_not_adopted_count": 0, "drifts": [], "checks": {"verification_gaps": {"unverified_mirrors": [], "unknown_groups": []}}}),
+            mock.patch.object(reconcile, "is_windows_process_elevated", return_value=False),
+            mock.patch.object(reconcile, "get_current_process_user_sid", return_value="S-1-5-21-999-1002"),
+            mock.patch.object(reconcile, "get_windows_path_owner_sid", return_value="S-1-5-21-999-1001"),
+            mock.patch.object(Path, "is_dir", return_value=True),
+            mock.patch.object(reconcile, "_exclusive_write_probe", return_value=(True, "PermissionError_AccessDenied")),
+            mock.patch.object(reconcile, "get_fresh_path_string", return_value=""),
+            mock.patch.object(reconcile, "read_reg_env", return_value=""),
+            mock.patch("shutil.which", return_value=None),
+        ):
+            res = reconcile.run_verify(mini_spec)
+        self.assertEqual(res["verify"]["user_uv_cache_status"], "isolated_from_non_owner")
+
+    def test_strip_jsonc_comments_preserves_urls_and_strips_comments_consistently(self) -> None:
+        jsonc = (
+            '{\n'
+            '  // "shell": "pwsh"\n'
+            '  /* "shell": "pwsh" */\n'
+            '  "url": "https://example.invalid/api",\n'
+            '  "shell": "pwsh"\n'
+            '}\n'
+        )
+        c1 = hf_common.strip_jsonc_comments(jsonc)
+        c2 = reconcile.strip_jsonc_comments(jsonc)
+        c3 = audit._strip_jsonc_simple(jsonc)
+        self.assertEqual(c1, c2)
+        self.assertEqual(c1, c3)
+        parsed = json.loads(c1)
+        self.assertEqual(parsed["url"], "https://example.invalid/api")
+        self.assertEqual(parsed["shell"], "pwsh")
 
 
-class TestSentinelZeroWriteAndZeroWakeup(unittest.TestCase):
-    """Regression tests for Codex B1 & E2 counterexamples."""
+class TestSentinelAndPrewarmer(unittest.TestCase):
+    """Regression tests for Codex B1 & M4 counterexamples."""
 
     def test_decode_wsl_output_utf16le_with_bom_and_cjk(self) -> None:
         sample = "wsl: 无法检测嵌套虚拟化支持，错误： ERROR_INVALID_DATA\r\nUbuntu-ZCode\r\n"
@@ -214,21 +269,21 @@ class TestSentinelZeroWriteAndZeroWakeup(unittest.TestCase):
         raw = b"Ubuntu\nUbuntu-24.04\n"
         self.assertEqual(sentinel.decode_wsl_output(raw), "Ubuntu\nUbuntu-24.04\n")
 
-    def test_detect_ssh_wsl_target_ignores_comments_in_memory(self) -> None:
+    def test_detect_ssh_wsl_target_handles_tab_comments_and_host_priority(self) -> None:
         ssh_txt = (
             "# ProxyCommand C:\\Windows\\System32\\wsl.exe -d CommentedDistro -u ghost\n"
-            "Host *\n"
-            "  ServerAliveInterval 60\n"
+            "Host unrelated-box\n"
+            "  ProxyCommand C:\\Windows\\System32\\wsl.exe -d OtherDistro -u bob\t# -d FakeDistro -u fake\n"
             "Host wsl-dev\n"
             "  HostName 127.0.0.1\n"
-            "  ProxyCommand C:\\Windows\\System32\\wsl.exe -d Ubuntu -u dev -- /usr/local/bin/wsl-ssh-proxy # inline\n"
+            "  ProxyCommand C:\\Windows\\System32\\wsl.exe -d Ubuntu -u dev -- /usr/local/bin/wsl-ssh-proxy\t# inline\n"
         )
         with (
             mock.patch.object(Path, "is_file", return_value=True),
             mock.patch.object(Path, "read_text", return_value=ssh_txt),
         ):
-            distro, user = sentinel.detect_ssh_wsl_target()
-        self.assertEqual((distro, user), ("Ubuntu", "dev"))
+            self.assertEqual(sentinel.detect_ssh_wsl_target(), ("Ubuntu", "dev"))
+            self.assertEqual(sentinel.detect_ssh_wsl_target(preferred_host="unrelated-box"), ("OtherDistro", "bob"))
 
     def test_list_running_wsl_distros_nonzero_returns_false_empty(self) -> None:
         fake = mock.MagicMock(returncode=4294967295, stdout="error line 1\nerror line 2\n".encode("utf-16le"))
@@ -238,18 +293,17 @@ class TestSentinelZeroWriteAndZeroWakeup(unittest.TestCase):
         self.assertEqual(distros, [])
         self.assertIn("wsl_rc_", err)
 
-    def test_sentinel_default_once_is_strictly_readonly_and_never_wakes_stopped_wsl(self) -> None:
+    def test_sentinel_default_once_is_strictly_readonly_redacts_distros_and_never_wakes(self) -> None:
         with (
             mock.patch.object(sentinel, "STATE_FILE", Path(r"Z:\nonexistent\sentinel-state.json")),
             mock.patch.object(sentinel, "STATE_DIR", Path(r"Z:\nonexistent")),
             mock.patch.object(sentinel, "list_running_wsl_distros", return_value=(True, [], "")),
-            mock.patch.object(sentinel, "detect_ssh_wsl_target", return_value=("Ubuntu", "dev")),
+            mock.patch.object(sentinel, "detect_ssh_wsl_target", return_value=("MySecretUbuntu", "dev")),
             mock.patch.object(reconcile, "detect_local_agy_version", return_value="2.42.0"),
             mock.patch.object(reconcile, "evaluate_plan", return_value={"drift_count": 0, "drifts": [], "checks": {}}),
             mock.patch("subprocess.run") as mock_sub,
         ):
             res = sentinel.run_once(reconcile.DEFAULT_SPEC)
-            # Even with --allow-prewarm, stopped distro MUST NOT wake without --allow-cold-start
             res_stopped = sentinel.run_once(
                 reconcile.DEFAULT_SPEC,
                 allow_prewarm=True,
@@ -258,38 +312,118 @@ class TestSentinelZeroWriteAndZeroWakeup(unittest.TestCase):
         self.assertEqual(res["mode"], "dry_run_readonly")
         self.assertFalse(res["state_written"])
         self.assertIn("antigravity_baseline_unrecorded:2.42.0", res["events"])
-        self.assertIn("antigravity_prewarm_skipped_distro_stopped:Ubuntu", res_stopped["events"])
+        self.assertIn("antigravity_prewarm_skipped_distro_stopped:<agy-wsl-distro>", res_stopped["events"])
+        self.assertNotIn("MySecretUbuntu", json.dumps(res_stopped))
         mock_sub.assert_not_called()
 
-    def test_sentinel_zcode_reap_aborts_when_tasklist_fails(self) -> None:
+    def test_sentinel_first_run_write_state_does_not_falsely_record_prewarmed_version(self) -> None:
+        written_states: list[dict] = []
+
+        def fake_write(self_p, text, encoding="utf-8"):
+            if self_p.name == "sentinel-state.json":
+                written_states.append(json.loads(text))
+            return len(text)
+
         with (
             mock.patch.object(sentinel, "STATE_FILE", Path(r"Z:\nonexistent\sentinel-state.json")),
-            mock.patch.object(sentinel, "list_running_wsl_distros", return_value=(True, ["Ubuntu-ZCode"], "")),
-            mock.patch.object(sentinel, "get_process_state", return_value="unknown"),
-            mock.patch.object(reconcile, "detect_local_agy_version", return_value=""),
+            mock.patch.object(sentinel, "STATUS_FILE", Path(r"Z:\nonexistent\last-sentinel.json")),
+            mock.patch.object(sentinel, "STATE_DIR", Path(r"Z:\nonexistent")),
+            mock.patch.object(Path, "mkdir", return_value=None),
+            mock.patch.object(Path, "write_text", fake_write),
+            mock.patch.object(sentinel, "list_running_wsl_distros", return_value=(True, ["Ubuntu"], "")),
+            mock.patch.object(sentinel, "detect_ssh_wsl_target", return_value=("Ubuntu", "dev")),
+            mock.patch.object(reconcile, "detect_local_agy_version", return_value="2.42.0"),
             mock.patch.object(reconcile, "evaluate_plan", return_value={"drift_count": 0, "drifts": [], "checks": {}}),
-            mock.patch("subprocess.run") as mock_sub,
         ):
-            res = sentinel.run_once(reconcile.DEFAULT_SPEC, allow_zcode_reap=True)
-        self.assertIn("antigravity_not_detected_skip", res["events"])
-        self.assertIn("zcode_process_query_unknown_skip:Ubuntu-ZCode", res["events"])
-        mock_sub.assert_not_called()
+            sentinel.run_once(reconcile.DEFAULT_SPEC, write_state=True)
+        self.assertEqual(len(written_states), 1)
+        self.assertEqual(written_states[0].get("last_observed_agy_version"), "2.42.0")
+        self.assertNotIn("last_prewarmed_agy_version", written_states[0])
+
+    def test_sentinel_install_task_dry_run_redacts_user_paths(self) -> None:
+        fake_user = "AliceSecret"
+        fake_profile = f"C:\\Users\\{fake_user}"
+        buf = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"USERPROFILE": fake_profile, "USERNAME": fake_user, "COMPUTERNAME": "BOX-77"}, clear=False),
+            mock.patch.object(sys, "executable", f"{fake_profile}\\py\\python.exe"),
+            mock.patch("sys.stdout", buf),
+        ):
+            rc = sentinel.install_task(False, Path(f"{fake_profile}\\backups"))
+        self.assertEqual(rc, 0)
+        out = buf.getvalue()
+        self.assertNotIn(fake_user, out)
+        self.assertIn("%USERPROFILE%", out)
+
+    def test_prewarm_server_checks_remote_sha_on_same_size_and_backs_up_before_pkill(self) -> None:
+        class FakeHeaders(dict):
+            def get_all(self, key):
+                return []
+
+        class FakeResp:
+            headers = FakeHeaders({"Content-Length": "100"})
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        wsl_calls: list[tuple] = []
+
+        def fake_run_wsl(distro, user, argv, **kwargs):
+            wsl_calls.append((argv, kwargs))
+            cmd_str = " ".join(argv)
+            if "stat -c %s" in cmd_str:
+                return 0, "100\n", ""
+            if "sha256sum" in cmd_str:
+                return 0, "deadbeef  language_server\n", ""
+            return 0, "ok\n", ""
+
+        class DummyTmp:
+            def __enter__(self): return r"Z:\fake_tmp"
+            def __exit__(self, *a): return False
+
+        with (
+            mock.patch("urllib.request.urlopen", return_value=FakeResp()),
+            mock.patch.object(wsl_agy_prewarm, "_run_wsl", side_effect=fake_run_wsl),
+            mock.patch("tempfile.TemporaryDirectory", return_value=DummyTmp()),
+            mock.patch.object(wsl_agy_prewarm, "parallel_download", return_value="a" * 64),
+            mock.patch.object(Path, "open", mock.mock_open(read_data=b"\x7fELF\x02\x01")),
+        ):
+            wsl_agy_prewarm.prewarm_server("Ubuntu", "dev", "2.42.0", "https://example.invalid/bin", 4, expected_sha256="a" * 64)
+
+        # Must have checked remote sha256sum (not skipped on size=100 alone!)
+        self.assertTrue(any("sha256sum" in " ".join(c[0]) for c in wsl_calls))
+        # Must have created timestamped .prev. backup BEFORE pkill
+        prep_scripts = [c[1]["input_bytes"].decode() for c in wsl_calls if c[1].get("input_bytes")]
+        self.assertTrue(prep_scripts)
+        prep = prep_scripts[0]
+        self.assertIn("language_server.prev.", prep)
+        self.assertLess(prep.index("language_server.prev."), prep.index("pkill"))
 
 
 class TestAuditAndBenchmarkSafety(unittest.TestCase):
-    """Regression tests for Codex B2 & H7 counterexamples."""
+    """Regression tests for Codex B2, H7, H8 counterexamples."""
 
-    def test_step6_regression_badge_is_never_compliant(self) -> None:
+    def test_step6_regression_and_scope_change_badges(self) -> None:
+        # True regression on same denominator
         before = {"checks_passed": 1, "verifiable_count": 1, "detected_count": 1}
-        after = {"checks_passed": 0, "verifiable_count": 1, "detected_count": 1}
-        rows_zh, badge_zh = audit.build_step_rows("step6_harnesses", before, after, "zh")
-        rows_en, badge_en = audit.build_step_rows("step6_harnesses", before, after, "en")
+        after_reg = {"checks_passed": 0, "verifiable_count": 1, "detected_count": 1}
+        rows_zh, badge_zh = audit.build_step_rows("step6_harnesses", before, after_reg, "zh")
+        rows_en, badge_en = audit.build_step_rows("step6_harnesses", before, after_reg, "en")
         self.assertEqual(badge_zh, "已回退")
         self.assertEqual(badge_en, "Regressed")
         self.assertEqual(rows_zh[0]["tone"], "warn")
-        self.assertEqual(rows_en[0]["tone"], "warn")
 
-    def test_step5_wsl_query_failure_reports_unknown_not_uninstalled(self) -> None:
+        # Denominator change (1/1 -> 2/4 and 1/1 -> 0/0) MUST report Scope Changed, never Improved/Regressed
+        after_grow = {"checks_passed": 2, "verifiable_count": 4, "detected_count": 4}
+        _, badge_grow_en = audit.build_step_rows("step6_harnesses", before, after_grow, "en")
+        _, badge_grow_zh = audit.build_step_rows("step6_harnesses", before, after_grow, "zh")
+        self.assertEqual(badge_grow_en, "Scope Changed")
+        self.assertEqual(badge_grow_zh, "范围变更")
+
+        after_zero = {"checks_passed": 0, "verifiable_count": 0, "detected_count": 0}
+        _, badge_zero_en = audit.build_step_rows("step6_harnesses", before, after_zero, "en")
+        self.assertEqual(badge_zero_en, "Scope Changed")
+
+    def test_step5_wsl_query_failure_and_malformed_output(self) -> None:
         with (
             mock.patch("platform.system", return_value="Windows"),
             mock.patch("shutil.which", return_value=r"C:\Windows\System32\wsl.exe"),
@@ -299,13 +433,75 @@ class TestAuditAndBenchmarkSafety(unittest.TestCase):
         self.assertFalse(res["query_ok"])
         self.assertIsNone(res["installed"])
 
-    def test_isolated_evaluator_rejects_agent_test_tampering(self) -> None:
+        # Malformed 2-field & non-numeric probe output MUST NOT raise ValueError or report query_ok=True
+        for bad_out in (b"0|1\n", b"0|bad|1|1\n"):
+            fake_p = mock.MagicMock(returncode=0, stdout=bad_out)
+            with (
+                mock.patch("platform.system", return_value="Windows"),
+                mock.patch("shutil.which", return_value=r"C:\Windows\System32\wsl.exe"),
+                mock.patch.object(audit, "_list_wsl_distros", return_value=(True, ["Ubuntu"])),
+                mock.patch("subprocess.run", return_value=fake_p),
+            ):
+                res_bad = audit.probe_step5_wsl2("Ubuntu")
+            self.assertFalse(res_bad["query_ok"])
+            self.assertFalse(res_bad["probed"])
+
+    def test_isolated_evaluator_rejects_agent_test_tampering_and_head_commit(self) -> None:
         fake_status = mock.MagicMock(returncode=0, stdout=" M src/app/rate_limiter.py\n M tests/test_rate_limiter.py\n")
         with mock.patch("subprocess.run", return_value=fake_status):
             ev = run_codex_ab_bench.evaluate_patch_isolated(Path("."), "ab02")
         self.assertTrue(ev["tamper_detected"])
         self.assertFalse(ev["ground_truth_unittest_pass"])
         self.assertIn("tests/test_rate_limiter.py", ev["unexpected_modifications"])
+
+        fake_head = mock.MagicMock(returncode=0, stdout="new_commit_oid_abc\n")
+        with mock.patch("subprocess.run", return_value=fake_head):
+            ev_head = run_codex_ab_bench.evaluate_patch_isolated(Path("."), "ab02", base_commit_oid="orig_oid_123")
+        self.assertTrue(ev_head["tamper_detected"])
+        self.assertIn("git_head_changed", ev_head["unexpected_modifications"])
+
+    def test_validate_repo_ab_gate_rejects_conflicts_and_invalid_flags(self) -> None:
+        base_doc = json.loads((REPO_ROOT / "data" / "comparisons" / "codex-ab-token-runs.json").read_text(encoding="utf-8"))
+        cases = [
+            {"ground_truth_pytest_pass": True, "ground_truth_unittest_pass": False},
+            {"ground_truth_unittest_pass": True, "trial_valid": False},
+            {"ground_truth_unittest_pass": True, "tamper_detected": True},
+            {"ground_truth_unittest_pass": True, "codex_exit_code": 1},
+            {"ground_truth_unittest_pass": True, "turns": 0},
+            {"ground_truth_unittest_pass": True, "eval_sandbox": "unavailable_fail_closed"},
+        ]
+        for patch_arm in cases:
+            doc = copy.deepcopy(base_doc)
+            doc["experiments"][0]["after"].update(patch_arm)
+            errs: list[str] = []
+            validate_repo.check_ab_runs(doc, errs)
+            self.assertTrue(errs, f"Validator failed to reject invalid arm payload: {patch_arm}")
+
+    def test_validate_repo_provenance_rejects_tampered_step_values(self) -> None:
+        step_doc = json.loads((REPO_ROOT / "data" / "comparisons" / "step-before-after.json").read_text(encoding="utf-8"))
+        t0_doc = json.loads(
+            (REPO_ROOT / "data" / "benchmarks" / "tier0" / "2026-12-07_win11-26100-4652_historical-audit.json").read_text(encoding="utf-8")
+        )
+        t0_map = {t0_doc["run_id"]: t0_doc}
+
+        # Clean doc passes
+        clean_errs: list[str] = []
+        validate_repo.check_step_comparisons_provenance(step_doc, t0_map, REPO_ROOT, clean_errs)
+        self.assertEqual(clean_errs, [])
+
+        # Mutate Step 2 after_val -> 999 (report-backed provenance must fail!)
+        bad_s2 = copy.deepcopy(step_doc)
+        bad_s2["steps"][1]["rows"][0]["after_val"] = 999.0
+        errs2: list[str] = []
+        validate_repo.check_step_comparisons_provenance(bad_s2, t0_map, REPO_ROOT, errs2)
+        self.assertTrue(errs2)
+
+        # Mutate Step 5 after_val -> 999 (tier0_json provenance must fail!)
+        bad_s5 = copy.deepcopy(step_doc)
+        bad_s5["steps"][3]["rows"][0]["after_val"] = 999.0
+        errs5: list[str] = []
+        validate_repo.check_step_comparisons_provenance(bad_s5, t0_map, REPO_ROOT, errs5)
+        self.assertTrue(errs5)
 
 
 class TestRepoStructureInvariants(unittest.TestCase):

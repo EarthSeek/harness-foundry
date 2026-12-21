@@ -58,12 +58,12 @@
 | **环境变量白名单** | 仅显式检查：`PYTHONUTF8`、`PYTHONIOENCODING`、`RIPGREP_CONFIG_PATH`（仅存在性/占位路径）；`HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY` **仅输出 `set`/`unset`**；`CLAUDE_CODE_USE_POWERSHELL_TOOL`、`CODEBUDDY_USE_POWERSHELL_TOOL`、`CODEBUDDY_DISABLE_PARENT_MEMORY`、`CODEBUDDY_BASH_ASSISTANT_BUDGET_MS`、`CODEBUDDY_CONFIG_DIR`（仅记是否与桌面端目录分离） | 代理 URL 原始值、任意通配符（如 `CODEBUDDY_*`、`*TOKEN*`、`*KEY*`、`*SECRET*`） | 白名单键状态表 |
 | **CC Switch（若已装）** | 文件存在性；静态解析 `settings.json` 仅提取 `sessionAutoSyncEnabled`（布尔）与 `claudeConfigDir` 是否包含 `\\wsl.localhost`（布尔） | API key、OAuth token、供应商 URL/账号 | `installed/not_installed` + 两项布尔值 |
 | **WSL2 静态元数据** | 仅读取现有 WSL 安装/包元数据（`wsl.exe` 存在性及包版本元数据）与发行版注册元数据（如 `HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss` 下的发行版名与版本整数）；`%USERPROFILE%\.wslconfig` 是否存在及白名单键（`memory`/`swap`/`networkingMode`/`autoMemoryReclaim`）；**WSL 运行态一律记 `not_tested`** | 执行 `wsl --status`、`wsl -l -v`（经 `SvcComm` 本地 COM 可能激活已停止的 `WslService`）、私有挂载路径与凭据 | 静态元数据与配置白名单表（运行态固定标 `not_tested`） |
-| **六款 Harness 元数据与配置白名单** | 静态二进制/包元数据版本号（或 `not_installed`）；白名单配置键存在性与非敏感取值（如 Codex `allow_login_shell`/`prefer_mxc`/`windows.sandbox`/`default_permissions`/`max_concurrent_threads_per_session`；Claude `~/.bashrc` 是否含清理守卫与 `idleCompaction`；Antigravity `~/.gemini/` 是否同时存在 `AGENTS.md` 与 `GEMINI.md` 及 `datacloud_telemetry` 插件存在性；DSH 既有配置与既有日志摘要；ZCode `vcruntime140.dll` 存在性与设置页状态；WorkBuddy 双端版本与目录隔离状态） | MCP 环境变量/headers/Token、认证文件、`.sandbox-secrets/`、完整用户 Prompt 或对话日志 | 按四列标准落盘：`入口 \| 版本来源 \| 结果 \| 证据范围` |
+| **Harness 元数据与配置白名单（历史 Phase 1 六款基线；现已扩展至七款含 OpenCode）** | 静态二进制/包元数据版本号（或 `not_installed`）；白名单配置键存在性与非敏感取值（如 Codex `allow_login_shell`/`prefer_mxc`/`windows.sandbox`/`default_permissions`/`max_concurrent_threads_per_session`；Claude `~/.bashrc` 是否含清理守卫与 `idleCompaction`；Antigravity `~/.gemini/` 是否同时存在 `AGENTS.md` 与 `GEMINI.md` 及 `datacloud_telemetry` 插件存在性；DSH 既有配置与既有日志摘要；OpenCode `opencode.jsonc`；ZCode `vcruntime140.dll` 存在性与设置页状态；WorkBuddy 双端版本与目录隔离状态） | MCP 环境变量/headers/Token、认证文件、`.sandbox-secrets/`、完整用户 Prompt 或对话日志 | 按四列标准落盘：`入口 \| 版本来源 \| 结果 \| 证据范围` |
 
 **落盘与脱敏边界（`S-02`）**：
 - **本地临时原始输出**：仅写入已被 `.gitignore` 忽略的 `local-snapshots/`（严禁纳入版本控制或共享）；
 - **可入库脱敏摘要**：仅包含经白名单过滤和占位符替换后的结构化表格，回填至各 `docs/harnesses/*.md` 的“本机实测版本 / 核查结论”及一份脱敏基线汇总，每条显式标注 `入口 | 版本来源 | 结果 | 证据范围`；
-- **Phase 1 合法退出条件**：六款 Harness 均已有明确记录，其中 `not_installed`、`unreadable`、`not_tested`、`unknown` 均为合法终态，**不要求为补齐版本而临时安装或启动任何未用工具**。
+- **Phase 1 合法退出条件（历史 Phase 1 覆盖六款；当前仓库统一索引已扩展至七款含 OpenCode，见 [`harnesses-matrix.json`](../data/compatibility/harnesses-matrix.json)）**：各 Harness 均已有明确记录，其中 `not_installed`、`unreadable`、`not_tested`、`unknown` 均为合法终态，**不要求为补齐版本而临时安装或启动任何未用工具**。
 
 ### Bucket B2：授权后的主动低风险探测（Phase 1.5 — 有状态验证，现阶段均记 `not_tested`）
 

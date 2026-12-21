@@ -30,10 +30,10 @@ Please optimize my Windows / WSL2 AI coding agent environment using https://gith
 ### 3-Command Zero-Dependency Read-Only Quickstart
 
 ```powershell
-# 1. Strictly zero-write baseline audit (stdout only; pass --out ./local-audit/baseline.json to save a comparison baseline)
+# 1. Strictly zero-write baseline audit (stdout only; to save a comparison baseline for follow-up steps, omit --stdout-only and pass --out ./local-audit/baseline.json)
 python -X utf8 scripts/audit.py --phase baseline --lang en --stdout-only
 
-# 2. v2.1 portable desired-state read-only plan (auto-discovers Python/Git/Node/uv; use --mode verify after hardening for live write-refusal checks)
+# 2. v2.2 portable desired-state read-only plan (auto-discovers Python/Git/Node/uv; use --mode verify after hardening for live write-refusal & WRITE_DAC checks)
 python -X utf8 scripts/reconcile.py --mode plan
 
 # 3. Zero-wakeup sentinel dry-run (strictly zero disk writes & zero WSL wakeups by default; opt in with --write-state --allow-prewarm --allow-zcode-reap)
@@ -55,7 +55,7 @@ python -X utf8 scripts/sentinel.py --once
 | **Real A/B #1 (Sandbox-Readable Stack)** | `110.0s` · `32,905` fresh tok · `758.9 KB` stdout | **`76.4s` · `16,948` fresh tok · `5.0 KB` stdout** | **-30.6% time · -48.5% fresh tok** | [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) |
 | **Real A/B #2 (Anti-Poisoning + `.ripgreprc`)** | `110.7s` · `43,784` fresh tok · `630` reasoning | **`76.5s` · `16,129` fresh tok · `68` reasoning** | **-30.9% time · -63.2% fresh tok** | [`codex-ab-token-runs.json`](data/comparisons/codex-ab-token-runs.json) |
 
-> **Scope & Honesty Note**: Both real Codex A/B pairs (recorded 2026-12-08) locked identical `gpt-6-luna` / `high` reasoning, identical prompt, and the real Windows `elevated` sandbox (`4 / 4` passed independent external test verification). Each is an `n = 1` paired workstation measurement (not a statistical-significance or cross-machine billing guarantee). The v2.1 reproducer [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) grades only the allowed target source file inside an isolated golden stdlib-`unittest` sandbox.
+> **Scope & Honesty Note**: Both real Codex A/B pairs (recorded 2026-12-08) locked identical `gpt-6-luna` / `high` reasoning, identical prompt, and the real Windows `elevated` sandbox (`4 / 4` passed the independent external test gate recorded under archived key `ground_truth_pytest_pass=true`). Each is an `n = 1` paired workstation measurement (not a statistical-significance or cross-machine billing guarantee). The v2.2 reproducer [`bench/run_codex_ab_bench.py`](bench/run_codex_ab_bench.py) pins the full fixture manifest + HEAD OID and grades only the single allowed target source file inside a **fail-closed OS sandbox** (zero-capability Windows AppContainer / Linux `bwrap`) using golden stdlib `unittest`.
 
 ---
 
@@ -92,7 +92,7 @@ Each step below embeds its empirical Before-vs-After comparison right where you 
 
 Across a realistic 620+ file repo (including 6 minified JS bundles & 300 vendor stubs), locking `gpt-6-luna` / `high`:
 - **Before**: Call #1 (`rg`) failed in sandbox, forcing fallback to `git grep` which injected **752.5 KB** of vendor/minified noise into context (`110.0s`, `6` shell calls, `32,905` fresh input tokens).
-- **After**: Call #1 (`rg`) returned just **623 bytes** of clean matches — cutting shell stdout noise **-99.3% (`758.9 KB → 5.0 KB`)**, fresh input tokens **-48.5%**, cached input tokens **-36.7%**, and wall time **-30.6%**, with both arms passing external `unittest`.
+- **After**: Call #1 (`rg`) returned just **623 bytes** of clean matches — cutting shell stdout noise **-99.3% (`758.9 KB → 5.0 KB`)**, fresh input tokens **-48.5%**, cached input tokens **-36.7%**, and wall time **-30.6%**, with both arms passing the archived external test gate (`ground_truth_pytest_pass=true`; v2.2 reproducer grades inside an OS-sandboxed golden stdlib `unittest` runner).
 
 ![Real A/B #1 Toolchain Token Comparison](assets/charts/en/ab01_toolchain_token.svg)
 
@@ -120,10 +120,10 @@ Across a realistic 620+ file repo (including 6 minified JS bundles & 300 vendor 
   2. Lead with **"Code and real command output always override docs"** and enforce minimal targeted test execution.
 - **Verify live**: `python -X utf8 scripts/audit.py --phase step --step step4_uv_rules --baseline ./local-audit/baseline.json --lang en`
 
-#### Real On-Device Codex A/B #2: Both Arms Have Sandbox-Readable `rg`/`fd` — Isolating 380-Line Stale `AGENTS.md` + Raw `rg` vs 5-Line Rules + `.ripgreprc`
+#### Real On-Device Codex A/B #2: Both Arms Have Sandbox-Readable `rg`/`fd` — Isolating 380-Line Stale `AGENTS.md` + Raw `rg` vs 5-Rule Anti-Poisoning `AGENTS.md` (7 Physical Lines) + `.ripgreprc`
 
 - **Before**: Even with `rg`, missing `.ripgreprc` dumped **753.1 KB** of minified noise on call #1, and stale `AGENTS.md` triggered extra searches plus full 20-module test discovery (`263,176` total input / `43,784` fresh input, `1,747` output incl. `630` reasoning tokens, `110.7s`).
-- **After**: Call #1 returned **414 bytes** and targeted the exact failing test — cutting fresh input tokens **-63.2% (`43,784 → 16,129`)**, total input **-64.5%**, output tokens **-56.4%** (reasoning tokens `630 → 68`, **-89.2%**), and wall time **-30.9%**, with both arms passing external `unittest`.
+- **After**: Call #1 returned **414 bytes** and targeted the exact failing test — cutting fresh input tokens **-63.2% (`43,784 → 16,129`)**, total input **-64.5%**, output tokens **-56.4%** (reasoning tokens `630 → 68`, **-89.2%**), and wall time **-30.9%**, with both arms passing the archived external test gate (`ground_truth_pytest_pass=true`).
 
 ![Real A/B #2 Context & Rules Token Comparison](assets/charts/en/ab02_context_token.svg)
 
@@ -176,9 +176,10 @@ harness-foundry/
 ├── llms.txt                          # Machine-readable map so any AI agent bootstraps in <10s
 ├── AGENTS.md / CLAUDE.md             # Concise repo rules (<100 lines)
 ├── scripts/
+│   ├── hf_common.py                  # Shared stdlib layer (string-aware JSONC, redaction, ACL & Win32 Owner/WRITE_DAC checks)
 │   ├── audit.py                      # Zero-dep single-entry auditor: baseline → step visual → summary
-│   ├── reconcile.py                  # v2.0 declarative desired-state reconciler (incl. live negative write-refusal check)
-│   ├── sentinel.py                   # v2.0 zero-wakeup self-healing sentinel (auto-prewarm on AGY update + idle ZCode RAM reap)
+│   ├── reconcile.py                  # v2.2 declarative desired-state reconciler (live write-refusal & WRITE_DAC check)
+│   ├── sentinel.py                   # v2.2 zero-wakeup self-healing sentinel (strictly read-only default; opt-in prewarm/reap)
 │   ├── wsl_agy_prewarm.py            # Parallel 20-stream pre-warmer supporting Antigravity 2.38 & 2.42+ dynamic /releases
 │   ├── render_visuals.py             # Pure-stdlib bilingual SVG / terminal bar / minimal HTML renderer
 │   └── generate_repo_charts.py       # Deterministic generator for assets/charts/{zh,en}/*.svg
@@ -199,5 +200,8 @@ harness-foundry/
 
 - **Safety & Reversibility First**: Every audit script is strictly zero-write; every mutation script requires explicit approval, backs up targets first (`icacls /save`, `reg export`, timestamped `.bak`), and prints exact rollback commands. Zero credentials/tokens printed, zero Defender or sandbox downgrades.
 - **Dual-OS CI**: Every push and PR runs [`bench/validate_repo.py`](bench/validate_repo.py), cross-platform stdlib unit tests ([`tests/test_harness_foundry.py`](tests/test_harness_foundry.py)), and live `windows-latest` PowerShell **`ConstrainedLanguage`** smoke tests.
-- Run locally before opening a PR: `python -X utf8 bench/validate_repo.py && python -X utf8 -m unittest discover -s tests -v`. See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CHANGELOG.md`](CHANGELOG.md), and [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md).
+- Run locally before opening a PR (two separate commands for PowerShell 5.1 compatibility):
+  - `python -X utf8 bench/validate_repo.py`
+  - `python -X utf8 -m unittest discover -s tests -v`
+  See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CHANGELOG.md`](CHANGELOG.md), and [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md).
 - **Public Repository**: [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) (MIT License)

@@ -3,11 +3,18 @@
 
 Solves single-stream `storage.googleapis.com` throttling (~0.09 MiB/s) that causes:
   1. `CONNECTION_FAILED: Timed out connecting to <wsl-host>` after Antigravity Desktop updates
-     (while `install.lock.d` is held by a slow single-stream `curl` fetching ~230 MiB).
+     (while `install.lock.d` is held by a slow single-stream `curl` fetching ~230-268 MiB).
   2. Infinite Marketplace spinner / `context canceled` when `plugin_binaries.go` downloads
      pinned `binaries.json` CLIs (e.g., `gdrive`, `gdocs`, ~40 MiB each) into `plugin_bin/`.
 
-Strictly stdlib-only; verifies exact Content-Length, ELF x86_64/arm64 header, and pinned SHA-256.
+Integrity & Safety (v2.2):
+  - Strictly stdlib-only with explicit subprocess timeouts.
+  - Verifies exact Content-Length, 64-bit ELF magic, GCS `x-goog-hash` MD5, and pinned SHA-256.
+  - Never skips an existing remote server binary on size alone when `--expected-sha256` or GCS MD5
+    is available; verifies remote digest first.
+  - Always creates a timestamped `.prev.<ts>` backup BEFORE stopping processes or replacing
+    either `language_server` or plugin binaries, and verifies remote `.staged` `sha256sum -c`
+    prior to atomic `mv -f`.
 
 Examples:
   python -X utf8 scripts/wsl_agy_prewarm.py --distro Ubuntu --user dev --mode server
@@ -17,9 +24,14 @@ Examples:
 
 from __future__ import annotations
 
+import sys
+
+sys.dont_write_bytecode = True
+
 import argparse
 import base64
 import concurrent.futures
+import datetime
 import hashlib
 import json
 import os
@@ -29,6 +41,17 @@ import tempfile
 import time
 import urllib.request
 from pathlib import Path
+from typing import Any
+
+
+def _extract_gcs_md5_b64(headers: Any) -> str:
+    goog_hashes = headers.get_all("x-goog-hash") or [] if hasattr(headers, "get_all") else []
+    for hdr in goog_hashes:
+        for part in str(hdr).split(","):
+            part = part.strip()
+            if part.startswith("md5="):
+                return part[4:].strip()
+    return ""
 
 
 def detect_local_agy_server(arch: str = "x64") -> tuple[str, str]:
@@ -91,13 +114,7 @@ def parallel_download(url: str, out_file: Path, workers: int = 20, expected_sha2
     req_h = urllib.request.Request(url, method="HEAD")
     with urllib.request.urlopen(req_h, timeout=20) as resp:
         total = int(resp.headers["Content-Length"])
-        goog_hashes = resp.headers.get_all("x-goog-hash") or []
-    expected_md5_b64 = ""
-    for hdr in goog_hashes:
-        for part in hdr.split(","):
-            part = part.strip()
-            if part.startswith("md5="):
-                expected_md5_b64 = part[4:].strip()
+        expected_md5_b64 = _extract_gcs_md5_b64(resp.headers)
     chunk = 2 * 1024 * 1024
     tasks = [(pos, min(pos + chunk - 1, total - 1)) for pos in range(0, total, chunk)]
 
@@ -144,18 +161,28 @@ def parallel_download(url: str, out_file: Path, workers: int = 20, expected_sha2
             raise SystemExit(f"GCS x-goog-hash MD5 mismatch: got {got_md5_b64}, expected {expected_md5_b64}")
     if expected_sha256 and sha.lower() != expected_sha256.lower():
         raise SystemExit(f"SHA-256 mismatch: got {sha}, expected {expected_sha256}")
-    print(f"DOWNLOADED {out_file.name}: {total/1048576:.1f} MiB in {el:.1f}s ({total/1048576/el:.2f} MiB/s) sha256={sha}", flush=True)
+    rate = (total / 1048576 / el) if el > 0 else 0.0
+    print(f"DOWNLOADED {out_file.name}: {total/1048576:.1f} MiB in {el:.1f}s ({rate:.2f} MiB/s) sha256={sha}", flush=True)
     return sha
 
 
-def _run_wsl(distro: str, user: str, argv: list[str], *, input_bytes: bytes | None = None, stdin_file=None, check: bool = True) -> tuple[int, str, str]:
-    """Run wsl.exe capturing raw bytes so UTF-16LE WSL stderr warnings never crash UTF-8 text decoders."""
-    kwargs = {"capture_output": True, "check": check}
+def _run_wsl(
+    distro: str,
+    user: str,
+    argv: list[str],
+    *,
+    input_bytes: bytes | None = None,
+    stdin_file=None,
+    check: bool = True,
+    timeout: int = 300,
+) -> tuple[int, str, str]:
+    """Run wsl.exe capturing raw bytes with explicit timeout (UTF-16LE stderr safe)."""
+    kwargs: dict[str, object] = {"capture_output": True, "check": check, "timeout": timeout}
     if stdin_file is not None:
         kwargs["stdin"] = stdin_file
     elif input_bytes is not None:
         kwargs["input"] = input_bytes
-    p = subprocess.run(["wsl.exe", "-d", distro, "-u", user, "--", *argv], **kwargs)
+    p = subprocess.run(["wsl.exe", "-d", distro, "-u", user, "--", *argv], **kwargs)  # type: ignore[arg-type]
     out = p.stdout.decode("utf-8", errors="replace")
     err = p.stderr.decode("utf-16le", errors="replace") if b"\x00" in p.stderr else p.stderr.decode("utf-8", errors="replace")
     return p.returncode, out, err
@@ -165,31 +192,66 @@ def prewarm_server(distro: str, user: str, version: str, url: str, workers: int,
     req_h = urllib.request.Request(url, method="HEAD")
     with urllib.request.urlopen(req_h, timeout=20) as resp:
         expected_size = int(resp.headers["Content-Length"])
+        expected_md5_b64 = _extract_gcs_md5_b64(resp.headers)
+
+    target_rel = f"~/.antigravity-hub-server/bin/{version}-x64/language_server"
     _, chk_out, _ = _run_wsl(
-        distro, user,
-        ["bash", "-lc", f"stat -c %s ~/.antigravity-hub-server/bin/{version}-x64/language_server 2>/dev/null || echo 0"],
+        distro,
+        user,
+        ["bash", "-lc", f"stat -c %s {target_rel} 2>/dev/null || echo 0"],
         check=False,
+        timeout=30,
     )
     cur_size = int((chk_out.strip() or "0").splitlines()[-1])
     if cur_size == expected_size:
-        print(f"SKIP server {version}: already installed with exact size ({expected_size} B)", flush=True)
-        return
+        # Never skip on size alone when expected_sha256 or GCS MD5 digest is available
+        can_skip = True
+        if expected_sha256:
+            _, sha_out, _ = _run_wsl(
+                distro,
+                user,
+                ["bash", "-lc", f"sha256sum {target_rel} 2>/dev/null || true"],
+                check=False,
+                timeout=60,
+            )
+            remote_sha = (sha_out.strip().split() or [""])[0].lower()
+            can_skip = remote_sha == expected_sha256.lower()
+        elif expected_md5_b64:
+            expected_md5_hex = base64.b64decode(expected_md5_b64).hex().lower()
+            _, md5_out, _ = _run_wsl(
+                distro,
+                user,
+                ["bash", "-lc", f"md5sum {target_rel} 2>/dev/null || true"],
+                check=False,
+                timeout=60,
+            )
+            remote_md5 = (md5_out.strip().split() or [""])[0].lower()
+            can_skip = remote_md5 == expected_md5_hex
+
+        if can_skip:
+            print(f"SKIP server {version}: already installed and verified ({expected_size} B)", flush=True)
+            return
+
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     with tempfile.TemporaryDirectory(prefix="agy_prewarm_") as td:
         tmp_bin = Path(td) / f"language_server-{version}"
         sha = parallel_download(url, tmp_bin, workers=workers, expected_sha256=expected_sha256)
-        cleanup = (
+        # Backup existing binary FIRST (timestamped), BEFORE any pkill or lock cleanup
+        prepare = (
+            "set -e\n"
+            f"mkdir -p ~/.antigravity-hub-server/bin/{version}-x64\n"
+            f"if [ -f ~/.antigravity-hub-server/bin/{version}-x64/language_server ]; then\n"
+            f"  cp -p ~/.antigravity-hub-server/bin/{version}-x64/language_server "
+            f"~/.antigravity-hub-server/bin/{version}-x64/language_server.prev.{ts}\n"
+            "fi\n"
             "pkill -f 'language_server-linux-x64' 2>/dev/null || true\n"
             f"rm -f ~/.antigravity-hub-server/bin/{version}-x64/.partial.* 2>/dev/null || true\n"
             "if [ -d ~/.antigravity-hub-server/install.lock.d ]; then\n"
             "  rm -f ~/.antigravity-hub-server/install.lock.d/pid 2>/dev/null || true\n"
             "  rmdir ~/.antigravity-hub-server/install.lock.d 2>/dev/null || true\n"
             "fi\n"
-            f"mkdir -p ~/.antigravity-hub-server/bin/{version}-x64\n"
-            f"if [ -f ~/.antigravity-hub-server/bin/{version}-x64/language_server ]; then\n"
-            f"  cp -p ~/.antigravity-hub-server/bin/{version}-x64/language_server ~/.antigravity-hub-server/bin/{version}-x64/language_server.prev\n"
-            "fi\n"
         )
-        _run_wsl(distro, user, ["bash", "-s"], input_bytes=cleanup.encode())
+        _run_wsl(distro, user, ["bash", "-s"], input_bytes=prepare.encode("utf-8"), timeout=60)
         install = (
             f"cat > ~/.antigravity-hub-server/bin/{version}-x64/.staged && "
             f"echo '{sha}  '\"$HOME/.antigravity-hub-server/bin/{version}-x64/.staged\" | sha256sum -c - >/dev/null && "
@@ -198,7 +260,7 @@ def prewarm_server(distro: str, user: str, version: str, url: str, workers: int,
             f"ls -lh ~/.antigravity-hub-server/bin/{version}-x64/language_server"
         )
         with tmp_bin.open("rb") as f:
-            _, out, _ = _run_wsl(distro, user, ["bash", "-c", install], stdin_file=f)
+            _, out, _ = _run_wsl(distro, user, ["bash", "-c", install], stdin_file=f, timeout=300)
         print("SERVER_PREWARMED:", out.strip(), flush=True)
 
 
@@ -214,33 +276,41 @@ def prewarm_plugins(distro: str, user: str, workers: int) -> None:
         "            out.append({'plugin': plugin, 'cli': cli, **plats['linux_amd64']})\n"
         "print(json.dumps(out))\n"
     )
-    _, probe_out, _ = _run_wsl(distro, user, ["python3", "-"], input_bytes=probe_py.encode("utf-8"))
+    _, probe_out, _ = _run_wsl(distro, user, ["python3", "-"], input_bytes=probe_py.encode("utf-8"), timeout=30)
     items = json.loads(probe_out.strip() or "[]")
     if not items:
         print("NO_REMOTE_PLUGIN_BINARIES_FOUND")
         return
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     with tempfile.TemporaryDirectory(prefix="agy_plug_") as td:
         for it in items:
             plugin, cli, url, sha = it["plugin"], it["cli"], it["url"], it["sha256"]
             _, chk_out, _ = _run_wsl(
-                distro, user,
+                distro,
+                user,
                 ["bash", "-lc", f"sha256sum ~/.gemini/antigravity/plugin_bin/{plugin}/{cli} 2>/dev/null || true"],
                 check=False,
+                timeout=30,
             )
             if sha.lower() in chk_out.lower():
                 print(f"SKIP {plugin}/{cli}: already verified on disk ({sha[:12]}...)")
                 continue
             tmp_bin = Path(td) / f"{plugin}-{cli}"
-            parallel_download(url, tmp_bin, workers=workers, expected_sha256=sha)
+            dl_sha = parallel_download(url, tmp_bin, workers=workers, expected_sha256=sha)
+            # Timestamped backup BEFORE replace + remote .staged sha256sum -c verification BEFORE atomic mv
             inst = (
                 f"mkdir -p ~/.gemini/antigravity/plugin_bin/{plugin} && "
+                f"if [ -f ~/.gemini/antigravity/plugin_bin/{plugin}/{cli} ]; then "
+                f"  cp -p ~/.gemini/antigravity/plugin_bin/{plugin}/{cli} ~/.gemini/antigravity/plugin_bin/{plugin}/{cli}.prev.{ts}; "
+                "fi && "
                 f"cat > ~/.gemini/antigravity/plugin_bin/{plugin}/.staged && "
+                f"echo '{dl_sha}  '\"$HOME/.gemini/antigravity/plugin_bin/{plugin}/.staged\" | sha256sum -c - >/dev/null && "
                 f"chmod 755 ~/.gemini/antigravity/plugin_bin/{plugin}/.staged && "
                 f"mv -f ~/.gemini/antigravity/plugin_bin/{plugin}/.staged ~/.gemini/antigravity/plugin_bin/{plugin}/{cli} && "
                 f"~/.gemini/antigravity/plugin_bin/{plugin}/{cli} --version"
             )
             with tmp_bin.open("rb") as f:
-                _, res_out, _ = _run_wsl(distro, user, ["bash", "-c", inst], stdin_file=f)
+                _, res_out, _ = _run_wsl(distro, user, ["bash", "-c", inst], stdin_file=f, timeout=180)
             print(f"PLUGIN_PREWARMED {plugin}/{cli}: {res_out.strip()}", flush=True)
 
 

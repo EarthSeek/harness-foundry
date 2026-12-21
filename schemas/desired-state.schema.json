@@ -117,6 +117,7 @@
             "additionalProperties": { "type": "string" }
           }
         },
+        "antigravity_ssh_host": { "type": "string" },
         "antigravity_wsl_distro": { "type": "string" },
         "antigravity_wsl_user": { "type": "string" },
         "zcode_idle_reap_distro": { "type": "string" },
