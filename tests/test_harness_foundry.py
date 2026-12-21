@@ -325,9 +325,9 @@ class TestSentinelAndPrewarmer(unittest.TestCase):
             return len(text)
 
         with (
-            mock.patch.object(sentinel, "STATE_FILE", Path(r"Z:\nonexistent\sentinel-state.json")),
-            mock.patch.object(sentinel, "STATUS_FILE", Path(r"Z:\nonexistent\last-sentinel.json")),
-            mock.patch.object(sentinel, "STATE_DIR", Path(r"Z:\nonexistent")),
+            mock.patch.object(sentinel, "STATE_FILE", Path("/nonexistent/sentinel-state.json")),
+            mock.patch.object(sentinel, "STATUS_FILE", Path("/nonexistent/last-sentinel.json")),
+            mock.patch.object(sentinel, "STATE_DIR", Path("/nonexistent")),
             mock.patch.object(Path, "mkdir", return_value=None),
             mock.patch.object(Path, "write_text", fake_write),
             mock.patch.object(sentinel, "list_running_wsl_distros", return_value=(True, ["Ubuntu"], "")),

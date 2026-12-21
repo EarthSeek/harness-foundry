@@ -402,6 +402,14 @@ def _run_in_windows_appcontainer(
             ("PeakJobMemoryUsed", ctypes.c_size_t),
         ]
 
+    py_dir = Path(py_exe).resolve().parent
+    # Verify host Python runtime dir allows ALL APPLICATION PACKAGES (S-1-15-2-1) RX;
+    # otherwise AppContainer DLL loader fails with STATUS_DLL_NOT_FOUND (0xC0000135).
+    acl_chk = subprocess.run(["icacls.exe", str(py_dir)], capture_output=True, timeout=15)
+    acl_txt = acl_chk.stdout.decode("mbcs", errors="replace") if acl_chk.returncode == 0 else ""
+    if ("ALL APPLICATION PACKAGES" not in acl_txt.upper()) and ("S-1-15-2-1" not in acl_txt):
+        return False, -1, "", "python_dir_missing_appcontainer_rx"
+
     prof_name = f"HarnessFoundry.GoldenEval.{os.getpid()}.{secrets.token_hex(4)}"
     sid_ptr = ctypes.c_void_p()
     hr = userenv.CreateAppContainerProfile(prof_name, "HF Golden Eval", "Isolated golden benchmark sandbox", None, 0, ctypes.byref(sid_ptr))
@@ -477,13 +485,15 @@ def _run_in_windows_appcontainer(
             si.StartupInfo.hStdError = h_out
             si.lpAttributeList = ctypes.addressof(attr_buf)
 
+            sys_drive = os.environ.get("SYSTEMDRIVE", "C:")
+            sys_root = os.environ.get("SYSTEMROOT", r"C:\Windows")
             env_items = sorted([
                 f"APPDATA={rw_dir}",
                 f"LOCALAPPDATA={rw_dir}",
                 "PYTHONDONTWRITEBYTECODE=1",
                 "PYTHONUTF8=1",
-                f"SYSTEMDRIVE={os.environ.get('SYSTEMDRIVE', 'C:')}",
-                f"SYSTEMROOT={os.environ.get('SYSTEMROOT', r'C:\Windows')}",
+                f"SYSTEMDRIVE={sys_drive}",
+                f"SYSTEMROOT={sys_root}",
                 f"TEMP={rw_dir}",
                 f"TMP={rw_dir}",
                 f"USERPROFILE={rw_dir}",
@@ -517,6 +527,9 @@ def _run_in_windows_appcontainer(
                 rc = w.DWORD(1)
                 kernel32.GetExitCodeProcess(pi.hProcess, ctypes.byref(rc))
                 text_out = out_file.read_text(encoding="utf-8", errors="replace") if out_file.is_file() else ""
+                # 0xC0000135 (STATUS_DLL_NOT_FOUND) / 0xC0000022 (STATUS_ACCESS_DENIED) during loader init
+                if int(rc.value) in (0xC0000135, 0xC0000022) and not text_out.strip():
+                    return False, -1, "", f"AppContainer_loader_status_{int(rc.value):#x}"
                 return True, int(rc.value), text_out, ""
             finally:
                 kernel32.CloseHandle(pi.hProcess)
