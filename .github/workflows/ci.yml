@@ -117,6 +117,8 @@ jobs:
                   path_arg = args[0]
                   if not isinstance(path_arg, (str, bytes, os.PathLike)):
                       return
+                  if str(path_arg).lower() in (os.devnull.lower(), 'nul', '/dev/null'):
+                      return
                   mode = args[1] if len(args) > 1 else ''
                   flags = args[2] if len(args) > 2 else 0
                   is_write = (isinstance(mode, str) and any(c in mode for c in ('w', 'a', 'x', '+'))) or (

@@ -200,6 +200,8 @@ class TestZeroWriteAuditHook(unittest.TestCase):
             "        path_arg = args[0]\n"
             "        if not isinstance(path_arg, (str, bytes, os.PathLike)):\n"
             "            return\n"
+            "        if str(path_arg).lower() in (os.devnull.lower(), 'nul', '/dev/null'):\n"
+            "            return\n"
             "        mode = args[1] if len(args) > 1 else ''\n"
             "        flags = args[2] if len(args) > 2 else 0\n"
             "        is_w = (isinstance(mode, str) and any(c in mode for c in ('w','a','x','+'))) or (\n"
