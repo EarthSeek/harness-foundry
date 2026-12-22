@@ -1052,7 +1052,9 @@ class TestUsageBaselineE2E(unittest.TestCase):
 
 
 class TestExp02CodexToolLimitReplay(unittest.TestCase):
-    """Synthetic dataset tests for EXP-02 Step 1 offline replay: multi-request, dedup, compaction, images, Chinese UTF-8 & risk."""
+    """Synthetic dataset tests for EXP-02 Step 1 offline replay: real Codex event order (pos anchor + cached=0 miss),
+    dedup, compaction, images, Chinese UTF-8, archived_sessions/.jsonl.zst dedup & failure reporting, and 3 B/tok sensitivity.
+    """
 
     @staticmethod
     def _token_ev(inp: int, cr: int, outp: int, tot_inp: int, tot_cr: int, tot_out: int, cw: int = 0, tot_cw: int = 0) -> dict:
@@ -1082,10 +1084,9 @@ class TestExp02CodexToolLimitReplay(unittest.TestCase):
             },
         }
 
-    def test_multi_request_dedup_compaction_images_chinese_and_risk(self) -> None:
+    def test_real_event_order_pos_anchor_cached_zero_miss_dedup_compaction_images_chinese_and_3b(self) -> None:
         with tempfile.TemporaryDirectory(prefix="hf_exp02_synth_") as td:
             sdir = Path(td)
-            # 4000 CJK chars * 3 bytes = 12000 bytes + 30 ASCII bytes = 12030 UTF-8 bytes (> 9600, < 19200)
             cjk_mid_err = ("中" * 2000) + "\nTraceback: secret_prompt_xyz\n" + ("中" * 2000)
             cjk_bytes = len(cjk_mid_err.encode("utf-8"))
             self.assertEqual(cjk_bytes, 12030)
@@ -1094,12 +1095,14 @@ class TestExp02CodexToolLimitReplay(unittest.TestCase):
             self.assertIn("Traceback", mid_cjk)
             self.assertNotIn("Traceback", head_cjk + tail_cjk)
 
-            ascii_13600 = "a" * 13600  # saves exactly 4000 B = 1000 tokens under 2000 (9600 B), 0 under 4000 (19200 B)
+            ascii_13600 = "a" * 13600  # saves 4,000 B = 1,000 tok (4 B/tok) under 2000; 0 under 4000
             head_and_mid_err = "FAILED early\n" + ("x" * 6000) + "\nFAILED middle\n" + ("y" * 6000)
 
             events_s1 = [
+                {"timestamp": "2026-12-22T01:00:00Z", "type": "session_meta", "payload": {"id": "sess-synth-01"}},
                 {"timestamp": "2026-12-22T01:00:00Z", "type": "turn_context", "payload": {"model": "gpt-6.3-astra"}},
                 {"timestamp": "2026-12-22T01:00:00Z", "type": "event_msg", "payload": {"type": "token_count", "info": None}},
+                # Images (list input_image + inline data URI) MUST be stripped before byte count
                 {
                     "timestamp": "2026-12-22T01:00:01Z",
                     "type": "response_item",
@@ -1119,84 +1122,81 @@ class TestExp02CodexToolLimitReplay(unittest.TestCase):
                         "output": "done " + "data:image/jpeg;base64," + ("B" * 200000),
                     },
                 },
+                # Codex 0.174.0 real order: tool output BEFORE same-request token_count #1!
                 {
                     "timestamp": "2026-12-22T01:00:03Z",
                     "type": "response_item",
                     "payload": {"type": "custom_tool_call_output", "output": ascii_13600},
                 },
-                self._token_ev(15000, 5000, 100, 15000, 5000, 100),
-                # Exact duplicate token_count (unchanged total_token_usage) -> MUST be skipped!
-                self._token_ev(15000, 5000, 100, 15000, 5000, 100),
-                # Req 2 & Req 3: each saves 1,000 tokens at cache_read ($0.40/1M)
-                self._token_ev(16000, 15000, 100, 31000, 20000, 200),
-                self._token_ev(17000, 16000, 100, 48000, 36000, 300),
-                # Compaction event: MUST stop further cached savings accumulation!
+                # Req 1 (inp=10000): anchors Output 1 at pos=10000; MUST NOT price Output 1 yet!
+                self._token_ev(10000, 5000, 100, 10000, 5000, 100),
+                # Duplicate token_count (unchanged total_token_usage) -> MUST be skipped!
+                self._token_ev(10000, 5000, 100, 10000, 5000, 100),
+                # Req 2 (cached=9984 <= pos=10000): first request seeing Output 1 -> fresh input ($8/1M)!
+                self._token_ev(13000, 9984, 100, 23000, 14984, 200),
+                # Req 3 (cached=12928 > pos=10000): cache hit -> cache_read ($0.40/1M)!
+                self._token_ev(14000, 12928, 100, 37000, 27912, 300),
+                # Req 4 (cached=0 <= pos=10000): cache MISS in the middle of session -> MUST price at fresh input ($8/1M)!
+                self._token_ev(14500, 0, 100, 51500, 27912, 400),
+                # Compaction clears anchored outputs
                 {"timestamp": "2026-12-22T01:00:10Z", "type": "compacted", "payload": {}},
                 {"timestamp": "2026-12-22T01:00:10Z", "type": "response_item", "payload": {"type": "compaction"}},
-                # Req 4 after compaction: 0 saved tokens from Output 1!
-                self._token_ev(10000, 8000, 100, 58000, 44000, 400),
-                # Post-compaction Chinese output (12,029 UTF-8 bytes -> 607.25 tokens saved; middle-only Traceback!)
+                # Req 5 after compaction -> saves 0 from Output 1!
+                self._token_ev(15000, 14000, 100, 66500, 41912, 500),
+                # Post-compaction Chinese output + head_and_mid_err BEFORE Req 6 (anchors at pos=20000)
                 {
                     "timestamp": "2026-12-22T01:00:11Z",
                     "type": "response_item",
                     "payload": {"type": "function_call_output", "output": [{"type": "input_text", "text": cjk_mid_err}]},
                 },
-                # Output with FAILED in BOTH head & middle -> NOT counted as middle-only
                 {
                     "timestamp": "2026-12-22T01:00:12Z",
                     "type": "response_item",
                     "payload": {"type": "function_call_output", "output": head_and_mid_err},
                 },
-                # Req 5: prices both post-compaction outputs on fresh input
-                self._token_ev(20000, 10000, 100, 78000, 54000, 500),
+                # Req 6 (inp=20000): anchors both outputs at pos=20000, prices 0 on Req 6
+                self._token_ev(20000, 15000, 100, 86500, 56912, 600),
+                # Req 7 (cached=19000 <= pos=20000, cw=5000 > 0): prices both outputs at cache_write ($10/1M)!
+                self._token_ev(26000, 19000, 100, 112500, 75912, 700, cw=5000, tot_cw=5000),
             ]
             (sdir / "secret_session_name_01.jsonl").write_text(
                 "\n".join(json.dumps(e, ensure_ascii=False) for e in events_s1) + "\n", encoding="utf-8"
             )
 
-            # Session 2: cache_write_input_tokens > 0 prices first-request savings at cache_write rate ($10/1M for gpt-6.3-astra)
-            events_s2 = [
-                {"timestamp": "2026-12-22T02:00:00Z", "type": "turn_context", "payload": {"model": "gpt-6.3-astra"}},
-                {
-                    "timestamp": "2026-12-22T02:00:01Z",
-                    "type": "response_item",
-                    "payload": {"type": "custom_tool_call_output", "output": "z" * 23200},
-                },
-                self._token_ev(20000, 0, 100, 20000, 0, 100, cw=15000, tot_cw=15000),
-            ]
-            (sdir / "secret_session_name_02.jsonl").write_text(
-                "\n".join(json.dumps(e) for e in events_s2) + "\n", encoding="utf-8"
-            )
-
             rep = replay_codex_tool_limit.replay_codex_sessions(sdir)
             sem = rep["token_semantics"]
-            self.assertEqual(sem["dedup_requests"], 6)
+            self.assertEqual(sem["dedup_requests"], 7)
             self.assertEqual(sem["duplicate_token_count_skipped"], 1)
             self.assertEqual(sem["null_info_token_count_skipped"], 1)
             self.assertEqual(sem["nonzero_cache_write_requests"], 1)
             self.assertTrue(sem["input_includes_cache_read_confirmed"])
 
             to = rep["tool_outputs"]
-            self.assertEqual(to["total_tool_outputs"], 6)
+            self.assertEqual(to["total_tool_outputs"], 5)
             self.assertEqual(to["images_excluded"], 2)
-            self.assertEqual(to["compacted_events"], 1)
-            self.assertEqual(to["response_compaction_events"], 1)
-            self.assertEqual(to["by_limit"]["2000"]["outputs_truncated"], 4)
+            self.assertEqual(to["by_limit"]["2000"]["outputs_truncated"], 3)
             self.assertEqual(to["by_limit"]["2000"]["middle_only_error_word_boundary"], 1)
             self.assertEqual(to["by_limit"]["2000"]["middle_only_error_word_boundary_newly_hidden"], 1)
-            self.assertEqual(to["by_limit"]["4000"]["outputs_truncated"], 1)
 
+            # Verify exact math under real order:
+            # Output 1 (1000 tok):
+            #   Req 1: 0 (anchored at pos=10000)
+            #   Req 2 (cr=9984 <= 10000): +1000 fresh_input
+            #   Req 3 (cr=12928 > 10000): +1000 cache_read
+            #   Req 4 (cr=0 <= 10000):    +1000 fresh_input (cached=0 miss MUST bill at fresh input!)
+            #   Compaction -> Req 5: 0
+            # Post-compaction outputs (cjk_bytes + len(head_and_mid_err)):
+            #   Req 6: 0 (anchored at pos=20000)
+            #   Req 7 (cr=19000 <= 20000, cw=5000): priced at cache_write ($10/1M)
+            post_cw_toks = (cjk_bytes - 9600) / 4.0 + (len(head_and_mid_err.encode("utf-8")) - 9600) / 4.0
             t2 = rep["totals_by_limit"]["2000"]
-            expected_fresh_2000 = 1000.0 + (cjk_bytes - 9600) / 4.0 + (len(head_and_mid_err.encode("utf-8")) - 9600) / 4.0
-            self.assertAlmostEqual(t2["saved_first_input_tokens"], round(expected_fresh_2000, 2), places=2)
-            self.assertAlmostEqual(t2["saved_first_cache_write_tokens"], 3400.0, places=2)
-            self.assertAlmostEqual(t2["saved_cache_read_tokens"], 2000.0, places=2)
-            expected_usd_2000 = (expected_fresh_2000 * 8.0 + 3400.0 * 10.0 + 2000.0 * 0.40) / 1e6
-            self.assertAlmostEqual(t2["saved_cost_usd_upper_bound"], round(expected_usd_2000, 4), places=4)
-
-            t4 = rep["totals_by_limit"]["4000"]
-            self.assertAlmostEqual(t4["saved_first_cache_write_tokens"], 1000.0, places=2)
-            self.assertAlmostEqual(t4["saved_cost_usd_upper_bound"], 0.01, places=4)
+            self.assertAlmostEqual(t2["saved_fresh_input_tokens_4b"], 2000.0, places=2)
+            self.assertAlmostEqual(t2["saved_cache_read_tokens_4b"], 1000.0, places=2)
+            self.assertAlmostEqual(t2["saved_cache_write_tokens_4b"], round(post_cw_toks, 2), places=2)
+            expected_4b = (2000.0 * 8.0 + 1000.0 * 0.40 + post_cw_toks * 10.0) / 1e6
+            self.assertAlmostEqual(t2["saved_cost_usd_upper_bound"], round(expected_4b, 4), places=4)
+            # 3 B/tok same-cap sensitivity MUST equal exactly (4/3) * 4 B/tok savings
+            self.assertAlmostEqual(t2["sensitivity_3b_same_cap_usd"], round(expected_4b * (4.0 / 3.0), 4), places=4)
 
             md_zh = replay_codex_tool_limit.render_markdown(rep, lang="zh")
             md_en = replay_codex_tool_limit.render_markdown(rep, lang="en")
@@ -1205,33 +1205,88 @@ class TestExp02CodexToolLimitReplay(unittest.TestCase):
             self.assertNotIn("secret_prompt_xyz", blob)
             self.assertNotIn(str(sdir), blob)
 
-    def test_gate_verdict_switches_at_10_percent_threshold(self) -> None:
+    def test_archived_sessions_dedup_and_zst_failure_reporting(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="hf_exp02_arch_") as td:
+            root = Path(td)
+            sdir = root / "sessions"
+            adir = root / "archived_sessions"
+            sdir.mkdir()
+            adir.mkdir()
+
+            sess_lines = "\n".join(json.dumps(x) for x in [
+                {"timestamp": "2026-12-22T01:00:00Z", "type": "session_meta", "payload": {"id": "dup-sess-1"}},
+                {"timestamp": "2026-12-22T01:00:00Z", "type": "turn_context", "payload": {"model": "gpt-6.3-astra"}},
+                self._token_ev(10000, 0, 100, 10000, 0, 100),
+            ]) + "\n"
+            # Same session ID present in BOTH sessions/ and archived_sessions/ -> MUST count once!
+            (sdir / "s1.jsonl").write_text(sess_lines, encoding="utf-8")
+            (adir / "s1_copy.jsonl").write_text(sess_lines, encoding="utf-8")
+            # Corrupt .jsonl.zst -> MUST increment zst_decompress_failed_files (never silently skip!)
+            (adir / "corrupt.jsonl.zst").write_bytes(b"not-a-valid-zstd-frame-12345")
+
+            # If Python 3.14 stdlib compression.zstd is available, also test real .jsonl.zst decoding!
+            zst_valid_added = False
+            try:
+                from compression import zstd as stdlib_zstd  # type: ignore[import-not-found]
+
+                s2_lines = "\n".join(json.dumps(x) for x in [
+                    {"timestamp": "2026-12-22T01:05:00Z", "type": "session_meta", "payload": {"id": "zst-sess-2"}},
+                    {"timestamp": "2026-12-22T01:05:00Z", "type": "turn_context", "payload": {"model": "gpt-6.3-astra"}},
+                    self._token_ev(12000, 0, 100, 12000, 0, 100),
+                ]) + "\n"
+                with stdlib_zstd.open(adir / "s2.jsonl.zst", "wt", encoding="utf-8") as fh:
+                    fh.write(s2_lines)
+                zst_valid_added = True
+            except ImportError:
+                pass
+
+            rep = replay_codex_tool_limit.replay_codex_sessions(sdir, archived_sessions_dir=adir)
+            sc = rep["scan_summary"]
+            self.assertEqual(sc["duplicate_sessions_skipped"], 1)
+            self.assertEqual(sc["zst_decompress_failed_files"], 1)
+            if zst_valid_added:
+                self.assertEqual(sc["zst_files_decompressed"], 1)
+                self.assertEqual(sc["unique_sessions_scanned"], 2)
+                self.assertEqual(rep["token_semantics"]["dedup_requests"], 2)
+            else:
+                self.assertEqual(sc["unique_sessions_scanned"], 1)
+                self.assertEqual(rep["token_semantics"]["dedup_requests"], 1)
+
+    def test_gate_verdict_checks_both_4b_and_3b_against_10_percent_threshold(self) -> None:
         with tempfile.TemporaryDirectory(prefix="hf_exp02_gate_") as td:
+            # Case A: Both 4 B/tok and 3 B/tok < 10% -> STOP_NOT_WORTH_TUNING
             d_low = Path(td) / "low"
             d_low.mkdir()
             (d_low / "s.jsonl").write_text(
                 "\n".join(json.dumps(x) for x in [
                     {"timestamp": "2026-12-22T01:00:00Z", "type": "turn_context", "payload": {"model": "gpt-6.3-astra"}},
                     {"timestamp": "2026-12-22T01:00:01Z", "type": "response_item", "payload": {"type": "custom_tool_call_output", "output": "x" * 10000}},
-                    self._token_ev(100000, 0, 1000, 100000, 0, 1000),
+                    self._token_ev(50000, 0, 500, 50000, 0, 500),
+                    self._token_ev(52000, 0, 500, 102000, 0, 1000),
                 ]) + "\n",
                 encoding="utf-8",
             )
             r_low = replay_codex_tool_limit.replay_codex_sessions(d_low)
             self.assertEqual(r_low["gate_decision"]["verdict"], "STOP_NOT_WORTH_TUNING")
 
-            d_hi = Path(td) / "high"
-            d_hi.mkdir()
-            (d_hi / "s.jsonl").write_text(
+            # Case B: 4 B/tok ~8.4% (<10%) BUT 3 B/tok ~11.2% (>=10%) -> GATE_REACHED_STOP_AND_REPORT
+            d_mid = Path(td) / "mid"
+            d_mid.mkdir()
+            # Req1 (10000 in, 100 out) + Req2 (13000 in, 0 cr, 100 out) -> total fresh=23000 ($0.184), out=200 ($0.008) -> cost=$0.192
+            # Output 17,600 B -> saves 8,000 B = 2,000 tok (4B -> $0.016 = 8.33% < 10%) vs 2,666.67 tok (3B -> $0.0213 = 11.11% >= 10%)!
+            (d_mid / "s.jsonl").write_text(
                 "\n".join(json.dumps(x) for x in [
                     {"timestamp": "2026-12-22T01:00:00Z", "type": "turn_context", "payload": {"model": "gpt-6.3-astra"}},
-                    {"timestamp": "2026-12-22T01:00:01Z", "type": "response_item", "payload": {"type": "custom_tool_call_output", "output": "x" * 48000}},
-                    self._token_ev(12000, 0, 50, 12000, 0, 50),
+                    {"timestamp": "2026-12-22T01:00:01Z", "type": "response_item", "payload": {"type": "custom_tool_call_output", "output": "x" * 17600}},
+                    self._token_ev(10000, 0, 100, 10000, 0, 100),
+                    self._token_ev(13000, 0, 100, 23000, 0, 200),
                 ]) + "\n",
                 encoding="utf-8",
             )
-            r_hi = replay_codex_tool_limit.replay_codex_sessions(d_hi)
-            self.assertEqual(r_hi["gate_decision"]["verdict"], "PROCEED_TO_STEP2")
+            r_mid = replay_codex_tool_limit.replay_codex_sessions(d_mid)
+            self.assertLess(r_mid["gate_decision"]["limit_2000_4b_pct"], 10.0)
+            self.assertGreaterEqual(r_mid["gate_decision"]["limit_2000_3b_same_cap_pct"], 10.0)
+            self.assertEqual(r_mid["gate_decision"]["verdict"], "GATE_REACHED_STOP_AND_REPORT")
 
 
 if __name__ == "__main__":

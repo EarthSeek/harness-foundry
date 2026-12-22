@@ -51,7 +51,7 @@
 
 1. **`Git\bin` 入系统 PATH（排 `System32` 前）（`EV-H06`）**：仅在明确需要 Codex 调 Bash 且命中回落 `cmd.exe`（`#62995`/`#40328`/`#64717`）时评估。
 2. **MCP 工具白名单与启动超时区分**：对各 MCP 使用 `enabled_tools = [...]` 收窄工具集合；注意官方配置参考中每服务 **`startup_timeout_sec` 默认为 10 秒**，勿与其他阶段超时混淆。
-3. **`tool_output_token_limit` 拐点标定（`EV-T09` · [`ADR-010`](../decisions/ADR-010-exp02-codex-tool-output-token-limit.md)）**：控制单条工具输出存入历史的预算（`0.174.0` 模型目录可见 `10000` 条目，写入历史按 `×1.2` 约 `48,000` UTF-8 字节）；2026-12-22 EXP-02 第一步离线回放（`33` 会话 / `2,041` 去重请求）实测下调至 `2000` 理论节省上限仅 **`4.06%`**（`4000` 仅 `1.14%`）且新增 `16` 条中间报错截断风险，低于 `10%` 门槛已结项为 **不值得调，保持默认**。如其他团队日志结构不同，可先用 `python -B -X utf8 bench/replay_codex_tool_limit.py` 零成本自测。
+3. **`tool_output_token_limit` 拐点标定（`EV-T09` · [`ADR-010`](../decisions/ADR-010-exp02-codex-tool-output-token-limit.md)）**：控制单条工具输出存入历史的预算（`0.174.0` 模型目录可见 `10000` 条目，写入历史按 `×1.2` 约 `48,000` UTF-8 字节）；2026-12-22 EXP-02 第一步全量离线回放（`564` 文件 / `557` 独立会话含 `.jsonl.zst`、`12,076` 去重请求，`$729.26`）测得 `2000` 理论上限 **`14.66%`**（4 B/tok）/ **`19.55%`**（3 B/tok 同字节上限）且新增 `472` 条中间报错丢失风险，而 `2026-12-07` 本机优化后近期会话仅 **`3.97%`**（`gpt-6.3-astra` `3.33%`）；当前已达 `10%` 门槛并暂停报告待决定是否启动第二步付费实测，本机配置维持默认未改动。其他团队可先用 `python -B -X utf8 bench/replay_codex_tool_limit.py` 零成本自测。
 4. **长编译防空轮询与旧 `elevated` 代理冲突**：静默构建频现 `functions.wait` 可评估 `features.code_mode.default_exec_yield_time_ms`；若用旧 `elevated` 沙箱遇 `apply_patch` 代理故障（`#29072`/`#30964`），核查 `.sandbox/setup_marker.json` 中的 `proxy_ports`。
 
 ---
@@ -91,4 +91,4 @@
   - 完整结构审查 `%USERPROFILE%\.codex\config.toml`（零密钥输出）：旗舰模型与高思考强度配置完好未降级；唯一外部 `mcp_servers` 为 Desktop 内置捆绑的 `node_repl`（`startup_timeout_sec = 120`，保留不动）；项目白名单中**零 `\\wsl.localhost` 混挂**；`AGENTS.override.md` 不存在（无覆盖遮蔽）；
   - 已通过免管理员 NTFS Junction 将仓库 3 项实证 Skill（`windows-agent-preflight`、`wsl2-agent-preflight`、`windows-wsl-dual-track-routing`）零复制挂载至 `%USERPROFILE%\.agents\skills\`（与 DSH 共享标准用户目录）。
 - **Stage D 方案 C 定位确认（2026-12-07，[`WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](../WINDOWS_GUI_WSL2_BACKEND_STUDY.md) §二/§六）**：Codex Desktop `26.1201.5006.0` 完整保留于已 5/5 验通的 Windows 原生轨（`PS 7.6.10 LTS MSI` + `elevated` 沙箱 + `computer-use` + CC Switch 原生统计），暂不开启依赖 `/mnt/c` `automount=true` 且受 `#26149`/`#26766` 影响的全局 Desktop WSL 开关。
-- **后续按需验证（待审批）**：升级 OS 至 `26100.9278+` 后复核 MXC（EXP-02 已于 2026-12-22 第一步离线回放 `4.06% < 10%` 止损结项为不值得调，见 [`ADR-010`](../decisions/ADR-010-exp02-codex-tool-output-token-limit.md)）。
+- **后续按需验证（待审批）**：升级 OS 至 `26100.9278+` 后复核 MXC；EXP-02 第一步全量 557 会话回放达到 `10%` 门槛（`14.66%` / `19.55%`，但 `>=2026-12-07` 优化后仅 `3.97%`），已暂停报告待 Tyler 拍板是否进入第二步付费实测（见 [`ADR-010`](../decisions/ADR-010-exp02-codex-tool-output-token-limit.md)）。
