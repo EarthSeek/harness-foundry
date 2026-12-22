@@ -849,9 +849,15 @@ class TestUnifiedThreeStageCli(unittest.TestCase):
         self.assertIn("RIPGREP_CONFIG_PATH", by_id["step2_search"]["apply_cmd"])
         self.assertIn("Codex", by_id["step2_search"]["why"])
 
-        # 3. Step 3 MUST set core.fscache true and MUST NOT globally enable core.fsmonitor true (EV-CX01)
-        self.assertIn("git config --global core.fscache true", by_id["step3_encoding_git"]["apply_cmd"])
-        self.assertNotIn("core.fsmonitor true", by_id["step3_encoding_git"]["apply_cmd"])
+        # 3. Step 3 MUST set core.fscache true (state-preserving) and MUST NOT globally enable core.fsmonitor (EV-CX01)
+        self.assertIn("k='core.fscache';v='true'", by_id["step3_encoding_git"]["apply_cmd"])
+        self.assertIn("git config --global $p.k $p.v", by_id["step3_encoding_git"]["apply_cmd"])
+        self.assertNotIn("core.fsmonitor", by_id["step3_encoding_git"]["apply_cmd"])
+        self.assertIn("Remove-Item ('Env:' + $e.key)", by_id["step3_encoding_git"]["rollback"])
+
+        # 2b. Step 2 MUST back up & append to existing .ripgreprc without overwriting, and clear session $env: on rollback
+        self.assertIn(".hf-bak", by_id["step2_search"]["apply_cmd"])
+        self.assertIn("Remove-Item Env:RIPGREP_CONFIG_PATH", by_id["step2_search"]["rollback"])
 
         # 4. Step 4 MUST set UV_CACHE_DIR and install uv when missing
         self.assertIn("astral-sh.uv", by_id["step4_uv_rules"]["apply_cmd"])

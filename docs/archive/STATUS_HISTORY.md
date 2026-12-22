@@ -1,8 +1,51 @@
-# 历史会话与变更交接归档（Status History Archive: Sessions 01–28）
+# 历史状态与变更交接完整归档（Full `v2.5.0` `STATUS.md` Archive: Host State, Milestones, Open Items & Sessions 01–29）
 
-> 本文件完整无损归档自根目录 [`STATUS.md`](../../STATUS.md) 的历史会话记录（Session 01–28），用于将日常冷启动必读的 `STATUS.md` 控制在 1 页内、降低 Agent 冷启动新输入 Token 开销。
+> 本文件完整无损归档自 `main`（`v2.5.0` `9d37ea0`）时的根目录 [`STATUS.md`](../../STATUS.md) 全文（含旧本机状态摘要、完整里程碑表、开放议题与 Session 01–29 全文），用于在将根 `STATUS.md` 控制在 1 页内的同时确保零历史信息丢失。
 
 ---
+
+# 项目当前状态与交接台账（Project Status & Handoff Log）
+
+- **最后更新**：2026-12-21
+- **当前阶段**：**`v2.5.0` 已就绪 — 升级「单入口路由 + 分层归档」三大专题中枢（[`docs/TROUBLESHOOTING.md`](../../docs/TROUBLESHOOTING.md) / [`docs/AGENT_RULES_AND_CONSTRAINTS.md`](../../docs/AGENT_RULES_AND_CONSTRAINTS.md) / [`docs/AUTOMATION_AND_STANDARDS.md`](../../docs/AUTOMATION_AND_STANDARDS.md)）、修复 `preflight.ps1` 受限策略读取 `SecurityException` 并沉淀跨 4 端通用实证（`EV-CX01`～`EV-CX04` / `EV-OC01` / `EV-H19`）**
+- **当前负责人**：Antigravity（Project Lead）
+- **下一接力角色**：用户在 Hyper-V 干净 Win11 快照上直接对 `v2.5.0` 公开版开展真实轻量 Agent 盲测，回收一线交互观察
+- **宿主机与 Git 状态**：
+  - Windows 全局与 Harness 配置（P2-01～P2-30）：全部可逆项已落地并通过自动化验收（含 `PS 7.6.10 LTS MSI`、`C:\Tools\bin` 镜像 `rg`/`fd`/`uv`/`jq` + `opencode.cmd` 动态包装器、`C:\ProgramData\ripgrep\ripgreprc`、独立 Python/Node 目录与 Machine PATH 盘根清零、全部共享只读目录断继承收口并过负向 `PermissionError` 拒写实测、`UV_CACHE_DIR` 私有隔离、`.wslconfig` 启用 `autoMemoryReclaim=gradual` + `sparseVhd=true`、用户级零唤醒自愈哨兵 `\HarnessFoundry-Sentinel` 以及 4 项实证 Skill 跨 7 端免管理员 NTFS Junction 挂载），详见 [`docs/PHASE2_ROLLOUT_LOG.md`](../../docs/PHASE2_ROLLOUT_LOG.md) 与 [`ADR-008`](../../docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md)
+  - WSL2 公共底座与后端（W-01～W-09）：① 强隔离 `Ubuntu` 26.04（`dev` 无 `sudo`、`automount=false, interop=false, appendWindowsPath=false`、屏蔽 `ssh.socket` 仅绑 `127.0.0.1:2224` + `wsl-ssh-proxy`，冷启 `4,977.2 ms`/热连 `462.6 ms`/`SOCKS5_OK`）、`/etc/ripgreprc` 沙箱可见性修复（W-09）及 `pallets/flask` 真实项目默认沙箱全量 `pytest 494 passed in 3.14s` 验收；② 各发行版保持零改动隔离边界与完整 CLI 底座，详见 [`docs/wsl2-foundation/README.md`](../../docs/wsl2-foundation/README.md) & [`docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md`](../../docs/WINDOWS_GUI_WSL2_BACKEND_STUDY.md)
+  - 被动审计边界：遵循通用零副作用原则（不自动拉起交互式付费 CLI、不冷启休眠 WSL、不输出凭据）
+  - Windows 系统更新：`已由用户更新至 Win11 24H2 Build 26100.9711`（`>=26100.9278`，WSL `3.0.5.0` / Kernel `6.18.58.1-1`；已满足 Codex MXC 与 Antigravity AppContainer 系统前置，待另行评估）
+  - 本地与远端 Git 状态：**本地 `main` 分支已绑定并推送至公开仓库 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)**（repo-local 身份 `TaiTaiLe-Boxer`；`.gitignore` 排除 `local-snapshots/`，`.gitattributes` 保护原档与 `.sh` 换行符）
+
+---
+
+## 1. 阶段里程碑进度
+
+| 阶段 | 任务项 | 状态 | 产物与说明 |
+|---|---|---|---|
+| **Phase 0** | 项目初始化、原档归档、索引/台账/ADR 与交接单 | `Done` | 4 份原档 SHA-256 一致、R4 无损渲染、轻量架构落地 |
+| **Phase 0.5** | Codex 独立审查、快速复核与全部意见闭环 | `Done` | 闭环 B-01、B-02（独立复核通过）、CH-01～05、S-01～03 |
+| **Phase 1** | 本机纯被动只读基线清点（Bucket B1） | `Done` | [`docs/BASELINE_SNAPSHOT.md`](../../docs/BASELINE_SNAPSHOT.md) |
+| **Phase 1.5** | 授权后轻量核查（DSH CLI 配置树） | `Done` | 确认 DSH 运行时 `0.2.2-rc.1`、预设剪枝/压缩启用及 `DSH_PERMISSION_MODE` 默认回落风险 |
+| **Phase 2** | Stage A：Windows 全局优化全部 L1/L2（P2-01～P2-14） | `Done` | 14 项全部验证通过并附精确回退手册（[`docs/PHASE2_ROLLOUT_LOG.md`](../../docs/PHASE2_ROLLOUT_LOG.md)）：含 `PS 7.6.10 LTS MSI`、Git `longpaths`/`quotepath`、`.gitattributes`、同卷 `UV_CACHE_DIR=D:\.uv-cache`（快 `1.52×` 消告警） |
+| **Phase 3A/3B** | 本机零 API 成本实证基准与 `7.6.10 MSI` 兼容性闭环验证 | `Done` | [`docs/PHASE3A_EMPIRICAL_REPORT.md`](../../docs/PHASE3A_EMPIRICAL_REPORT.md)：Codex `elevated` 沙箱 `7.7.0` MSIX `Error 5` → 切 `7.6.10 LTS MSI` 后 **5/5 ExitCode `0`**（含裸 `pwsh.exe` 与沙箱 UTF-8 无损，记录 `ConstrainedLanguage`） |
+| **Phase 4** | Stage B：WSL2 公共基础环境优化、双盘 Linux `uv` 与跨 OS 实证 | `Done` | [`docs/wsl2-foundation/README.md`](../../docs/wsl2-foundation/README.md)、[`ADR-005`](../../docs/decisions/ADR-005-cross-harness-agent-skills-standard.md)、[`docs/SKILLS.md`](../../docs/SKILLS.md)：① `Ubuntu-24.04` 与 `Ubuntu` 26.04 公共底座全部落地（W-01～W-06，含 SHA-256 校验 `uv 0.13.13` 与关闭 `Ubuntu` `appendWindowsPath` 实测快 `37.2×`）；② 4,050 文件同语料实测 `ext4` 比 Win NTFS 快 **7.2×/10.3×**、比 `/mnt/d` 9P 快 **42.0×/106.0×**，`bwrap` 仅 `16.93ms`；③ 沉淀并双端实测验证 2 项跨 Harness Skill |
+| **Phase 5** | Stage C：六款 Harness 针对性深度优化与跨端 Skills 复用 | `Done` | [`docs/harnesses/README.md`](../../docs/harnesses/README.md) 及六端档案：DSH 设 `DSH_PERMISSION_MODE=workspace-write` 闭环默认全权限缺口并实证 `resolvePwshPath()` 命中 `7.6.10` MSI；核验 Antigravity `2.35.1`（`hooks.md` 边界）/ Codex `26.1201` / ZCode `4.1.2`（`v2/setting.json`）/ WorkBuddy `5.12.3`（实机目录 `~/.workbuddy/`、148 沙箱规则、`enableModelOptimization=false`）/ Claude 静态前置；免管理员 NTFS Junction 零复制挂载 Skills 覆盖全 6 端 + 双 WSL2 发行版 |
+| **Phase 6** | Stage D：Windows/Linux 优势互补、双轨正式方案与实机验收 | `Done (M1)` | 方案 A2+B+C、`pallets/flask` 沙箱 494/494 验收、`/etc/ripgreprc`（W-09）、CC Switch 14/14 步实库入账与 Skill #3 全部闭环 |
+| **Phase 7** | Stage E（[`ADR-007`](../../docs/decisions/ADR-007-agent-first-step-embedded-comparisons.md)）：Agent-First 结构 × 步骤内嵌对比 SVG × 真机 A/B Token 实证仓库 | `Done (v1.1.0 Public)` | 清理无关历史缓存陈列与花哨网页；新增 `llms.txt`、单入口引擎 `scripts/audit.py`、`scripts/render_visuals.py`、14 张纯中/纯英对比 SVG（`assets/charts/{zh,en}/`）、2 组真机 Codex (`gpt-6-luna`/`high`) 受控 A/B Token 实测及含中文翻译门禁的 CI 校验；已正式发布至公开仓库 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) |
+
+---
+
+## 2. 开放议题与待决策清单（Open Items）
+
+1. **[User-Interactive Verification] 跨 Harness 现场复验**：重启 WorkBuddy 验证 4 个 Skill 自然语言触发；重启 DSH Desktop 验证权限策略与执行体验；在 Codex GUI 允许网络后复验 `gh api repos/cli/cli --jq .full_name` 及沙箱内 `rg/fd/uv/jq` 与拒写边界。
+2. **[User-Observed] Claude Code 运行态观察**：静态前置（`CLAUDE_CODE_GIT_BASH_PATH`、`.bashrc` 4 行守卫实测 `__git*` `83→0`、`idleCompaction: false`）已就绪，遵循被动审计不自动拉起交互式 CLI 原则，由使用者在日常会话中按需验证。
+3. **[Optional / Future] Win11 `26100.9711` 新沙箱评估（Codex MXC / Antigravity AppContainer）与团队多机矩阵**：系统已达 `26100.9711`，后续可独立评估切换；同时通过 [`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry) 汇总多机实测。
+4. **[Optional / Paid-API] Phase 3C 实验（EXP-01C / EXP-02 / EXP-04 / EXP-05）**：日常实战后再视需要挑选真实任务配对，不盲烧额度。
+
+---
+
+## 3. 变更与会话交接日志（Session Log）
 
 ### 2026-12-07 — Session 01 ~ 05
 - 完成 Phase 0 初始化、Codex 独立审查与快速复核闭环（Phase 0.5）、Phase 1 纯被动清点（[`docs/BASELINE_SNAPSHOT.md`](../../docs/BASELINE_SNAPSHOT.md)）。
@@ -138,3 +181,10 @@
 
 - 完成本机 Codex 环境独立复测（原始本机快照已归档至 `.gitignore` 忽略目录 `local-snapshots/reviews/`，不入公开仓）并补充[证据台账](../../research/EVIDENCE_LEDGER.md)。记录 Git fsmonitor 跨身份管道拒绝、Git Bash 沙箱命名空间错误、编码、预检策略读取和 CLI 临时目录警告。
 - 由 Antigravity 在自身会话做跨端控制变量复核并分流通用公开沉淀与本机私有维护。
+
+### 2026-12-21 — Session 29（Project Lead: Antigravity — `v2.5.0` 单入口分层中枢、`preflight.ps1` 加固与跨 4 端通用实证沉淀）
+- **单入口路由 + 三大分层归档中枢**：新增 [`docs/TROUBLESHOOTING.md`](../../docs/TROUBLESHOOTING.md)（12 条高频故障症状直查表，覆盖 PowerShell/Codex 沙箱/OpenCode 无头编码/WSL2/Electron 包装器等）、[`docs/AGENT_RULES_AND_CONSTRAINTS.md`](../../docs/AGENT_RULES_AND_CONSTRAINTS.md)（`<100` 行双语 `AGENTS.md` 通用模板、4-Shell 语法红线与规则反模式）与 [`docs/AUTOMATION_AND_STANDARDS.md`](../../docs/AUTOMATION_AND_STANDARDS.md)（单一入口、声明式收敛、零唤醒哨兵、AAIF Skills、7 份 Draft 2020-12 Schema 与零跳过双 OS CI 全景架构），并同步挂载到 [`README.md`](../../README.md)、[`README.en.md`](../../README.en.md)、[`llms.txt`](../../llms.txt) 与 [`bench/validate_repo.py`](../../bench/validate_repo.py) 强制校验清单。
+- **工程脚本修复与跨端通用实证**：
+  - 修复 [`.agents/skills/windows-agent-preflight/scripts/preflight.ps1`](../../.agents/skills/windows-agent-preflight/scripts/preflight.ps1) 中 `Get-ExecutionPolicy -Scope CurrentUser` 在严格注册表受限会话抛 `SecurityException` 的边界，优雅降级输出 `unavailable_access_denied`（`EV-CX04`），并在 [`tests/test_harness_foundry.py`](../../tests/test_harness_foundry.py) 新增对应回归测试；
+  - 将 OpenCode Desktop 无头 `pwsh -NoProfile` 代码页受控实验（`EV-OC01`：实测 `CREATE_NO_WINDOW` 下即便写 `HKCU\Console\CodePage=65001` 仍返回 OEM 936，随即撤销注册表实验值，确认仅显式 `python -B -X utf8` 或行内 UTF-8 切换可靠）、Codex 沙箱与桌面宿主对照实证（`EV-CX01` `fsmonitor` 命名管道拒绝、`EV-CX02` MSYS2 `0xC0000022` 隔离边界）及 Electron `.desktop-bin\node.cmd` 行内管道转义陷阱（`EV-H19`）统一沉淀至 [`docs/harnesses/opencode.md`](../../docs/harnesses/opencode.md)、[`docs/harnesses/codex.md`](../../docs/harnesses/codex.md)、[`docs/harnesses/deepseek-harness.md`](../../docs/harnesses/deepseek-harness.md) 与 [`research/EVIDENCE_LEDGER.md`](../../research/EVIDENCE_LEDGER.md)。
+- **本机零 UAC 抛光与私有边界隔离**：本机隔离 `%USERPROFILE%\.local\bin` 过期 `uv 0.12.5` 副本（全端统一至 `0.13.13`）、通过 `%LOCALAPPDATA%\py.ini` 将 `py` 对齐至 `3.14.10`、设置 `git config --global core.autocrlf input`（全量附带备份与可运行回滚脚本）；同时完成本机桌面端私有配置同步与默认权限/剪枝恢复，并将 3 份含本机快照的审查文档迁入 `.gitignore` 忽略目录 `local-snapshots/reviews/`，保持公开仓零个人环境泄漏。

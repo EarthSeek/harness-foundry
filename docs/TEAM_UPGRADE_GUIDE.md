@@ -75,12 +75,12 @@ foreach ($v in 'PYTHONUTF8','PYTHONIOENCODING','RIPGREP_CONFIG_PATH','CLAUDE_COD
   ```
 - **Git 原生缓存、长路径与中文路径防转义**（仅补设 Step 0 中为 `unset` 的键，`EV-G05`）：
   ```powershell
-  git config --global core.fsmonitor true
   git config --global core.untrackedCache true
   git config --global core.fscache true
   git config --global core.longpaths true
   git config --global core.quotepath false
   ```
+  > **防踩坑（`EV-CX01`）**：**勿默认全局开启 `core.fsmonitor true`**（桌面端 `fsmonitor--daemon` 会在 Codex Windows 沙箱内报 `fsmonitor_ipc__send_query` 跨身份管道错误）；仅对非 Codex 主力仓按需 `git config --local core.fsmonitor true`。
 - **回退**：将 `ExecutionPolicy` 还原原值；对新增 Git 键执行 `git config --global --unset <key>`。
 
 > **一键用 AI Agent 自检**：可直接加载本仓库配套的跨 Harness Skill [`.agents/skills/windows-agent-preflight`](../.agents/skills/windows-agent-preflight/SKILL.md)（详见 [`SKILLS.md`](SKILLS.md)）零写入执行全部体检并生成个性化改造清单。
@@ -150,7 +150,7 @@ foreach ($v in 'PYTHONUTF8','PYTHONIOENCODING','RIPGREP_CONFIG_PATH','CLAUDE_COD
 
 ## P3 反模式排雷（全员禁止）
 
-1. **绝不装第三方 CLI 有损压缩插件/代理（RTK、Headroom、Caveman 等）**：多源实测账单持平或反涨 `+6.8%` 至 `+48.4%`（`EV-T02`）。
+1. **不作为通用方案推荐第三方 CLI 有损压缩插件/代理（RTK-ML / Headroom / 原版 RTK 等）**：PointFive（`arXiv:2607.12161`）实测 `RTK-ML` 净费用反涨 `+6.8%`、`Headroom` 反涨 `+48.4%`，原版 `RTK` 为 `-2.7%` 但置信区间跨零、统计不显著（`EV-T02`）。
 2. **绝不人为大幅压低自动上下文压缩阈值（如 65K–100K）**：实测任务成功率显著暴跌 `24.4 pp`（`EV-T03`）。
 3. **绝不为省钱把子任务或问答降级至低等级模型/低思考强度**：直接违背团队质量底线（`C-09`）。
 4. **绝不常驻挂载 30+ 工具重型图谱 MCP（如 36 工具 Serena）**：首轮白吃 11.4K+ 前缀且实测调用反增 42%（`EV-T08`）。

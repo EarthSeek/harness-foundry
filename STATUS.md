@@ -3,7 +3,7 @@
 - **最后更新**：2026-12-21
 - **当前分支 / 阶段**：PR 分支 `batch-a/plan-convergence-and-telemetry-audit`（基于 `v2.5.0` `9d37ea0`）— **批次 A：只读用量基线、Plan 0 待办收敛闭环、A/B 与 RTK 口径纠偏、`STATUS.md` 瘦身归档**
 - **当前负责人**：Antigravity（Project Lead）
-- **历史归档**：Session 01–28 完整无损记录已迁至 [`docs/archive/STATUS_HISTORY.md`](docs/archive/STATUS_HISTORY.md)（本文件保持约 1 页以降低冷启动新输入 Token 开销）
+- **历史归档**：`v2.5.0` 旧 `STATUS.md` 全文（含旧本机状态、完整里程碑表、待办与 Session 01–29）已完整无损归档至 [`docs/archive/STATUS_HISTORY.md`](docs/archive/STATUS_HISTORY.md)（本文件保持约 1 页以降低冷启动新输入 Token 开销）
 - **公开仓库**：[`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)（`main` 当前 `v2.5.0`；`research/raw/` 4 份原档 SHA-256 锁定未动）
 
 ---
@@ -37,4 +37,4 @@
 - **WinGet `wix` 实测确认（`EV-PS01`）**：本机实跑 `winget show --id Microsoft.PowerShell --version 7.6.10.0 --source winget --installer-type wix --scope machine` 返回 `RC=0`（指向 `PowerShell-7.6.10-win-x64.msi`，SHA-256 `7d8daea4...`）；`hf.py` 与 Playbook 改用该锁定命令，不自建下载器。
 - **Plan 0 收敛修复（`hf.py` / `audit.py`）**：补齐 `.ripgreprc` 写入与 `RIPGREP_CONFIG_PATH`、`core.fscache=true`、移除全局 `core.fsmonitor=true`（`EV-CX01`）、新增 `--target-repo` 避免误检本仓 `AGENTS.md`、去除 `verify_cmd` 对未生成 `baseline.json` 的依赖；新增隔离收敛/回滚回归单测与 `windows-latest` 干净环境 CI 实跑步骤。
 - **只读用量基线（`scripts/usage_baseline.py`）**：`mode=ro` 只读解析 CC Switch SQLite（零提示词导出、显式标注按公开价折算非实际账单），按模型拆解 Antigravity（8 模型单价比均 `20.0×`，高价模型命中率偏低致加权单价比 `21.01×`、整体命中 `92.18% < 95.46%` → 新输入折算费为缓存读 `1.78×`）；Codex 会话分析剔除全部图片项并仅统计截断后可见文本。
-- **口径纠偏与文档减负**：保留 `codex-ab-token-runs.json` 全部原始数值不变，补充 `n=1` 单对、Codex 10,000 token 截断与测试/推荐 `.ripgreprc` 差异说明并重绘 14 张 SVG；按 `arXiv:2607.12161` 更正 `EV-T02`（`RTK-ML +6.8%`、`Headroom +48.4%`、原版 `RTK -2.7%` 非显著）；无损归档 Session 01–28 至 `docs/archive/STATUS_HISTORY.md`，精简 `README.md` / `README.en.md` / `llms.txt`。
+- **PR #1 复核闭环（[`2026-12-21_pr1-batch-a-review.md`](handoffs/reviews/2026-12-21_pr1-batch-a-review.md)）**：`hf.py` `apply_cmd`/`rollback` 升级为先记录原值并备份 `.ripgreprc`（只追加缺项不覆盖、按差还原并清会话 `$env:`），收敛测试改为直接执行 `plan --json`（覆盖干净基线、自定义 `.ripgreprc`、合格 `.ripgreprc` 缺 `fd`、`git` 已有值 4 场景）；`usage_baseline.py` 区分 `-wal` 存在性切换 `mode=ro&immutable=1` 并补 WAL 零新增文件测试，核明 `gemini-4-carbon-high` `2026-12-01` 前 280 条被 CC Switch 回溯套新价高估 `\$28.17`（扣减后 `agy` `\$374.17`、新/缓比 `1.73×`），修正 Codex 会话历史前文本口径（去掉“未触及截断上限”推断）；同步修正 5 份历史文档的 `fsmonitor`/A/B/RTK 表述并把旧 `STATUS.md` 全文（含里程碑表/待办/本机状态/Session 29）补齐进归档。

@@ -35,7 +35,7 @@
 以下外部公开研究与大样本工程审计已给出清晰证据，本项目直接引用其结论与证据边界，不再重做同等规模重复实验：
 
 1. **HarnessTax（`arXiv:2612.05657`，7,092 次评测）**：Prompt Cache 主导成本、子 Agent 成本放大（3.0×–14.2×）、过早压缩（64.8K）致成功率跌 24.4 pp、原生 2,000-Token 截断降本 14%–26%。
-2. **PointFive（`arXiv:2607.12161`，2,848 次主分析） & JetBrains SkillsBench（425 组配对 A/B）**：证伪 RTK / RTK-ML / Headroom 等输出压缩插件（账单持平或反涨 +6.8% 至 +48.4%）。
+2. **PointFive（`arXiv:2607.12161`，2,848 次主分析） & JetBrains SkillsBench（425 组配对 A/B）**：不将有损 CLI 输出压缩代理作为通用降本方案推荐（PointFive 实测 `RTK-ML` 净费用反涨 `+6.8%`、`Headroom` 反涨 `+48.4%`，原版 `RTK` 为 `-2.7%` 且置信区间跨零、统计不显著，`EV-T02`）。
 3. **ETH Zurich（`arXiv:2602.11988v3`）、Lulla et al.（`arXiv:2601.20404`）、Xu & Wu（`arXiv:2610.30571`）、Jaroslawicz et al.（`arXiv:2507.11538`）**：确立极简指令文件原则与“代码优先于文档”一句话防毒化铁律。
 4. **BFCL v4 PTC 研究（`arXiv:2608.06370`）**：划定 PTC 高扇出收益区与单步查询/弱模型退化红线。
 5. **Google Antigravity 324 会话 Windows 审计（Google AI Developers Forum `#207027` / `#206971`）**：量化 Windows PS 5.1 试错、`ExecutionPolicy` 拦截、缺少 `rg`/`fd` 与同步安全审查耗时（注意单机单 Harness 边界）。

@@ -7,7 +7,9 @@ Safety & Privacy Guarantees:
   - Explicitly distinguishes CC Switch public-rate USD estimates (`*_session` logs x price table)
     from actual cloud API invoices or subscription deductions.
   - Excludes image payloads (`input_image` / `image_url` / `data:image/...`) when analyzing
-    Codex session tool outputs, measuring only post-truncation text delivered to the model.
+    Codex session tool outputs. Note: Codex session JSONL records tool output text before
+    final model-context truncation (~48 KB / ~10k token cap), so JSONL char counts are NOT
+    guaranteed equal to the final truncated length seen by the model.
 
 Usage:
   python -B -X utf8 scripts/usage_baseline.py --lang zh
@@ -35,11 +37,17 @@ DEFAULT_DB_PATH = Path.home() / ".cc-switch" / "cc-switch.db"
 DEFAULT_CODEX_SESSIONS_DIR = Path.home() / ".codex" / "sessions"
 
 
+def _sqlite_readonly_uri(db_path: Path) -> str:
+    resolved = db_path.resolve()
+    wal_path = Path(f"{resolved}-wal")
+    query = "mode=ro" if wal_path.is_file() else "mode=ro&immutable=1"
+    return f"{resolved.as_uri()}?{query}"
+
+
 def _open_readonly_sqlite(db_path: Path) -> sqlite3.Connection:
     if not db_path.is_file():
         raise FileNotFoundError(f"CC Switch SQLite database not found: {db_path}")
-    uri = f"{db_path.resolve().as_uri()}?mode=ro"
-    return sqlite3.connect(uri, uri=True)
+    return sqlite3.connect(_sqlite_readonly_uri(db_path), uri=True)
 
 
 def _fresh_tokens(input_tokens: int, cache_read_tokens: int, semantics: int | None) -> int:
@@ -213,6 +221,75 @@ def analyze_cc_switch_db(
                 m["output_cost_usd"] += oc_f
                 m["total_cost_usd"] += tc_f
 
+        # Date-split pricing check for gemini-4-carbon-high (pre-2026-12-01: $2/$0.10/$10 vs >=2026-12-01: $4/$0.20/$20)
+        carbon_date_split: list[dict[str, Any]] = []
+        carbon_overestimate_usd = 0.0
+        carbon_overestimate_in_usd = 0.0
+        carbon_overestimate_cr_usd = 0.0
+        if detail_app == "agy" and ts_col:
+            dec1_ts = int(datetime(2026, 12, 1, 0, 0, 0, tzinfo=timezone.utc).timestamp())
+            split_where = f"WHERE app_type = 'agy' AND COALESCE(model, request_model, '') = 'gemini-4-carbon-high'"
+            split_params: list[Any] = [dec1_ts]
+            if cutoff_ts is not None:
+                split_where += f" AND {ts_col} >= ?"
+                split_params.append(cutoff_ts)
+            for r in cur.execute(
+                f"""
+                SELECT
+                    CASE WHEN {ts_col} < ? THEN '<2026-12-01' ELSE '>=2026-12-01' END AS period,
+                    COUNT(*) AS n,
+                    SUM(COALESCE(input_tokens, 0)) AS inp,
+                    SUM(COALESCE(cache_read_tokens, 0)) AS cr,
+                    SUM(COALESCE(output_tokens, 0)) AS outp,
+                    SUM(COALESCE(input_cost_usd, 0.0)) AS ic,
+                    SUM(COALESCE(cache_read_cost_usd, 0.0)) AS crc,
+                    SUM(COALESCE(output_cost_usd, 0.0)) AS oc,
+                    SUM(COALESCE(total_cost_usd, 0.0)) AS tc
+                FROM proxy_request_logs
+                {split_where}
+                GROUP BY period
+                ORDER BY period
+                """,
+                tuple(split_params),
+            ).fetchall():
+                period, n, inp, cr, outp, ic, crc, oc, tc = r
+                in_rate = (ic * 1e6 / inp) if inp > 0 else 0.0
+                cr_rate = (crc * 1e6 / cr) if cr > 0 else 0.0
+                out_rate = (oc * 1e6 / outp) if outp > 0 else 0.0
+                exp_in_r, exp_cr_r, exp_out_r = (2.0, 0.10, 10.0) if period == "<2026-12-01" else (4.0, 0.20, 20.0)
+                exp_ic = inp * exp_in_r / 1e6
+                exp_crc = cr * exp_cr_r / 1e6
+                exp_oc = outp * exp_out_r / 1e6
+                exp_tc = exp_ic + exp_crc + exp_oc
+                over_tc = tc - exp_tc
+                if period == "<2026-12-01" and over_tc > 0.01:
+                    carbon_overestimate_usd = round(over_tc, 4)
+                    carbon_overestimate_in_usd = round(ic - exp_ic, 4)
+                    carbon_overestimate_cr_usd = round(crc - exp_crc, 4)
+                carbon_date_split.append(
+                    {
+                        "model": "gemini-4-carbon-high",
+                        "period": period,
+                        "requests": int(n),
+                        "fresh_tokens": int(inp),
+                        "cache_read_tokens": int(cr),
+                        "output_tokens": int(outp),
+                        "recorded_rates_usd_per_1m": {
+                            "fresh": round(in_rate, 4),
+                            "cache_read": round(cr_rate, 4),
+                            "output": round(out_rate, 4),
+                        },
+                        "expected_rates_usd_per_1m": {
+                            "fresh": exp_in_r,
+                            "cache_read": exp_cr_r,
+                            "output": exp_out_r,
+                        },
+                        "recorded_total_usd": round(tc, 4),
+                        "expected_total_usd": round(exp_tc, 4),
+                        "overestimate_usd": round(over_tc, 4),
+                    }
+                )
+
         # Read historical usage_daily_rollups range (metadata only, separate from proxy_request_logs)
         rollups_summary: list[dict[str, Any]] = []
         if "usage_daily_rollups" in tables:
@@ -381,6 +458,26 @@ def analyze_cc_switch_db(
         "detail_app": detail_app,
         "detail_models": models_list,
         "detail_explanation": detail_explanation,
+        "carbon_date_split": carbon_date_split,
+        "carbon_overestimate_summary": (
+            {
+                "overestimate_total_usd": carbon_overestimate_usd,
+                "overestimate_input_usd": carbon_overestimate_in_usd,
+                "overestimate_cache_read_usd": carbon_overestimate_cr_usd,
+                "adjusted_detail_app_total_usd": round(detail_summary["total_cost_usd"] - carbon_overestimate_usd, 4),
+                "adjusted_detail_app_fresh_to_cache_ratio": (
+                    round(
+                        (detail_summary["input_cost_usd"] - carbon_overestimate_in_usd)
+                        / (detail_summary["cache_read_cost_usd"] - carbon_overestimate_cr_usd),
+                        2,
+                    )
+                    if (detail_summary["cache_read_cost_usd"] - carbon_overestimate_cr_usd) > 0
+                    else None
+                ),
+            }
+            if (detail_summary and carbon_overestimate_usd > 0)
+            else None
+        ),
         "historical_daily_rollups": rollups_summary,
     }
 
@@ -482,13 +579,14 @@ def analyze_codex_text_outputs(sessions_dir: Path) -> dict[str, Any]:
         "over_40k_chars_count": len(over_40k),
         "note_zh": (
             "已剔除 input_image / image_url / data:image base64 图片负载；"
-            "统计对象为 Codex 会话日志中模型实际接收到的文本字段（含 Codex 原生截断后的长度），"
-            "不代表直接等同端到端账单降幅。"
+            "注意：Codex 会话 JSONL 保存的是写入会话历史前的工具输出文本，不等同于截断后模型最终看到的长度"
+            "（Codex 送模前约存在 48,000 字节 / 10,000 token 上限），且字符占比不等同端到端账单降幅。"
         ),
         "note_en": (
-            "Excludes input_image / image_url / data:image base64 payloads; measures text fields "
-            "recorded in Codex session logs (post-truncation text visible to the model). "
-            "Char share is NOT a direct end-to-end billing reduction percentage."
+            "Excludes input_image / image_url / data:image base64 payloads. "
+            "Note: Codex session JSONL stores tool output text prior to final model-context truncation "
+            "(~48,000 bytes / ~10,000-token cap), so JSONL length is NOT guaranteed equal to what the model "
+            "ultimately saw, and char share is NOT a direct end-to-end billing reduction."
         ),
     }
 
@@ -590,13 +688,55 @@ def render_markdown(report: dict[str, Any], codex_stats: dict[str, Any] | None, 
                     f"(`${exp['fresh_cost_usd']:.2f}`) is **`{exp['fresh_to_cache_cost_ratio']}×`** cache-read cost (`${exp['cache_read_cost_usd']:.2f}`)."
                 )
 
+    if report.get("carbon_date_split"):
+        if zh:
+            lines.append("\n#### `gemini-4-carbon-high` 调价日期分界核查（`2026-12-01` 前 `$2/$0.10/$10` vs 后 `$4/$0.20/$20`）\n")
+            lines.append("| 区间 | 请求数 | 新输入 / 缓存读 / 输出 Tok | CC Switch 记录单价 | 对应期公开单价 | 记录 USD | 按期折算 USD | 差额（高估） |")
+            lines.append("|---|---:|---|---|---|---:|---:|---:|")
+        else:
+            lines.append("\n#### `gemini-4-carbon-high` Pricing Date-Split Check (`<2026-12-01` `$2/$0.10/$10` vs `>=2026-12-01` `$4/$0.20/$20`)\n")
+            lines.append("| Period | Reqs | Fresh / Cache Read / Output Tok | Recorded Rates | Expected Rates | Recorded USD | Expected USD | Overestimate |")
+            lines.append("|---|---:|---|---|---|---:|---:|---:|")
+        for sp in report["carbon_date_split"]:
+            rr = sp["recorded_rates_usd_per_1m"]
+            er = sp["expected_rates_usd_per_1m"]
+            ov = 0.0 if abs(sp["overestimate_usd"]) < 0.005 else sp["overestimate_usd"]
+            ov_str = f"+${ov:.2f}" if ov > 0 else (f"-${abs(ov):.2f}" if ov < 0 else "$0.00")
+            lines.append(
+                f"| `{sp['period']}` | {sp['requests']:,} | "
+                f"{sp['fresh_tokens']:,} / {sp['cache_read_tokens']:,} / {sp['output_tokens']:,} | "
+                f"${rr['fresh']:.2f}/${rr['cache_read']:.2f}/${rr['output']:.2f} | "
+                f"${er['fresh']:.2f}/${er['cache_read']:.2f}/${er['output']:.2f} | "
+                f"${sp['recorded_total_usd']:.2f} | ${sp['expected_total_usd']:.2f} | "
+                f"{ov_str} |"
+            )
+        cov = report.get("carbon_overestimate_summary")
+        if cov:
+            if zh:
+                lines.append(
+                    f"\n> **回溯定价高估提示**：CC Switch 对 `2026-12-01` 前的旧请求套用了涨价后 `$4/$0.20/$20` 单价，"
+                    f"共高估 **`${cov['overestimate_total_usd']:.2f}`**（新输入 `+${cov['overestimate_input_usd']:.2f}` / "
+                    f"缓存读 `+${cov['overestimate_cache_read_usd']:.2f}`）；扣减后 `{report['detail_app']}` 公开价折算合计 **`${cov['adjusted_detail_app_total_usd']:.2f}`**，"
+                    f"新输入/缓存读费用比为 **`{cov['adjusted_detail_app_fresh_to_cache_ratio']}×`**。"
+                )
+            else:
+                lines.append(
+                    f"\n> **Retroactive Pricing Overestimate**: CC Switch applied post-Dec-1 `$4/$0.20/$20` rates to pre-Dec-1 requests, "
+                    f"overestimating by **`${cov['overestimate_total_usd']:.2f}`** (`+${cov['overestimate_input_usd']:.2f}` fresh / "
+                    f"`+${cov['overestimate_cache_read_usd']:.2f}` cache read); adjusted `{report['detail_app']}` estimate is "
+                    f"**`${cov['adjusted_detail_app_total_usd']:.2f}`** (fresh/cache-read cost ratio **`{cov['adjusted_detail_app_fresh_to_cache_ratio']}×`**)."
+                )
+
     if codex_stats and codex_stats.get("found"):
         if zh:
-            lines.append("\n### Codex 工具文本输出长度分布（已排除图片，按截断后记录文本计算）\n")
+            lines.append("\n### Codex 工具文本输出长度分布（已排除图片；会话历史前文本）\n")
+        else:
+            lines.append("\n### Codex Tool Text-Output Length Distribution (Images Excluded; Pre-History-Truncation Text)\n")
+        if zh:
             lines.append(
                 f"- 扫描会话 `{codex_stats['sessions_scanned']}` 份 · 文本输出 `{codex_stats['tool_outputs']:,}` 条 · "
                 f"已排除图片项 `{codex_stats['images_excluded']}` 条（`{codex_stats['image_bytes_excluded']:,}` 字节） · "
-                f"含原生截断标记 `{codex_stats.get('truncation_markers_seen', 0)}` 条"
+                f"含截断标记 `{codex_stats.get('truncation_markers_seen', 0)}` 条"
             )
             if codex_stats["tool_outputs"] > 0:
                 lines.append(
@@ -606,19 +746,18 @@ def render_markdown(report: dict[str, Any], codex_stats: dict[str, Any] | None, 
                 )
                 lines.append(
                     f"- 超过 `8,000` 字符（约 2k token）：`{codex_stats['over_8k_chars_count']}` 次"
-                    f"（占调用 `{codex_stats['over_8k_chars_pct_calls']}%`，占可见文本字符 `{codex_stats['over_8k_chars_share_pct']}%`）"
+                    f"（占调用 `{codex_stats['over_8k_chars_pct_calls']}%`，占记录文本字符 `{codex_stats['over_8k_chars_share_pct']}%`）"
                 )
                 lines.append(
                     f"- 超过 `16,000` 字符（约 4k token）：`{codex_stats['over_16k_chars_count']}` 次"
-                    f"（占调用 `{codex_stats['over_16k_chars_pct_calls']}%`，占可见文本字符 `{codex_stats['over_16k_chars_share_pct']}%`）"
+                    f"（占调用 `{codex_stats['over_16k_chars_pct_calls']}%`，占记录文本字符 `{codex_stats['over_16k_chars_share_pct']}%`）"
                 )
                 lines.append(f"- **说明**：{codex_stats['note_zh']}")
         else:
-            lines.append("\n### Codex Tool Text-Output Length Distribution (Images Excluded, Post-Truncation Text)\n")
             lines.append(
                 f"- Sessions scanned: `{codex_stats['sessions_scanned']}` · Tool outputs: `{codex_stats['tool_outputs']:,}` · "
                 f"Excluded images: `{codex_stats['images_excluded']}` (`{codex_stats['image_bytes_excluded']:,}` bytes) · "
-                f"Native truncation markers seen: `{codex_stats.get('truncation_markers_seen', 0)}`"
+                f"Truncation markers seen: `{codex_stats.get('truncation_markers_seen', 0)}`"
             )
             if codex_stats["tool_outputs"] > 0:
                 lines.append(
@@ -628,11 +767,11 @@ def render_markdown(report: dict[str, Any], codex_stats: dict[str, Any] | None, 
                 )
                 lines.append(
                     f"- Over `8,000` chars (~2k tok): `{codex_stats['over_8k_chars_count']}` calls "
-                    f"(`{codex_stats['over_8k_chars_pct_calls']}%` of calls, `{codex_stats['over_8k_chars_share_pct']}%` of visible text chars)"
+                    f"(`{codex_stats['over_8k_chars_pct_calls']}%` of calls, `{codex_stats['over_8k_chars_share_pct']}%` of logged text chars)"
                 )
                 lines.append(
                     f"- Over `16,000` chars (~4k tok): `{codex_stats['over_16k_chars_count']}` calls "
-                    f"(`{codex_stats['over_16k_chars_pct_calls']}%` of calls, `{codex_stats['over_16k_chars_share_pct']}%` of visible text chars)"
+                    f"(`{codex_stats['over_16k_chars_pct_calls']}%` of calls, `{codex_stats['over_16k_chars_share_pct']}%` of logged text chars)"
                 )
                 lines.append(f"- **Note**: {codex_stats['note_en']}")
 

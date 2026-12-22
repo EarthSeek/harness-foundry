@@ -1,6 +1,6 @@
 # AI Rules & High-Frequency Guardrails Hub / AI 规则与高频约束入口
 
-> **核心实证**：受控真机 A/B 2（`codex-ab-token-runs.json`）证明，将 380 行过时规则 + 无 `.ripgreprc` 精简为 **5 条防毒化规则（<100 行）+ `.ripgreprc`** 后，同一任务新增输入 Token **直降 63.2%**、推理 Token **暴降 89.2%**、耗时 **-30.9%**，且外部单测门禁 100% 通过。
+> **实证口径说明**：精简指令文件防毒化原则基于多源大样本研究（`EV-T05`：冗长自动生成规则反增 20%–23% 成本）；本仓另留有一组 `n=1` 单对多变量实测记录（[`codex-ab-token-runs.json`](../data/comparisons/codex-ab-token-runs.json)，同时改动了 380 行过时规则与含 `web/dist`/`vendor` 排除的测试专用 `.ripgreprc`，且 Codex 单条输出存在 10,000 token 截断），仅作排雷案例参考，**不作为通用 Token 降幅承诺**。
 
 ---
 
@@ -57,6 +57,6 @@
 ## 3. P3 严禁反模式（经大样本实证，绝不踩坑）
 
 1. **不作为通用方案引入有损 CLI 输出压缩代理（RTK-ML / Headroom / RTK）**：PointFive（`arXiv:2607.12161`）实测 `RTK-ML` 净费用反涨 `+6.8%`、`Headroom` 反涨 `+48.4%`，原版 `RTK` 仅 `-2.7%` 且统计不显著（置信区间跨零，`EV-T01`～`EV-T03`）。
-2. **禁止保留删掉 `--max-columns=150 --max-columns-preview` 的裸 `rg`**：实证会一次灌入 `750+ KB` 压缩前端噪音；预览标记会明确告知截断，绝非静默丢信息。
+2. **建议为 `rg` 配置 `--max-columns=150 --max-columns-preview`（同时配合 `.gitignore` 排除构建产物目录）**：可避免单条压缩文件匹配产生数百 KB 原始终端输出（即便 Codex 会在送模前做约 10,000 token / 40 KB 截断，提前限行宽仍可减少截断前噪音与有效匹配丢失）；预览标记会明确提示截断而非静默丢信息。
 3. **禁止降级优化**：不降模型等级、不降思考强度、不关 Windows Defender、不以 `danger-full-access` 绕过沙箱报错。
 4. **延伸入口**：多 Agent 协作分工见 [AGENT_COLLABORATION_SYSTEM.md](AGENT_COLLABORATION_SYSTEM.md)；5 场景一键提示词见 [AGENT_SELF_AUDIT_PROMPT.md](AGENT_SELF_AUDIT_PROMPT.md)。

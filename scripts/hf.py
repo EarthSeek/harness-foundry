@@ -643,30 +643,63 @@ def build_progressive_plan(
             "verify_cmd": diag_verify,
         })
 
-    # 2. Step 3 (user, Zero-UAC): UTF-8 & Git hygiene (sets core.fscache; avoids global core.fsmonitor per EV-CX01)
+    # 2. Step 3 (user, Zero-UAC): UTF-8 & Git hygiene (state-preserving; sets core.fscache; avoids global core.fsmonitor per EV-CX01)
     s3 = st["step3_encoding_git"]
     if s3["checks_passed"] < s3["checks_total"]:
-        step3_cmds: list[str] = []
-        if not s3.get("git_fscache_true"):
-            step3_cmds.append("git config --global core.fscache true")
-        step3_cmds.append("git config --global core.untrackedCache true")
-        if not s3.get("git_longpaths_true"):
-            step3_cmds.append("git config --global core.longpaths true")
-        if not s3.get("git_quotepath_false"):
-            step3_cmds.append("git config --global core.quotepath false")
-        if not s3.get("pythonutf8"):
-            step3_cmds.extend([
-                "[Environment]::SetEnvironmentVariable('PYTHONUTF8','1','User')",
-                "$env:PYTHONUTF8 = '1'",
-                "[Environment]::SetEnvironmentVariable('PYTHONIOENCODING','utf-8','User')",
-                "$env:PYTHONIOENCODING = 'utf-8'",
-            ])
+        step3_apply = "\n".join([
+            "$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }",
+            "$stFile = Join-Path $homeDir '.hf-state-step3_encoding_git.json'",
+            "$persistUser = ($env:OS -eq 'Windows_NT' -and $env:HF_PROCESS_ENV_ONLY -ne '1')",
+            "$changedGit = @()",
+            "$changedEnv = @()",
+            "foreach ($p in @(@{k='core.fscache';v='true'},@{k='core.untrackedCache';v='true'},@{k='core.longpaths';v='true'},@{k='core.quotepath';v='false'})) {",
+            "  $orig = git config --global --get $p.k 2>$null",
+            "  $existed = ($LASTEXITCODE -eq 0)",
+            "  if (-not ($existed -and (([string]$orig).Trim().ToLower() -eq $p.v))) {",
+            "    $changedGit += @{key=$p.k; existed=$existed; orig=([string]$orig)}",
+            "    git config --global $p.k $p.v",
+            "  }",
+            "}",
+            "foreach ($e in @(@{k='PYTHONUTF8';v='1'},@{k='PYTHONIOENCODING';v='utf-8'})) {",
+            "  $ou = if ($persistUser) { [Environment]::GetEnvironmentVariable($e.k,'User') } else { $null }",
+            "  $op = [Environment]::GetEnvironmentVariable($e.k,'Process')",
+            "  $nu = ($persistUser -and $ou -ne $e.v)",
+            "  $np = ($op -ne $e.v)",
+            "  if ($nu -or $np) {",
+            "    $changedEnv += @{key=$e.k; user_changed=$nu; orig_user=$ou; proc_changed=$np; orig_proc=$op}",
+            "    if ($nu) { [Environment]::SetEnvironmentVariable($e.k,$e.v,'User') }",
+            "    if ($np) { [Environment]::SetEnvironmentVariable($e.k,$e.v,'Process') }",
+            "  }",
+            "}",
+            "[System.IO.File]::WriteAllText($stFile, (@{changed_git=@($changedGit); changed_env=@($changedEnv)} | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))",
+        ])
+        step3_rollback = "\n".join([
+            "$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }",
+            "$stFile = Join-Path $homeDir '.hf-state-step3_encoding_git.json'",
+            "$persistUser = ($env:OS -eq 'Windows_NT' -and $env:HF_PROCESS_ENV_ONLY -ne '1')",
+            "if (Test-Path -LiteralPath $stFile) {",
+            "  $st = [System.IO.File]::ReadAllText($stFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json",
+            "  foreach ($g in @($st.changed_git)) {",
+            "    if ($null -eq $g -or -not $g.key) { continue }",
+            "    if ($g.existed) { git config --global $g.key $g.orig } else { git config --global --unset $g.key }",
+            "  }",
+            "  foreach ($e in @($st.changed_env)) {",
+            "    if ($null -eq $e -or -not $e.key) { continue }",
+            "    if ($e.user_changed -and $persistUser) { [Environment]::SetEnvironmentVariable($e.key, $e.orig_user, 'User') }",
+            "    if ($e.proc_changed) {",
+            "      if ($null -eq $e.orig_proc) { Remove-Item ('Env:' + $e.key) -ErrorAction SilentlyContinue }",
+            "      else { [Environment]::SetEnvironmentVariable($e.key, $e.orig_proc, 'Process') }",
+            "    }",
+            "  }",
+            "  Remove-Item -LiteralPath $stFile -ErrorAction SilentlyContinue",
+            "}",
+        ])
         step3_why = (
-            "消除中文 Windows 代码页 936 乱码、Git 中文文件名转义与大仓扫描卡顿；"
+            "先记录原值再设置 Git 缓存与 UTF-8 编码，回滚仅撤销本次实际改动项并恢复原值与当前会话 $env:；"
             "不默认全局开启 core.fsmonitor（EV-CX01 实测其会在 Codex Windows 沙箱报命名管道错误，非 Codex 仓库可按需 repo-local 开启）。"
             if zh
             else (
-                "Eliminates CP936 garbled CJK output, Git filename escaping, and slow filesystem caching; "
+                "Records original values before setting Git cache and UTF-8 encoding; rollback reverts only keys modified in this run and restores session $env:; "
                 "intentionally omits global core.fsmonitor=true (EV-CX01: breaks inside Codex Windows sandbox; opt-in repo-local on non-Codex repos)."
             )
         )
@@ -679,35 +712,88 @@ def build_progressive_plan(
             "title": pb_txt("WIN-L1-02", "title", "UTF-8 Encoding & Git Cache Hygiene"),
             "why": step3_why,
             "check_cmd": "git config --global --get-regexp 'core\\.(fscache|untrackedCache|longpaths|quotepath)'",
-            "apply_cmd": "\n".join(step3_cmds),
-            "rollback": (
-                "git config --global --unset core.fscache; git config --global --unset core.untrackedCache; "
-                "git config --global --unset core.longpaths; git config --global --unset core.quotepath; "
-                "[Environment]::SetEnvironmentVariable('PYTHONUTF8',$null,'User'); "
-                "[Environment]::SetEnvironmentVariable('PYTHONIOENCODING',$null,'User')"
-            ),
+            "apply_cmd": step3_apply,
+            "rollback": step3_rollback,
             "verify_cmd": diag_verify,
         })
 
-    # 3. Step 2 (user + optional admin mirror): rg / fd / .ripgreprc
+    # 3. Step 2 (user + optional admin mirror): rg / fd / .ripgreprc (backup + append-only, never overwrite)
     s2 = st["step2_search"]
     if s2["checks_passed"] < s2["checks_total"]:
-        step2_cmds: list[str] = []
+        step2_lines = [
+            "$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }",
+            "$stFile = Join-Path $homeDir '.hf-state-step2_search.json'",
+            "$persistUser = ($env:OS -eq 'Windows_NT' -and $env:HF_PROCESS_ENV_ONLY -ne '1')",
+            "$installedPkgs = @()",
+            "$rgCfgMod = $false; $rgCfgExisted = $false; $rgCfgPath = ''; $rgCfgBak = ''",
+            "$rgEnvUserMod = $false; $rgEnvProcMod = $false; $origUserRgEnv = $null; $origProcRgEnv = $null",
+        ]
         if not s2.get("rg_found"):
-            step2_cmds.append(
-                "winget install --id BurntSushi.ripgrep.MSVC --accept-source-agreements --accept-package-agreements"
-            )
-        if not s2.get("fd_found"):
-            step2_cmds.append(
-                "winget install --id sharkdp.fd --accept-source-agreements --accept-package-agreements"
-            )
-        if not s2.get("ripgreprc_max_columns"):
-            step2_cmds.extend([
-                "$rgCfg = Join-Path $env:USERPROFILE '.ripgreprc'",
-                "[System.IO.File]::WriteAllText($rgCfg, \"--max-columns=150`n--max-columns-preview`n--smart-case`n\", [System.Text.UTF8Encoding]::new($false))",
-                "[Environment]::SetEnvironmentVariable('RIPGREP_CONFIG_PATH', $rgCfg, 'User')",
-                "$env:RIPGREP_CONFIG_PATH = $rgCfg",
+            step2_lines.extend([
+                "winget install --id BurntSushi.ripgrep.MSVC --accept-source-agreements --accept-package-agreements",
+                "if ($LASTEXITCODE -eq 0) { $installedPkgs += 'BurntSushi.ripgrep.MSVC' }",
             ])
+        if not s2.get("fd_found"):
+            step2_lines.extend([
+                "winget install --id sharkdp.fd --accept-source-agreements --accept-package-agreements",
+                "if ($LASTEXITCODE -eq 0) { $installedPkgs += 'sharkdp.fd' }",
+            ])
+        if not s2.get("ripgreprc_max_columns"):
+            step2_lines.extend([
+                "$origUserRgEnv = if ($persistUser) { [Environment]::GetEnvironmentVariable('RIPGREP_CONFIG_PATH','User') } else { $null }",
+                "$origProcRgEnv = [Environment]::GetEnvironmentVariable('RIPGREP_CONFIG_PATH','Process')",
+                "$rgCfgPath = if ($origProcRgEnv) { $origProcRgEnv } elseif ($origUserRgEnv) { $origUserRgEnv } else { Join-Path $homeDir '.ripgreprc' }",
+                "$rgCfgBak = $rgCfgPath + '.hf-bak'",
+                "$rgCfgExisted = Test-Path -LiteralPath $rgCfgPath",
+                "if ($rgCfgExisted) {",
+                "  if (-not (Test-Path -LiteralPath $rgCfgBak)) { [System.IO.File]::Copy($rgCfgPath, $rgCfgBak, $true) }",
+                "  $curTxt = [System.IO.File]::ReadAllText($rgCfgPath, [System.Text.Encoding]::UTF8)",
+                "  $addLines = @()",
+                "  if ($curTxt -notmatch '(?m)^\\s*--max-columns\\b') { $addLines += '--max-columns=150' }",
+                "  if ($curTxt -notmatch '(?m)^\\s*--max-columns-preview\\b') { $addLines += '--max-columns-preview' }",
+                "  if ($curTxt -notmatch '(?m)^\\s*--smart-case\\b') { $addLines += '--smart-case' }",
+                "  if ($addLines.Count -gt 0) {",
+                "    $nl = if ($curTxt.Contains(\"`r`n\")) { \"`r`n\" } else { \"`n\" }",
+                "    $sep = if ($curTxt.Length -gt 0 -and -not $curTxt.EndsWith(\"`n\")) { $nl } else { '' }",
+                "    $newTxt = $curTxt + $sep + ($addLines -join $nl) + $nl",
+                "    [System.IO.File]::WriteAllText($rgCfgPath, $newTxt, (New-Object System.Text.UTF8Encoding($false)))",
+                "    $rgCfgMod = $true",
+                "  }",
+                "} else {",
+                "  [System.IO.File]::WriteAllText($rgCfgPath, \"--max-columns=150`n--max-columns-preview`n--smart-case`n\", (New-Object System.Text.UTF8Encoding($false)))",
+                "  $rgCfgMod = $true",
+                "}",
+                "if ($persistUser -and $origUserRgEnv -ne $rgCfgPath) { [Environment]::SetEnvironmentVariable('RIPGREP_CONFIG_PATH', $rgCfgPath, 'User'); $rgEnvUserMod = $true }",
+                "if ($origProcRgEnv -ne $rgCfgPath) { [Environment]::SetEnvironmentVariable('RIPGREP_CONFIG_PATH', $rgCfgPath, 'Process'); $rgEnvProcMod = $true }",
+            ])
+        step2_lines.append(
+            "[System.IO.File]::WriteAllText($stFile, (@{installed_pkgs=@($installedPkgs); rg_cfg_mod=$rgCfgMod; rg_cfg_existed=$rgCfgExisted; rg_cfg_path=$rgCfgPath; rg_cfg_bak=$rgCfgBak; rg_env_user_mod=$rgEnvUserMod; rg_env_proc_mod=$rgEnvProcMod; orig_user_rg_env=$origUserRgEnv; orig_proc_rg_env=$origProcRgEnv} | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))"
+        )
+        step2_rollback = "\n".join([
+            "$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }",
+            "$stFile = Join-Path $homeDir '.hf-state-step2_search.json'",
+            "$persistUser = ($env:OS -eq 'Windows_NT' -and $env:HF_PROCESS_ENV_ONLY -ne '1')",
+            "if (Test-Path -LiteralPath $stFile) {",
+            "  $st = [System.IO.File]::ReadAllText($stFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json",
+            "  if ($st.rg_cfg_mod) {",
+            "    if ($st.rg_cfg_existed -and $st.rg_cfg_bak -and (Test-Path -LiteralPath $st.rg_cfg_bak)) {",
+            "      [System.IO.File]::Copy($st.rg_cfg_bak, $st.rg_cfg_path, $true)",
+            "      Remove-Item -LiteralPath $st.rg_cfg_bak -ErrorAction SilentlyContinue",
+            "    } elseif (-not $st.rg_cfg_existed -and $st.rg_cfg_path) {",
+            "      Remove-Item -LiteralPath $st.rg_cfg_path -ErrorAction SilentlyContinue",
+            "    }",
+            "  }",
+            "  if ($st.rg_env_user_mod -and $persistUser) { [Environment]::SetEnvironmentVariable('RIPGREP_CONFIG_PATH', $st.orig_user_rg_env, 'User') }",
+            "  if ($st.rg_env_proc_mod) {",
+            "    if ($null -eq $st.orig_proc_rg_env) { Remove-Item Env:RIPGREP_CONFIG_PATH -ErrorAction SilentlyContinue }",
+            "    else { [Environment]::SetEnvironmentVariable('RIPGREP_CONFIG_PATH', $st.orig_proc_rg_env, 'Process') }",
+            "  }",
+            "  foreach ($pkg in @($st.installed_pkgs)) {",
+            "    if ($pkg) { winget uninstall --id $pkg --accept-source-agreements }",
+            "  }",
+            "  Remove-Item -LiteralPath $stFile -ErrorAction SilentlyContinue",
+            "}",
+        ])
         codex_warn_zh = (
             " 注意：检测到 Codex——每用户 WinGet 目录（%LOCALAPPDATA%）在 Codex elevated 沙箱内不可读且可能遮蔽内置 rg，建议随后执行 `--tier admin` 镜像至 C:\\Tools\\bin。"
             if codex_detected
@@ -726,43 +812,91 @@ def build_progressive_plan(
             "requires_admin": False,
             "title": pb_txt("WIN-L1-01", "title", "Install rg / fd + .ripgreprc Line Truncation"),
             "why": (
-                ("用 rg/fd 替代慢速递归遍历并限制超长单行噪音（--max-columns=150）。" + codex_warn_zh)
+                ("用 rg/fd 替代慢速递归遍历；已有 .ripgreprc 会先备份并只追加缺的参数，不覆盖自定义内容。" + codex_warn_zh)
                 if zh
-                else ("Replace slow recursive scans with rg/fd and cap minified single-line stdout (--max-columns=150)." + codex_warn_en)
+                else ("Replace slow recursive scans with rg/fd; backs up existing .ripgreprc and appends only missing options without overwriting custom lines." + codex_warn_en)
             ),
             "check_cmd": "where.exe rg; where.exe fd; [Environment]::GetEnvironmentVariable('RIPGREP_CONFIG_PATH','User')",
-            "apply_cmd": "\n".join(step2_cmds),
-            "rollback": (
-                "Remove-Item -LiteralPath (Join-Path $env:USERPROFILE '.ripgreprc') -ErrorAction SilentlyContinue; "
-                "[Environment]::SetEnvironmentVariable('RIPGREP_CONFIG_PATH',$null,'User')"
-            ),
+            "apply_cmd": "\n".join(step2_lines),
+            "rollback": step2_rollback,
             "verify_cmd": diag_verify,
         })
 
     # 4. Step 4 (user, Zero-UAC): uv + UV_CACHE_DIR + optional target-repo <100-line AGENTS.md
     s4 = st["step4_uv_rules"]
     if s4["checks_passed"] < s4["checks_total"]:
-        step4_cmds: list[str] = []
+        step4_lines = [
+            "$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }",
+            "$stFile = Join-Path $homeDir '.hf-state-step4_uv_rules.json'",
+            "$persistUser = ($env:OS -eq 'Windows_NT' -and $env:HF_PROCESS_ENV_ONLY -ne '1')",
+            "$installedPkgs = @()",
+            "$uvEnvUserMod = $false; $uvEnvProcMod = $false; $origUserUv = $null; $origProcUv = $null",
+            "$agentsCreated = ''; $backedUpDups = @()",
+        ]
         if not s4.get("uv_found"):
-            step4_cmds.append(
-                "winget install --id astral-sh.uv --accept-source-agreements --accept-package-agreements"
-            )
-        if not s4.get("uv_cache_dir_set"):
-            step4_cmds.extend([
-                "$uvCache = Join-Path (Split-Path -Qualifier (Get-Location)) '.uv-cache'",
-                "[Environment]::SetEnvironmentVariable('UV_CACHE_DIR', $uvCache, 'User')",
-                "$env:UV_CACHE_DIR = $uvCache",
+            step4_lines.extend([
+                "winget install --id astral-sh.uv --accept-source-agreements --accept-package-agreements",
+                "if ($LASTEXITCODE -eq 0) { $installedPkgs += 'astral-sh.uv' }",
             ])
-        if s4.get("target_repo_checked") and not s4.get("agents_md_concise"):
-            t_path = str(target_repo) if target_repo is not None else "<TARGET_REPO>"
-            step4_cmds.append(
-                f"# Create or trim concise (<100 lines) AGENTS.md in {t_path} using docs/AGENT_RULES_AND_CONSTRAINTS.md"
-            )
-        if s4.get("target_repo_checked") and not s4.get("no_duplicate_rule_files"):
-            t_path = str(target_repo) if target_repo is not None else "<TARGET_REPO>"
-            step4_cmds.append(
-                f"# Back up and remove duplicate GEMINI.md / CODEBUDDY.md in {t_path} so only AGENTS.md (+ @AGENTS.md CLAUDE.md) loads"
-            )
+        if not s4.get("uv_cache_dir_set"):
+            step4_lines.extend([
+                "$origUserUv = if ($persistUser) { [Environment]::GetEnvironmentVariable('UV_CACHE_DIR','User') } else { $null }",
+                "$origProcUv = [Environment]::GetEnvironmentVariable('UV_CACHE_DIR','Process')",
+                "$qual = Split-Path -Qualifier (Get-Location)",
+                "$uvCache = if ($qual) { Join-Path $qual '.uv-cache' } else { Join-Path $homeDir '.uv-cache' }",
+                "if ($persistUser -and $origUserUv -ne $uvCache) { [Environment]::SetEnvironmentVariable('UV_CACHE_DIR', $uvCache, 'User'); $uvEnvUserMod = $true }",
+                "if ($origProcUv -ne $uvCache) { [Environment]::SetEnvironmentVariable('UV_CACHE_DIR', $uvCache, 'Process'); $uvEnvProcMod = $true }",
+            ])
+        if s4.get("target_repo_checked") and target_repo is not None:
+            safe_tr = str(target_repo).replace("'", "''")
+            if not s4.get("agents_md_concise"):
+                if s4.get("agents_md_lines") == 0:
+                    step4_lines.extend([
+                        f"$agentsFile = Join-Path '{safe_tr}' 'AGENTS.md'",
+                        "if (-not (Test-Path -LiteralPath $agentsFile)) {",
+                        "  [System.IO.File]::WriteAllText($agentsFile, \"# AGENTS.md`n`n1. Verify against actual source code and command output.`n2. Prefer rg/fd over recursive directory scans.`n3. Run targeted tests first and report exact results.`n\", (New-Object System.Text.UTF8Encoding($false)))",
+                        "  $agentsCreated = $agentsFile",
+                        "}",
+                    ])
+                else:
+                    step4_lines.append(
+                        f"# Existing AGENTS.md in '{safe_tr}' has >=100 lines; trim it manually using docs/AGENT_RULES_AND_CONSTRAINTS.md"
+                    )
+            if not s4.get("no_duplicate_rule_files"):
+                step4_lines.extend([
+                    f"foreach ($dupName in @('GEMINI.md','CODEBUDDY.md')) {{",
+                    f"  $dupPath = Join-Path '{safe_tr}' $dupName",
+                    "  if (Test-Path -LiteralPath $dupPath) {",
+                    "    $dupBak = $dupPath + '.hf-bak'",
+                    "    Move-Item -LiteralPath $dupPath -Destination $dupBak -Force",
+                    "    $backedUpDups += @{orig=$dupPath; bak=$dupBak}",
+                    "  }",
+                    "}",
+                ])
+        step4_lines.append(
+            "[System.IO.File]::WriteAllText($stFile, (@{installed_pkgs=@($installedPkgs); uv_env_user_mod=$uvEnvUserMod; uv_env_proc_mod=$uvEnvProcMod; orig_user_uv=$origUserUv; orig_proc_uv=$origProcUv; agents_created=$agentsCreated; backed_up_dups=@($backedUpDups)} | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))"
+        )
+        step4_rollback = "\n".join([
+            "$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }",
+            "$stFile = Join-Path $homeDir '.hf-state-step4_uv_rules.json'",
+            "$persistUser = ($env:OS -eq 'Windows_NT' -and $env:HF_PROCESS_ENV_ONLY -ne '1')",
+            "if (Test-Path -LiteralPath $stFile) {",
+            "  $st = [System.IO.File]::ReadAllText($stFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json",
+            "  if ($st.uv_env_user_mod -and $persistUser) { [Environment]::SetEnvironmentVariable('UV_CACHE_DIR', $st.orig_user_uv, 'User') }",
+            "  if ($st.uv_env_proc_mod) {",
+            "    if ($null -eq $st.orig_proc_uv) { Remove-Item Env:UV_CACHE_DIR -ErrorAction SilentlyContinue }",
+            "    else { [Environment]::SetEnvironmentVariable('UV_CACHE_DIR', $st.orig_proc_uv, 'Process') }",
+            "  }",
+            "  if ($st.agents_created -and (Test-Path -LiteralPath $st.agents_created)) { Remove-Item -LiteralPath $st.agents_created -ErrorAction SilentlyContinue }",
+            "  foreach ($d in @($st.backed_up_dups)) {",
+            "    if ($null -ne $d -and $d.bak -and (Test-Path -LiteralPath $d.bak)) { Move-Item -LiteralPath $d.bak -Destination $d.orig -Force }",
+            "  }",
+            "  foreach ($pkg in @($st.installed_pkgs)) {",
+            "    if ($pkg) { winget uninstall --id $pkg --accept-source-agreements }",
+            "  }",
+            "  Remove-Item -LiteralPath $stFile -ErrorAction SilentlyContinue",
+            "}",
+        ])
         items.append({
             "id": "step4_uv_rules",
             "tier": "user",
@@ -776,8 +910,8 @@ def build_progressive_plan(
                 else "Same-volume hardlinks 1.52x faster with 0 cross-volume warnings; pass --target-repo to audit your own project's AGENTS.md."
             ),
             "check_cmd": "uv --version; [Environment]::GetEnvironmentVariable('UV_CACHE_DIR','User')",
-            "apply_cmd": "\n".join(step4_cmds),
-            "rollback": "[Environment]::SetEnvironmentVariable('UV_CACHE_DIR',$null,'User')",
+            "apply_cmd": "\n".join(step4_lines),
+            "rollback": step4_rollback,
             "verify_cmd": diag_verify,
         })
 
@@ -785,6 +919,42 @@ def build_progressive_plan(
     user_drifts = [d for d in plan_report.get("drifts", []) if d.get("scope") == "user"]
     if user_drifts:
         drift_ids = ", ".join(f"{d['domain']}.{d['id']}" for d in user_drifts)
+        rec_apply = "\n".join([
+            "$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }",
+            "$stFile = Join-Path $homeDir '.hf-state-reconcile_user_drifts.json'",
+            "$bakDir = Join-Path $homeDir '.hf-reconcile-bak'",
+            "$tracked = @()",
+            "foreach ($rel in @('.wslconfig', (Join-Path '.workbuddy' 'settings.json'))) {",
+            "  $fp = Join-Path $homeDir $rel",
+            "  $ex = Test-Path -LiteralPath $fp",
+            "  $bak = $fp + '.hf-bak'",
+            "  if ($ex -and -not (Test-Path -LiteralPath $bak)) { [System.IO.File]::Copy($fp, $bak, $true) }",
+            "  $tracked += @{path=$fp; existed=$ex; bak=$bak}",
+            "}",
+            "[System.IO.File]::WriteAllText($stFile, (@{tracked=@($tracked); bak_dir=$bakDir} | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))",
+            "python -B -X utf8 scripts/reconcile.py --mode apply-user --approve --backup-dir $bakDir",
+        ])
+        rec_rollback = "\n".join([
+            "$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }",
+            "$stFile = Join-Path $homeDir '.hf-state-reconcile_user_drifts.json'",
+            "if (Test-Path -LiteralPath $stFile) {",
+            "  $st = [System.IO.File]::ReadAllText($stFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json",
+            "  foreach ($t in @($st.tracked)) {",
+            "    if ($null -eq $t -or -not $t.path) { continue }",
+            "    if ($t.existed -and $t.bak -and (Test-Path -LiteralPath $t.bak)) {",
+            "      [System.IO.File]::Copy($t.bak, $t.path, $true)",
+            "      Remove-Item -LiteralPath $t.bak -ErrorAction SilentlyContinue",
+            "    } elseif (-not $t.existed -and (Test-Path -LiteralPath $t.path)) {",
+            "      Remove-Item -LiteralPath $t.path -ErrorAction SilentlyContinue",
+            "    }",
+            "  }",
+            "  if ($st.bak_dir -and (Test-Path -LiteralPath $st.bak_dir)) {",
+            "    Get-ChildItem -LiteralPath $st.bak_dir -File -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue",
+            "    Remove-Item -LiteralPath $st.bak_dir -ErrorAction SilentlyContinue",
+            "  }",
+            "  Remove-Item -LiteralPath $stFile -ErrorAction SilentlyContinue",
+            "}",
+        ])
         items.append({
             "id": "reconcile_user_drifts",
             "tier": "user",
@@ -792,10 +962,10 @@ def build_progressive_plan(
             "priority": "L1",
             "requires_admin": False,
             "title": (f"用户态声明式自愈（{drift_ids}）" if zh else f"User-Scope Declarative Self-Heal ({drift_ids})"),
-            "why": "自动备份并修复用户级配置漂移（如 WorkBuddy 隐藏 Skill 覆写、.wslconfig 分节键），全程免 UAC。" if zh else "Automatically backs up and heals user-level drifts (WorkBuddy skillOverrides, .wslconfig sections) with zero UAC.",
+            "why": "自动备份并修复用户级配置漂移（如 WorkBuddy 隐藏 Skill 覆写、.wslconfig 分节键），全程免 UAC，支持一键精确回滚。" if zh else "Automatically backs up and heals user-level drifts (WorkBuddy skillOverrides, .wslconfig sections) with zero UAC and exact rollback.",
             "check_cmd": "python -B -X utf8 scripts/reconcile.py --mode apply-user",
-            "apply_cmd": "python -B -X utf8 scripts/reconcile.py --mode apply-user --approve",
-            "rollback": "从输出提示的备份目录还原对应 .bak 文件。" if zh else "Restore timestamped .bak files from the printed backup directory.",
+            "apply_cmd": rec_apply,
+            "rollback": rec_rollback,
             "verify_cmd": "python -B -X utf8 scripts/reconcile.py --mode plan",
         })
 
@@ -847,6 +1017,36 @@ def build_progressive_plan(
             "opencode": "docs/harnesses/opencode.md",
         }
         is_p0_h = hid == "dsh"
+        if hid == "dsh":
+            h_apply = "\n".join([
+                "$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }",
+                "$stFile = Join-Path $homeDir '.hf-state-harness_dsh.json'",
+                "$persistUser = ($env:OS -eq 'Windows_NT' -and $env:HF_PROCESS_ENV_ONLY -ne '1')",
+                "$ou = if ($persistUser) { [Environment]::GetEnvironmentVariable('DSH_PERMISSION_MODE','User') } else { $null }",
+                "$op = [Environment]::GetEnvironmentVariable('DSH_PERMISSION_MODE','Process')",
+                "$nu = ($persistUser -and $ou -ne 'workspace-write')",
+                "$np = ($op -ne 'workspace-write')",
+                "if ($nu) { [Environment]::SetEnvironmentVariable('DSH_PERMISSION_MODE','workspace-write','User') }",
+                "if ($np) { [Environment]::SetEnvironmentVariable('DSH_PERMISSION_MODE','workspace-write','Process') }",
+                "[System.IO.File]::WriteAllText($stFile, (@{user_changed=$nu; orig_user=$ou; proc_changed=$np; orig_proc=$op} | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))",
+            ])
+            h_rollback = "\n".join([
+                "$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }",
+                "$stFile = Join-Path $homeDir '.hf-state-harness_dsh.json'",
+                "$persistUser = ($env:OS -eq 'Windows_NT' -and $env:HF_PROCESS_ENV_ONLY -ne '1')",
+                "if (Test-Path -LiteralPath $stFile) {",
+                "  $st = [System.IO.File]::ReadAllText($stFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json",
+                "  if ($st.user_changed -and $persistUser) { [Environment]::SetEnvironmentVariable('DSH_PERMISSION_MODE', $st.orig_user, 'User') }",
+                "  if ($st.proc_changed) {",
+                "    if ($null -eq $st.orig_proc) { Remove-Item Env:DSH_PERMISSION_MODE -ErrorAction SilentlyContinue }",
+                "    else { [Environment]::SetEnvironmentVariable('DSH_PERMISSION_MODE', $st.orig_proc, 'Process') }",
+                "  }",
+                "  Remove-Item -LiteralPath $stFile -ErrorAction SilentlyContinue",
+                "}",
+            ])
+        else:
+            h_apply = f"# Follow {doc_map.get(hid, 'docs/harnesses/README.md')} (backup first)"
+            h_rollback = "# Revert added user env/config or restore .bak backup per guide."
         items.append({
             "id": f"harness_{hid}",
             "tier": "p0" if is_p0_h else "harnesses",
@@ -855,13 +1055,9 @@ def build_progressive_plan(
             "requires_admin": False,
             "title": (f"{h['name']} 专项配置修复" if zh else f"{h['name']} Targeted Configuration Fix"),
             "why": (f"检测到本机已安装 {h['name']} 但关键安全/提速项未就绪，详见 {doc_map.get(hid, 'docs/harnesses/README.md')}。" if zh else f"Detected {h['name']} with pending safety/speed items; see {doc_map.get(hid, 'docs/harnesses/README.md')}."),
-            "check_cmd": f"python -B -X utf8 scripts/reconcile.py --mode plan",
-            "apply_cmd": (
-                "[Environment]::SetEnvironmentVariable('DSH_PERMISSION_MODE','workspace-write','User')\n$env:DSH_PERMISSION_MODE = 'workspace-write'"
-                if hid == "dsh"
-                else f"# Follow {doc_map.get(hid, 'docs/harnesses/README.md')} (backup first)"
-            ),
-            "rollback": ("清空新增用户配置或还原 .bak 备份。" if zh else "Revert added user env/config or restore .bak backup."),
+            "check_cmd": "python -B -X utf8 scripts/reconcile.py --mode plan",
+            "apply_cmd": h_apply,
+            "rollback": h_rollback,
             "verify_cmd": diag_verify,
         })
 
@@ -999,7 +1195,10 @@ def cmd_plan(args: argparse.Namespace) -> int:
         print(f"- **Why**: {it['why']}")
         print(f"- **{T['check_lbl']}**: `{it['check_cmd']}`")
         print(f"- **{T['apply_lbl']}**:\n```powershell\n{it['apply_cmd']}\n```")
-        print(f"- **{T['rollback_lbl']}**: {it['rollback']}")
+        if "\n" in str(it["rollback"]):
+            print(f"- **{T['rollback_lbl']}**:\n```powershell\n{it['rollback']}\n```")
+        else:
+            print(f"- **{T['rollback_lbl']}**: {it['rollback']}")
         print(f"- **{T['verify_lbl']}**: `{it['verify_cmd']}`\n")
 
     print(f"> {T['next_plan']}")
