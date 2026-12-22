@@ -842,7 +842,7 @@ def build_progressive_plan(
             step4_lines.extend([
                 "$origUserUv = if ($persistUser) { [Environment]::GetEnvironmentVariable('UV_CACHE_DIR','User') } else { $null }",
                 "$origProcUv = [Environment]::GetEnvironmentVariable('UV_CACHE_DIR','Process')",
-                "$qual = Split-Path -Qualifier (Get-Location)",
+                "$qual = try { Split-Path -Qualifier (Get-Location) -ErrorAction Stop } catch { '' }",
                 "$uvCache = if ($qual) { Join-Path $qual '.uv-cache' } else { Join-Path $homeDir '.uv-cache' }",
                 "if ($persistUser -and $origUserUv -ne $uvCache) { [Environment]::SetEnvironmentVariable('UV_CACHE_DIR', $uvCache, 'User'); $uvEnvUserMod = $true }",
                 "if ($origProcUv -ne $uvCache) { [Environment]::SetEnvironmentVariable('UV_CACHE_DIR', $uvCache, 'Process'); $uvEnvProcMod = $true }",
