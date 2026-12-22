@@ -117,7 +117,7 @@ def build_ab_svgs(ab_data: dict[str, Any], lang: str) -> tuple[dict[str, str], l
         if lang == "zh":
             gate_lbl = "外部独立单测门禁" if gate_kind == "unittest" else "外部测试门禁（历史归档）"
             gate_str = f"{gate_lbl}：优化前 {'通过' if b_pass else '失败'} / 优化后 {'通过' if a_pass else '失败'}"
-            footer = f"锁定模型：{ab_data['model']}（思考强度 {ab_data['reasoning_effort']}，n=1 对） · {gate_str} · 命令轮次：{b_calls} → {a_calls}"
+            footer = f"锁定模型：{ab_data['model']}（{ab_data['reasoning_effort']}，n=1 对多变量，测试用目录排除） · {gate_str} · 调用：{b_calls} → {a_calls}"
             rows = [
                 {
                     "label": "端到端任务耗时",
@@ -150,8 +150,8 @@ def build_ab_svgs(ab_data: dict[str, Any], lang: str) -> tuple[dict[str, str], l
                     "tone": t_out,
                 },
                 {
-                    "label": "Shell 返回上下文体积",
-                    "sub_label": "进入上下文的终端标准输出总字节数",
+                    "label": "截断前 Shell 原始输出",
+                    "sub_label": "截断前字节（Codex 单条送模上限 10,000 token）",
                     "before_val": max(b_bytes, 1),
                     "after_val": max(a_bytes, 1),
                     "before_text": f"{b_bytes / 1024:.1f} KB" if b_bytes >= 1024 else f"{b_bytes} B",
@@ -169,7 +169,7 @@ def build_ab_svgs(ab_data: dict[str, Any], lang: str) -> tuple[dict[str, str], l
         else:
             gate_lbl = "Isolated unittest gate" if gate_kind == "unittest" else "External test gate (archived pytest_pass)"
             gate_str = f"{gate_lbl}: Before {'PASS' if b_pass else 'FAIL'} / After {'PASS' if a_pass else 'FAIL'}"
-            footer = f"Locked model: {ab_data['model']} (reasoning={ab_data['reasoning_effort']}, n=1 pair) · {gate_str} · Shell calls: {b_calls} → {a_calls}"
+            footer = f"Locked: {ab_data['model']} ({ab_data['reasoning_effort']}, n=1 multi-var, bench globs) · {gate_str} · Calls: {b_calls} → {a_calls}"
             rows = [
                 {
                     "label": "End-to-End Wall Time",
@@ -202,8 +202,8 @@ def build_ab_svgs(ab_data: dict[str, Any], lang: str) -> tuple[dict[str, str], l
                     "tone": t_out,
                 },
                 {
-                    "label": "Shell Stdout Context Volume",
-                    "sub_label": "Raw bytes injected from shell into LLM context",
+                    "label": "Pre-Truncation Shell Stdout",
+                    "sub_label": "Raw aggregated_output before Codex 10k-tok cap",
                     "before_val": max(b_bytes, 1),
                     "after_val": max(a_bytes, 1),
                     "before_text": f"{b_bytes / 1024:.1f} KB" if b_bytes >= 1024 else f"{b_bytes} B",

@@ -232,6 +232,7 @@ def main() -> int:
         "docs/AUTOMATION_AND_STANDARDS.md",
         "scripts/hf.py",
         "scripts/hf_common.py",
+        "scripts/usage_baseline.py",
         "scripts/audit.py",
         "scripts/render_visuals.py",
         "scripts/generate_repo_charts.py",

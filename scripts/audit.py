@@ -326,26 +326,50 @@ def probe_step3_encoding_git() -> dict[str, Any]:
     }
 
 
-def probe_step4_uv_rules(repo_root: Path) -> dict[str, Any]:
+def probe_step4_uv_rules(target_repo: Path | None = None) -> dict[str, Any]:
     uv = shutil.which("uv")
     uv_ver = ""
     if uv:
         rc, out, _ = _run([uv, "--version"])
         if rc == 0:
             uv_ver = out.splitlines()[0].strip()
-    agents_md = repo_root / "AGENTS.md"
-    agents_lines = len(agents_md.read_text(encoding="utf-8", errors="replace").splitlines()) if agents_md.exists() else 0
-    agents_ok = 0 < agents_lines < 100
-    no_dup_rules = not (repo_root / "GEMINI.md").exists() and not (repo_root / "CODEBUDDY.md").exists()
-    passed = int(bool(uv)) + int(agents_ok) + int(no_dup_rules)
+    uv_cache_env = os.environ.get("UV_CACHE_DIR", "").strip()
+    uv_cache_set = bool(uv_cache_env)
+
+    if target_repo is not None:
+        agents_md = target_repo / "AGENTS.md"
+        agents_lines = len(agents_md.read_text(encoding="utf-8", errors="replace").splitlines()) if agents_md.exists() else 0
+        agents_ok = 0 < agents_lines < 100
+        dup_files = [name for name in ("GEMINI.md", "CODEBUDDY.md") if (target_repo / name).exists()]
+        no_dup_rules = len(dup_files) == 0
+        passed = int(bool(uv)) + int(uv_cache_set) + int(agents_ok) + int(no_dup_rules)
+        return {
+            "uv_found": bool(uv),
+            "uv_version": uv_ver or "N/A",
+            "uv_cache_dir_set": uv_cache_set,
+            "target_repo_checked": True,
+            "target_repo": _sanitize(str(target_repo)),
+            "agents_md_lines": agents_lines,
+            "agents_md_concise": agents_ok,
+            "no_duplicate_rule_files": no_dup_rules,
+            "duplicate_rule_files": dup_files,
+            "checks_passed": passed,
+            "checks_total": 4,
+        }
+
+    passed = int(bool(uv)) + int(uv_cache_set)
     return {
         "uv_found": bool(uv),
         "uv_version": uv_ver or "N/A",
-        "agents_md_lines": agents_lines,
-        "agents_md_concise": agents_ok,
-        "no_duplicate_rule_files": no_dup_rules,
+        "uv_cache_dir_set": uv_cache_set,
+        "target_repo_checked": False,
+        "target_repo": "",
+        "agents_md_lines": None,
+        "agents_md_concise": None,
+        "no_duplicate_rule_files": None,
+        "duplicate_rule_files": [],
         "checks_passed": passed,
-        "checks_total": 3,
+        "checks_total": 2,
     }
 
 
@@ -560,16 +584,22 @@ def probe_step6_harnesses() -> dict[str, Any]:
     }
 
 
-def collect_snapshot(repo_root: Path, wsl_distro: str = "", *, allow_wsl_wakeup: bool = False) -> dict[str, Any]:
+def collect_snapshot(
+    repo_root: Path,
+    wsl_distro: str = "",
+    *,
+    allow_wsl_wakeup: bool = False,
+    target_repo: Path | None = None,
+) -> dict[str, Any]:
     return {
-        "schema_version": "1.1.0",
+        "schema_version": "1.2.0",
         "captured_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "os": f"{platform.system()} {platform.release()}",
         "steps": {
             "step1_shell": probe_step1_shell(),
-            "step2_search": probe_step2_search(repo_root),
+            "step2_search": probe_step2_search(target_repo or repo_root),
             "step3_encoding_git": probe_step3_encoding_git(),
-            "step4_uv_rules": probe_step4_uv_rules(repo_root),
+            "step4_uv_rules": probe_step4_uv_rules(target_repo),
             "step5_wsl2": probe_step5_wsl2(wsl_distro, allow_wsl_wakeup=allow_wsl_wakeup),
             "step6_harnesses": probe_step6_harnesses(),
         },
@@ -735,9 +765,18 @@ def build_step_rows(step_id: str, before: dict[str, Any], after: dict[str, Any],
     return rows, badge
 
 
-def run_baseline(repo_root: Path, out_path: Path | None, lang: str, wsl_distro: str = "", *, stdout_only: bool = False, allow_wsl_wakeup: bool = False) -> None:
+def run_baseline(
+    repo_root: Path,
+    out_path: Path | None,
+    lang: str,
+    wsl_distro: str = "",
+    *,
+    stdout_only: bool = False,
+    allow_wsl_wakeup: bool = False,
+    target_repo: Path | None = None,
+) -> None:
     T = TEXT[lang]
-    snap = collect_snapshot(repo_root, wsl_distro=wsl_distro, allow_wsl_wakeup=allow_wsl_wakeup)
+    snap = collect_snapshot(repo_root, wsl_distro=wsl_distro, allow_wsl_wakeup=allow_wsl_wakeup, target_repo=target_repo)
     if not stdout_only and out_path is not None:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(snap, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -792,12 +831,25 @@ def run_baseline(repo_root: Path, out_path: Path | None, lang: str, wsl_distro: 
     print(f"\n> {T['next_stop']}")
 
 
-def run_step(repo_root: Path, step_id: str, baseline_path: Path, lang: str, wsl_distro: str = "") -> None:
+def run_step(
+    repo_root: Path,
+    step_id: str,
+    baseline_path: Path,
+    lang: str,
+    wsl_distro: str = "",
+    *,
+    target_repo: Path | None = None,
+) -> None:
     if step_id not in STEP_ORDER:
         raise SystemExit(f"Unknown --step '{step_id}'. Expected one of: {', '.join(STEP_ORDER)}")
+    if not baseline_path.is_file():
+        raise SystemExit(
+            f"Baseline file not found: {_sanitize(str(baseline_path))}. "
+            f"Run first: python -B -X utf8 scripts/audit.py --phase baseline --out ./local-audit/baseline.json --lang {lang}"
+        )
     T = TEXT[lang]
     baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
-    current = collect_snapshot(repo_root, wsl_distro=wsl_distro)
+    current = collect_snapshot(repo_root, wsl_distro=wsl_distro, target_repo=target_repo)
 
     before = baseline["steps"][step_id]
     after = current["steps"][step_id]
@@ -820,10 +872,22 @@ def run_step(repo_root: Path, step_id: str, baseline_path: Path, lang: str, wsl_
     print(f"\n- **{T['step_svg_saved']}**: `{_sanitize(str(svg_path))}`")
 
 
-def run_summary(repo_root: Path, baseline_path: Path, lang: str, wsl_distro: str = "") -> None:
+def run_summary(
+    repo_root: Path,
+    baseline_path: Path,
+    lang: str,
+    wsl_distro: str = "",
+    *,
+    target_repo: Path | None = None,
+) -> None:
+    if not baseline_path.is_file():
+        raise SystemExit(
+            f"Baseline file not found: {_sanitize(str(baseline_path))}. "
+            f"Run first: python -B -X utf8 scripts/audit.py --phase baseline --out ./local-audit/baseline.json --lang {lang}"
+        )
     T = TEXT[lang]
     baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
-    current = collect_snapshot(repo_root, wsl_distro=wsl_distro)
+    current = collect_snapshot(repo_root, wsl_distro=wsl_distro, target_repo=target_repo)
     out_dir = baseline_path.parent
 
     summary_items: list[dict[str, Any]] = []
@@ -889,16 +953,26 @@ def main() -> None:
     parser.add_argument("--baseline", default="./local-audit/baseline.json", help="Baseline JSON path (--phase step/summary)")
     parser.add_argument("--wsl-distro", default="", help="Optional running WSL2 distro name to probe (preserves zero-wakeup unless --allow-wsl-wakeup)")
     parser.add_argument("--allow-wsl-wakeup", action="store_true", help="Opt-in: allow probing a stopped --wsl-distro")
+    parser.add_argument("--target-repo", type=Path, default=None, help="Optional path to your own project repository to audit AGENTS.md and duplicate rule files")
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
+    target_repo = args.target_repo.resolve() if args.target_repo is not None else None
     if args.phase == "baseline":
         out_p = None if args.stdout_only else Path(args.out).resolve()
-        run_baseline(repo_root, out_p, args.lang, wsl_distro=args.wsl_distro, stdout_only=args.stdout_only, allow_wsl_wakeup=args.allow_wsl_wakeup)
+        run_baseline(
+            repo_root,
+            out_p,
+            args.lang,
+            wsl_distro=args.wsl_distro,
+            stdout_only=args.stdout_only,
+            allow_wsl_wakeup=args.allow_wsl_wakeup,
+            target_repo=target_repo,
+        )
     elif args.phase == "step":
-        run_step(repo_root, args.step, Path(args.baseline).resolve(), args.lang, wsl_distro=args.wsl_distro)
+        run_step(repo_root, args.step, Path(args.baseline).resolve(), args.lang, wsl_distro=args.wsl_distro, target_repo=target_repo)
     else:
-        run_summary(repo_root, Path(args.baseline).resolve(), args.lang, wsl_distro=args.wsl_distro)
+        run_summary(repo_root, Path(args.baseline).resolve(), args.lang, wsl_distro=args.wsl_distro, target_repo=target_repo)
 
 
 if __name__ == "__main__":

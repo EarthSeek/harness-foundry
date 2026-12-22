@@ -55,7 +55,7 @@ Evaluate the script output using these empirically verified checks:
    - Multi-drive `uv` trap: if active repos live on `D:` (or another non-`C:` NTFS volume) while `uv cache dir` is on `C:`, cross-volume hardlinks fall back to full copy with warnings. Recommend setting User `UV_CACHE_DIR` on the primary workspace NTFS volume.
 4. **Encoding & Git Hygiene**:
    - `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8` (User scope) prevent CP936/GBK UTF-8 corruption.
-   - Git global whitelist: enable `core.fsmonitor=true`, `core.untrackedCache=true`, `core.fscache=true`, `core.longpaths=true`, and `core.quotepath=false` (prevents octal-escaped Chinese filenames).
+   - Git global whitelist: enable `core.untrackedCache=true`, `core.fscache=true`, `core.longpaths=true`, and `core.quotepath=false` (prevents octal-escaped Chinese filenames). **Do NOT enable `core.fsmonitor=true` globally by default** (`EV-CX01`: desktop `fsmonitor--daemon` Named Pipe errors inside Codex Windows sandbox; opt in repo-local on non-Codex repos only).
    - `ExecutionPolicy`: only set `CurrentUser RemoteSigned` if local `.ps1` scripts are blocked.
 5. **Bash & Harness Traps**:
    - If `where.exe bash` puts `C:\Windows\System32\bash.exe` first, record whether Git Bash exists elsewhere (e.g., `D:\Git\bin\bash.exe`); for Claude Code, prefer setting `CLAUDE_CODE_GIT_BASH_PATH` + `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` and a 4-line non-interactive `~/.bashrc` guard over mutating system PATH blindly.

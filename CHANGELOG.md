@@ -2,6 +2,25 @@
 
 All notable empirical milestones, architectural decisions, and repository releases are documented in this file.
 
+## [Unreleased] — Batch A PR (`batch-a/plan-convergence-and-telemetry-audit`)
+
+### Added
+- **Read-Only CC Switch Telemetry Baseline ([`scripts/usage_baseline.py`](scripts/usage_baseline.py))**: Strictly read-only (`mode=ro` SQLite URI, zero disk writes, zero prompt/credential export) per-Harness and per-model usage baseline analyzer. Explicitly flags USD amounts as **public-rate estimates** from local session logs rather than actual invoices, normalizes `input_token_semantics` (`0/1/2`), explains Antigravity's `20×` fresh/cache-read unit-price ratio & breakeven hit rate (`95.24%`), and provides an opt-in Codex text-only post-truncation tool-output distribution check excluding image payloads (`input_image` / `image_url` / `data:image`).
+- **Plan Convergence & Rollback Regression Suite**: Added pure unit tests in [`tests/test_harness_foundry.py`](tests/test_harness_foundry.py), isolated end-to-end convergence & rollback tests in [`tests/test_integration_e2e.py`](tests/test_integration_e2e.py), and a clean-Windows convergence/rollback CI step in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- **Lossless History Archive ([`docs/archive/STATUS_HISTORY.md`](docs/archive/STATUS_HISTORY.md))**: Moved Sessions 01–28 verbatim without losing content, shrinking root [`STATUS.md`](STATUS.md) from 49.3 KB to ~4 KB (~1 page) to slash Agent cold-start token overhead.
+
+### Fixed
+- **PowerShell 7.6.10 WinGet Lock (`EV-PS01`)**: Verified `winget show --id Microsoft.PowerShell --version 7.6.10.0 --source winget --installer-type wix --scope machine` on Windows 11 (`PowerShell-7.6.10-win-x64.msi`); updated [`scripts/hf.py`](scripts/hf.py) and [`data/playbooks/optimization-playbooks.json`](data/playbooks/optimization-playbooks.json) to lock `--version 7.6.10.0 --installer-type wix --scope machine` instead of unpinned `winget install Microsoft.PowerShell` (which resolves to `7.7.1.0` MSIX).
+- **8 Plan Convergence & Target-Repo Bugs ([`scripts/hf.py`](scripts/hf.py) & [`scripts/audit.py`](scripts/audit.py))**:
+  - `step2_search` now writes `%USERPROFILE%\.ripgreprc` (`--max-columns=150`) and sets `RIPGREP_CONFIG_PATH` (plus Codex sandbox shadowing caveat).
+  - `step3_encoding_git` now sets `core.fscache true` and removes global `core.fsmonitor true` (`EV-CX01` Codex sandbox IPC compatibility).
+  - Added `--target-repo <DIR>` so `step4_uv_rules` audits the user's own project `AGENTS.md` rather than silently grading `harness-foundry`'s own `AGENTS.md`.
+  - Removed broken `verify_cmd` dependency on uncreated `./local-audit/baseline.json`; `audit.py --phase step/summary` now emits an actionable message when `--baseline` is missing.
+  - `hf.py verify --backend auto` now transparently records `requested_backend` and `execution_kind` (`live_local_verify` vs `workflow_or_config_generator`).
+
+### Changed
+- **Honest A/B & RTK Attribution**: Preserved every original raw number in [`data/comparisons/codex-ab-token-runs.json`](data/comparisons/codex-ab-token-runs.json) while explicitly stating `n=1` pair multi-variable scope, Codex's 10,000-token (~40 KB) single-tool-output truncation (so `752.5 KB`/`753.1 KB` are raw pre-truncation `aggregated_output`), and benchmark vs README `.ripgreprc` differences; regenerated all 14 SVGs. Corrected PointFive (`arXiv:2607.12161`) RTK numbers (`RTK-ML +6.8%`, `Headroom +48.4%`, vanilla `RTK -2.7%` non-significant). Slimmed `README.md`, `README.en.md`, and `llms.txt`.
+
 ## [2.5.0] - 2026-12-21 — Single-Entry Layered Hubs & Multi-Harness Empirical Troubleshooting Distillations
 
 ### Added — High-Star Single-Entry Routing + 3 Layered Hubs

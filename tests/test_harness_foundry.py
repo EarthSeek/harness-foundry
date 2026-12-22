@@ -29,6 +29,7 @@ import hf_common  # noqa: E402
 import reconcile  # noqa: E402
 import run_codex_ab_bench  # noqa: E402
 import sentinel  # noqa: E402
+import usage_baseline  # noqa: E402
 import validate_repo  # noqa: E402
 import wsl_agy_prewarm  # noqa: E402
 
@@ -821,6 +822,117 @@ class TestUnifiedThreeStageCli(unittest.TestCase):
             "docs/AUTOMATION_AND_STANDARDS.md",
         ):
             self.assertTrue((REPO_ROOT / hub).is_file(), f"Missing layered hub: {hub}")
+
+    def test_plan_locks_powershell_wix_sets_fscache_omits_global_fsmonitor_and_self_verifies(self) -> None:
+        fake_snap = {
+            "steps": {
+                "step1_shell": {"checks_passed": 0, "checks_total": 2, "blocker": True, "pwsh_install_type": "MSIX", "version": "7.7.1"},
+                "step2_search": {"checks_passed": 0, "checks_total": 3, "rg_found": False, "fd_found": False, "ripgreprc_max_columns": False},
+                "step3_encoding_git": {"checks_passed": 0, "checks_total": 4, "pythonutf8": False, "git_quotepath_false": False, "git_longpaths_true": False, "git_fscache_true": False},
+                "step4_uv_rules": {"checks_passed": 0, "checks_total": 2, "uv_found": False, "uv_cache_dir_set": False, "target_repo_checked": False},
+                "step5_wsl2": {"installed": False, "probed": False, "distros": 0, "checks_passed": 0, "checks_total": 4},
+                "step6_harnesses": {"detected": [{"id": "codex", "name": "OpenAI Codex", "status": "needs_fix", "ready": False}], "checks_passed": 0, "checks_total": 1},
+            }
+        }
+        empty_plan = {"drift_count": 0, "host_defect_count": 0, "layout_not_adopted_count": 0, "drifts": []}
+        all_items = hf.build_progressive_plan(fake_snap, empty_plan, tier="all", lang="en")
+        by_id = {it["id"]: it for it in all_items}
+
+        # 1. PowerShell install MUST lock 7.6.10.0 and WinGet wix installer-type
+        self.assertIn("--version 7.6.10.0", by_id["step1_shell"]["apply_cmd"])
+        self.assertIn("--installer-type wix", by_id["step1_shell"]["apply_cmd"])
+        self.assertIn("--scope machine", by_id["step1_shell"]["apply_cmd"])
+
+        # 2. Step 2 MUST actually write .ripgreprc and set RIPGREP_CONFIG_PATH, and warn when Codex is detected
+        self.assertIn(".ripgreprc", by_id["step2_search"]["apply_cmd"])
+        self.assertIn("--max-columns=150", by_id["step2_search"]["apply_cmd"])
+        self.assertIn("RIPGREP_CONFIG_PATH", by_id["step2_search"]["apply_cmd"])
+        self.assertIn("Codex", by_id["step2_search"]["why"])
+
+        # 3. Step 3 MUST set core.fscache true (state-preserving) and MUST NOT globally enable core.fsmonitor (EV-CX01)
+        self.assertIn("k='core.fscache';v='true'", by_id["step3_encoding_git"]["apply_cmd"])
+        self.assertIn("git config --global $p.k $p.v", by_id["step3_encoding_git"]["apply_cmd"])
+        self.assertNotIn("core.fsmonitor", by_id["step3_encoding_git"]["apply_cmd"])
+        self.assertIn("Remove-Item ('Env:' + $e.key)", by_id["step3_encoding_git"]["rollback"])
+
+        # 2b. Step 2 MUST back up & append to existing .ripgreprc without overwriting, and clear session $env: on rollback
+        self.assertIn(".hf-bak", by_id["step2_search"]["apply_cmd"])
+        self.assertIn("Remove-Item Env:RIPGREP_CONFIG_PATH", by_id["step2_search"]["rollback"])
+
+        # 4. Step 4 MUST set UV_CACHE_DIR and install uv when missing
+        self.assertIn("astral-sh.uv", by_id["step4_uv_rules"]["apply_cmd"])
+        self.assertIn("UV_CACHE_DIR", by_id["step4_uv_rules"]["apply_cmd"])
+
+        # 5. NO verify_cmd may depend on an uncreated ./local-audit/baseline.json
+        for it in all_items:
+            self.assertNotIn("local-audit/baseline.json", it["verify_cmd"], f"Broken baseline verify_cmd in {it['id']}")
+
+        # 6. Omitting --target-repo MUST NOT silently audit harness-foundry's own AGENTS.md
+        with mock.patch.object(audit.shutil, "which", return_value=None), mock.patch.dict(os.environ, {}, clear=True):
+            s4 = audit.probe_step4_uv_rules(None)
+        self.assertFalse(s4["target_repo_checked"])
+        self.assertIsNone(s4["agents_md_concise"])
+        self.assertEqual(s4["checks_total"], 2)
+
+        # 7. All User env restorations (step2/step3/step4/dsh) MUST pass [NullString]::Value when original is null
+        dsh_snap = copy.deepcopy(fake_snap)
+        dsh_snap["steps"]["step6_harnesses"]["detected"] = [
+            {"id": "dsh", "name": "DeepSeek Harness (DSH)", "status": "needs_fix", "ready": False}
+        ]
+        dsh_plan = {
+            "drift_count": 1,
+            "host_defect_count": 1,
+            "layout_not_adopted_count": 0,
+            "drifts": [{"domain": "workbuddy", "id": "skill_overrides", "scope": "user", "category": "host_defect", "detail": "x"}],
+        }
+        dsh_items = {it["id"]: it for it in hf.build_progressive_plan(dsh_snap, dsh_plan, tier="all", lang="en")}
+        for sid in ("step2_search", "step3_encoding_git", "step4_uv_rules", "harness_dsh"):
+            self.assertIn("[NullString]::Value", dsh_items[sid]["rollback"], f"{sid} rollback missing [NullString]::Value")
+            self.assertIn("$prev =", dsh_items[sid]["apply_cmd"], f"{sid} apply_cmd missing state-file merge")
+        self.assertIn("$prev =", dsh_items["reconcile_user_drifts"]["apply_cmd"])
+        self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", dsh_items["step2_search"]["rollback"])
+        self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", dsh_items["step4_uv_rules"]["rollback"])
+
+        # 8. Target repo with GEMINI.md/CODEBUDDY.md MUST NOT auto-move or generate generic AGENTS.md
+        gemini_only_snap = copy.deepcopy(fake_snap)
+        gemini_only_snap["steps"]["step4_uv_rules"] = {
+            "uv_found": True,
+            "uv_cache_dir_set": True,
+            "target_repo_checked": True,
+            "agents_md_lines": 0,
+            "agents_md_concise": False,
+            "no_duplicate_rule_files": False,
+            "duplicate_rule_files": ["GEMINI.md"],
+            "checks_passed": 2,
+            "checks_total": 4,
+        }
+        g_items = {
+            it["id"]: it
+            for it in hf.build_progressive_plan(gemini_only_snap, empty_plan, tier="user", lang="en", target_repo=Path("demo"))
+        }
+        self.assertTrue(g_items["step4_uv_rules"]["manual_confirmation_required"])
+        self.assertNotIn("Move-Item", g_items["step4_uv_rules"]["apply_cmd"])
+        self.assertNotIn("WriteAllText($agentsFile", g_items["step4_uv_rules"]["apply_cmd"])
+        self.assertIn("Write-Warning", g_items["step4_uv_rules"]["apply_cmd"])
+
+        both_rules_snap = copy.deepcopy(gemini_only_snap)
+        both_rules_snap["steps"]["step4_uv_rules"]["agents_md_lines"] = 12
+        both_rules_snap["steps"]["step4_uv_rules"]["agents_md_concise"] = True
+        both_rules_snap["steps"]["step4_uv_rules"]["duplicate_rule_files"] = ["CODEBUDDY.md"]
+        both_rules_snap["steps"]["step4_uv_rules"]["checks_passed"] = 3
+        b_items = {
+            it["id"]: it
+            for it in hf.build_progressive_plan(both_rules_snap, empty_plan, tier="user", lang="en", target_repo=Path("demo"))
+        }
+        self.assertTrue(b_items["step4_uv_rules"]["manual_confirmation_required"])
+        self.assertNotIn("Move-Item", b_items["step4_uv_rules"]["apply_cmd"])
+        self.assertIn("Contents may differ", b_items["step4_uv_rules"]["apply_cmd"])
+
+    def test_usage_baseline_fresh_token_semantics_math(self) -> None:
+        self.assertEqual(usage_baseline._fresh_tokens(1000, 900, 1), 100)  # inclusive (OpenAI/Codex)
+        self.assertEqual(usage_baseline._fresh_tokens(1000, 900, 2), 1000)  # exclusive (Antigravity/Gemini)
+        self.assertEqual(usage_baseline._fresh_tokens(1000, 900, 0), 1000)  # exclusive (Anthropic)
+        self.assertEqual(usage_baseline._fresh_tokens(500, 900, 1), 0)  # clamped non-negative
 
 
 if __name__ == "__main__":
