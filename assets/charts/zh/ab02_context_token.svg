@@ -6,7 +6,7 @@
   <text x="26" y="34" class="t" font-size="15.5" font-weight="700" fill="#f8fafc">真机 A/B 2：臃肿过时规则 + 无截断 → 防毒化规则 + .ripgreprc</text>
   <text x="26" y="56" class="t" font-size="11.5" fill="#94a3b8">两组均已安装沙箱可读 rg/fd，仅控制指令文件（臃肿过时手册 vs 5 条精简守则）与 .ripgreprc 截断</text>
   <rect x="692" y="15" width="204" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-width="1"/>
-  <text x="794" y="31" text-anchor="middle" class="t" font-size="11.5" font-weight="700" fill="#10b981">新增 Token -63.2% · 输出 -56.4%</text>
+  <text x="794" y="31" text-anchor="middle" class="t" font-size="11.5" font-weight="700" fill="#10b981">单对(n=1) · 新增 -63.2% · 输出 -56.4%</text>
   <rect x="710" y="49" width="10" height="10" rx="2" fill="#f43f5e"/>
   <text x="726" y="58" class="t" font-size="11" fill="#94a3b8">优化前</text>
   <rect x="802" y="49" width="10" height="10" rx="2" fill="#10b981"/>
@@ -46,8 +46,8 @@
   <rect x="782" y="254" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
   <text x="838" y="272" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">降低 56.4%</text>
   <rect x="24" y="310" width="872" height="64" rx="9" fill="#162033" stroke="#334155" stroke-opacity="0.55" stroke-width="1"/>
-  <text x="38" y="336" class="t" font-size="13" font-weight="600" fill="#f8fafc">Shell 返回上下文体积</text>
-  <text x="38" y="355" class="t" font-size="11" fill="#94a3b8">进入上下文的终端标准输出总字节数</text>
+  <text x="38" y="336" class="t" font-size="13" font-weight="600" fill="#f8fafc">截断前 Shell 原始输出</text>
+  <text x="38" y="355" class="t" font-size="11" fill="#94a3b8">截断前字节（Codex 单条送模上限 10,000 token）</text>
   <rect x="276" y="321" width="340" height="16" rx="4" fill="#1e293b"/>
   <rect x="276" y="321" width="340" height="16" rx="4" fill="#f43f5e"/>
   <text x="630" y="333" class="m" font-size="11.5" fill="#94a3b8">759.6 KB</text>
@@ -56,5 +56,5 @@
   <text x="630" y="356" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">3.0 KB</text>
   <rect x="782" y="328" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
   <text x="838" y="346" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">降低 99.6%</text>
-  <text x="26" y="420" class="t" font-size="11" fill="#94a3b8">锁定模型：gpt-6-luna（思考强度 high，n=1 对） · 外部测试门禁（历史归档）：优化前 通过 / 优化后 通过 · 命令轮次：8 → 5</text>
+  <text x="26" y="420" class="t" font-size="11" fill="#94a3b8">锁定模型：gpt-6-luna（high，n=1 对多变量，测试用目录排除） · 外部测试门禁（历史归档）：优化前 通过 / 优化后 通过 · 调用：8 → 5</text>
 </svg>

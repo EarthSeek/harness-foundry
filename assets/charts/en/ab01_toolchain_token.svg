@@ -6,7 +6,7 @@
   <text x="26" y="34" class="t" font-size="15.5" font-weight="700" fill="#f8fafc">Real A/B #1: Default Windows → Sandbox-Readable Stack</text>
   <text x="26" y="56" class="t" font-size="11.5" fill="#94a3b8">Real UTF-8 &amp; nested-merge bug fix across 620+ files incl. minified JS &amp; vendor stubs (gpt-6-luna / high)</text>
   <rect x="692" y="15" width="204" height="24" rx="12" fill="#0c2e25" stroke="#10b981" stroke-width="1"/>
-  <text x="794" y="31" text-anchor="middle" class="t" font-size="11.5" font-weight="700" fill="#10b981">Fresh Tok -48.5% · 30.6% Faster</text>
+  <text x="794" y="31" text-anchor="middle" class="t" font-size="11.5" font-weight="700" fill="#10b981">n=1 Pair · Fresh -48.5% · 30.6% Faster</text>
   <rect x="710" y="49" width="10" height="10" rx="2" fill="#f43f5e"/>
   <text x="726" y="58" class="t" font-size="11" fill="#94a3b8">Before</text>
   <rect x="802" y="49" width="10" height="10" rx="2" fill="#10b981"/>
@@ -46,8 +46,8 @@
   <rect x="782" y="254" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
   <text x="838" y="272" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">-15.6%</text>
   <rect x="24" y="310" width="872" height="64" rx="9" fill="#162033" stroke="#334155" stroke-opacity="0.55" stroke-width="1"/>
-  <text x="38" y="336" class="t" font-size="13" font-weight="600" fill="#f8fafc">Shell Stdout Context Volume</text>
-  <text x="38" y="355" class="t" font-size="11" fill="#94a3b8">Raw bytes injected from shell into LLM context</text>
+  <text x="38" y="336" class="t" font-size="13" font-weight="600" fill="#f8fafc">Pre-Truncation Shell Stdout</text>
+  <text x="38" y="355" class="t" font-size="11" fill="#94a3b8">Raw aggregated_output before Codex 10k-tok cap</text>
   <rect x="276" y="321" width="340" height="16" rx="4" fill="#1e293b"/>
   <rect x="276" y="321" width="340" height="16" rx="4" fill="#f43f5e"/>
   <text x="630" y="333" class="m" font-size="11.5" fill="#94a3b8">758.9 KB</text>
@@ -56,5 +56,5 @@
   <text x="630" y="356" class="m" font-size="11.5" font-weight="700" fill="#f8fafc">5.0 KB</text>
   <rect x="782" y="328" width="112" height="28" rx="8" fill="#0c2e25" stroke="#10b981" stroke-opacity="0.7" stroke-width="1"/>
   <text x="838" y="346" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#10b981">-99.3%</text>
-  <text x="26" y="420" class="t" font-size="11" fill="#94a3b8">Locked model: gpt-6-luna (reasoning=high, n=1 pair) · External test gate (archived pytest_pass): Before PASS / After PASS · Shell calls: 6 → 4</text>
+  <text x="26" y="420" class="t" font-size="11" fill="#94a3b8">Locked: gpt-6-luna (high, n=1 multi-var, bench globs) · External test gate (archived pytest_pass): Before PASS / After PASS · Calls: 6 → 4</text>
 </svg>

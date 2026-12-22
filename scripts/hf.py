@@ -607,18 +607,23 @@ def build_progressive_plan(
     *,
     tier: str = "all",
     lang: str = "zh",
+    target_repo: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Build deterministic, tier-scoped, zero-hallucination action items for humans & lightweight agents."""
     st = snap["steps"]
     pb = _load_playbooks()
     items: list[dict[str, Any]] = []
     zh = lang == "zh"
+    diag_suffix = f' --target-repo "{target_repo}"' if target_repo is not None else ""
+    diag_verify = f"python -B -X utf8 scripts/hf.py diagnose --lang {lang}{diag_suffix}"
+    detected_ids = {h.get("id") for h in st.get("step6_harnesses", {}).get("detected", [])}
+    codex_detected = "codex" in detected_ids or (Path.home() / ".codex").exists()
 
     def pb_txt(pid: str, field: str, fallback: str) -> str:
         it = pb.get(pid, {})
         return str(it.get(f"{field}_{'zh' if zh else 'en'}") or it.get(field) or fallback)
 
-    # 1. Step 1 (P0 / admin): System-wide PowerShell 7.6.10 LTS MSI
+    # 1. Step 1 (P0 / admin): System-wide PowerShell 7.6.10 LTS MSI (WinGet wix installer-type locked)
     s1 = st["step1_shell"]
     if s1["checks_passed"] < s1["checks_total"]:
         items.append({
@@ -630,14 +635,41 @@ def build_progressive_plan(
             "title": pb_txt("WIN-P0-01", "title", "System-wide PowerShell 7.6.10 LTS (MSI)"),
             "why": pb_txt("WIN-P0-01", "why", "Per-user MSIX pwsh triggers Error 5 inside Windows sandboxes."),
             "check_cmd": "Get-Command pwsh -All | Select-Object Source, Version",
-            "apply_cmd": "winget install --id Microsoft.PowerShell --source winget --scope machine --accept-source-agreements --accept-package-agreements",
-            "rollback": pb_txt("WIN-P0-01", "rollback", "Uninstall MSI PowerShell and reinstall MSIX if needed."),
-            "verify_cmd": f"python -B -X utf8 scripts/audit.py --phase step --step step1_shell --baseline ./local-audit/baseline.json --lang {lang}",
+            "apply_cmd": (
+                "winget install --id Microsoft.PowerShell --version 7.6.10.0 --source winget "
+                "--installer-type wix --scope machine --accept-source-agreements --accept-package-agreements"
+            ),
+            "rollback": pb_txt("WIN-P0-01", "rollback", "Uninstall PowerShell 7.6.10 MSI and reinstall MSIX if needed."),
+            "verify_cmd": diag_verify,
         })
 
-    # 2. Step 3 (user, Zero-UAC): UTF-8 & Git hygiene
+    # 2. Step 3 (user, Zero-UAC): UTF-8 & Git hygiene (sets core.fscache; avoids global core.fsmonitor per EV-CX01)
     s3 = st["step3_encoding_git"]
     if s3["checks_passed"] < s3["checks_total"]:
+        step3_cmds: list[str] = []
+        if not s3.get("git_fscache_true"):
+            step3_cmds.append("git config --global core.fscache true")
+        step3_cmds.append("git config --global core.untrackedCache true")
+        if not s3.get("git_longpaths_true"):
+            step3_cmds.append("git config --global core.longpaths true")
+        if not s3.get("git_quotepath_false"):
+            step3_cmds.append("git config --global core.quotepath false")
+        if not s3.get("pythonutf8"):
+            step3_cmds.extend([
+                "[Environment]::SetEnvironmentVariable('PYTHONUTF8','1','User')",
+                "$env:PYTHONUTF8 = '1'",
+                "[Environment]::SetEnvironmentVariable('PYTHONIOENCODING','utf-8','User')",
+                "$env:PYTHONIOENCODING = 'utf-8'",
+            ])
+        step3_why = (
+            "消除中文 Windows 代码页 936 乱码、Git 中文文件名转义与大仓扫描卡顿；"
+            "不默认全局开启 core.fsmonitor（EV-CX01 实测其会在 Codex Windows 沙箱报命名管道错误，非 Codex 仓库可按需 repo-local 开启）。"
+            if zh
+            else (
+                "Eliminates CP936 garbled CJK output, Git filename escaping, and slow filesystem caching; "
+                "intentionally omits global core.fsmonitor=true (EV-CX01: breaks inside Codex Windows sandbox; opt-in repo-local on non-Codex repos)."
+            )
+        )
         items.append({
             "id": "step3_encoding_git",
             "tier": "user",
@@ -645,23 +677,47 @@ def build_progressive_plan(
             "priority": "L1",
             "requires_admin": False,
             "title": pb_txt("WIN-L1-02", "title", "UTF-8 Encoding & Git Cache Hygiene"),
-            "why": pb_txt("WIN-L1-02", "why", "Eliminates CP936 garbled CJK output and large-repo git status stalls."),
-            "check_cmd": "git config --global --get-regexp 'core\\.(fsmonitor|untrackedCache|longpaths|quotepath)'",
-            "apply_cmd": (
-                "git config --global core.fsmonitor true\n"
-                "git config --global core.untrackedCache true\n"
-                "git config --global core.longpaths true\n"
-                "git config --global core.quotepath false\n"
-                "[Environment]::SetEnvironmentVariable('PYTHONUTF8','1','User')\n"
-                "[Environment]::SetEnvironmentVariable('PYTHONIOENCODING','utf-8','User')"
+            "why": step3_why,
+            "check_cmd": "git config --global --get-regexp 'core\\.(fscache|untrackedCache|longpaths|quotepath)'",
+            "apply_cmd": "\n".join(step3_cmds),
+            "rollback": (
+                "git config --global --unset core.fscache; git config --global --unset core.untrackedCache; "
+                "git config --global --unset core.longpaths; git config --global --unset core.quotepath; "
+                "[Environment]::SetEnvironmentVariable('PYTHONUTF8',$null,'User'); "
+                "[Environment]::SetEnvironmentVariable('PYTHONIOENCODING',$null,'User')"
             ),
-            "rollback": pb_txt("WIN-L1-02", "rollback", "Unset added git global keys and User env vars."),
-            "verify_cmd": f"python -B -X utf8 scripts/audit.py --phase step --step step3_encoding_git --baseline ./local-audit/baseline.json --lang {lang}",
+            "verify_cmd": diag_verify,
         })
 
     # 3. Step 2 (user + optional admin mirror): rg / fd / .ripgreprc
     s2 = st["step2_search"]
     if s2["checks_passed"] < s2["checks_total"]:
+        step2_cmds: list[str] = []
+        if not s2.get("rg_found"):
+            step2_cmds.append(
+                "winget install --id BurntSushi.ripgrep.MSVC --accept-source-agreements --accept-package-agreements"
+            )
+        if not s2.get("fd_found"):
+            step2_cmds.append(
+                "winget install --id sharkdp.fd --accept-source-agreements --accept-package-agreements"
+            )
+        if not s2.get("ripgreprc_max_columns"):
+            step2_cmds.extend([
+                "$rgCfg = Join-Path $env:USERPROFILE '.ripgreprc'",
+                "[System.IO.File]::WriteAllText($rgCfg, \"--max-columns=150`n--max-columns-preview`n--smart-case`n\", [System.Text.UTF8Encoding]::new($false))",
+                "[Environment]::SetEnvironmentVariable('RIPGREP_CONFIG_PATH', $rgCfg, 'User')",
+                "$env:RIPGREP_CONFIG_PATH = $rgCfg",
+            ])
+        codex_warn_zh = (
+            " 注意：检测到 Codex——每用户 WinGet 目录（%LOCALAPPDATA%）在 Codex elevated 沙箱内不可读且可能遮蔽内置 rg，建议随后执行 `--tier admin` 镜像至 C:\\Tools\\bin。"
+            if codex_detected
+            else ""
+        )
+        codex_warn_en = (
+            " Note: Codex detected — per-user WinGet rg under %LOCALAPPDATA% is unreadable inside Codex elevated sandbox and can shadow Codex's bundled rg; follow with `--tier admin` MachineToolMirror to C:\\Tools\\bin."
+            if codex_detected
+            else ""
+        )
         items.append({
             "id": "step2_search",
             "tier": "user",
@@ -669,32 +725,60 @@ def build_progressive_plan(
             "priority": "L1",
             "requires_admin": False,
             "title": pb_txt("WIN-L1-01", "title", "Install rg / fd + .ripgreprc Line Truncation"),
-            "why": pb_txt("WIN-L1-01", "why", "8.4x-13.7x faster scans and -99% minified bundle stdout noise."),
-            "check_cmd": "where.exe rg; where.exe fd",
-            "apply_cmd": (
-                "winget install --id BurntSushi.ripgrep.MSVC --accept-source-agreements --accept-package-agreements\n"
-                "winget install --id sharkdp.fd --accept-source-agreements --accept-package-agreements\n"
-                "winget install --id astral-sh.uv --accept-source-agreements --accept-package-agreements"
+            "why": (
+                ("用 rg/fd 替代慢速递归遍历并限制超长单行噪音（--max-columns=150）。" + codex_warn_zh)
+                if zh
+                else ("Replace slow recursive scans with rg/fd and cap minified single-line stdout (--max-columns=150)." + codex_warn_en)
             ),
-            "rollback": pb_txt("WIN-L1-01", "rollback", "Remove RIPGREP_CONFIG_PATH and uninstall WinGet packages if desired."),
-            "verify_cmd": f"python -B -X utf8 scripts/audit.py --phase step --step step2_search --baseline ./local-audit/baseline.json --lang {lang}",
+            "check_cmd": "where.exe rg; where.exe fd; [Environment]::GetEnvironmentVariable('RIPGREP_CONFIG_PATH','User')",
+            "apply_cmd": "\n".join(step2_cmds),
+            "rollback": (
+                "Remove-Item -LiteralPath (Join-Path $env:USERPROFILE '.ripgreprc') -ErrorAction SilentlyContinue; "
+                "[Environment]::SetEnvironmentVariable('RIPGREP_CONFIG_PATH',$null,'User')"
+            ),
+            "verify_cmd": diag_verify,
         })
 
-    # 4. Step 4 (user, Zero-UAC): uv + UV_CACHE_DIR + <100-line AGENTS.md
+    # 4. Step 4 (user, Zero-UAC): uv + UV_CACHE_DIR + optional target-repo <100-line AGENTS.md
     s4 = st["step4_uv_rules"]
     if s4["checks_passed"] < s4["checks_total"]:
+        step4_cmds: list[str] = []
+        if not s4.get("uv_found"):
+            step4_cmds.append(
+                "winget install --id astral-sh.uv --accept-source-agreements --accept-package-agreements"
+            )
+        if not s4.get("uv_cache_dir_set"):
+            step4_cmds.extend([
+                "$uvCache = Join-Path (Split-Path -Qualifier (Get-Location)) '.uv-cache'",
+                "[Environment]::SetEnvironmentVariable('UV_CACHE_DIR', $uvCache, 'User')",
+                "$env:UV_CACHE_DIR = $uvCache",
+            ])
+        if s4.get("target_repo_checked") and not s4.get("agents_md_concise"):
+            t_path = str(target_repo) if target_repo is not None else "<TARGET_REPO>"
+            step4_cmds.append(
+                f"# Create or trim concise (<100 lines) AGENTS.md in {t_path} using docs/AGENT_RULES_AND_CONSTRAINTS.md"
+            )
+        if s4.get("target_repo_checked") and not s4.get("no_duplicate_rule_files"):
+            t_path = str(target_repo) if target_repo is not None else "<TARGET_REPO>"
+            step4_cmds.append(
+                f"# Back up and remove duplicate GEMINI.md / CODEBUDDY.md in {t_path} so only AGENTS.md (+ @AGENTS.md CLAUDE.md) loads"
+            )
         items.append({
             "id": "step4_uv_rules",
             "tier": "user",
             "also_tiers": [],
             "priority": "L1",
             "requires_admin": False,
-            "title": "uv 同卷缓存与精简防毒化 AGENTS.md" if zh else "Same-Volume UV_CACHE_DIR & Concise <100-Line AGENTS.md",
-            "why": "同卷硬链接提速 1.52× 零告警；精简规则实测直降新增 Token 63.2%。" if zh else "Same-volume hardlinks 1.52x faster with 0 warnings; concise rules cut fresh tokens -63.2%.",
+            "title": "uv 同卷缓存与目标仓库精简 AGENTS.md" if zh else "Same-Volume UV_CACHE_DIR & Target-Repo Concise AGENTS.md",
+            "why": (
+                "同卷硬链接提速 1.52× 零跨卷告警；传 --target-repo 可检查你实际业务仓库的 AGENTS.md 是否超过 100 行或存在重复规则文件。"
+                if zh
+                else "Same-volume hardlinks 1.52x faster with 0 cross-volume warnings; pass --target-repo to audit your own project's AGENTS.md."
+            ),
             "check_cmd": "uv --version; [Environment]::GetEnvironmentVariable('UV_CACHE_DIR','User')",
-            "apply_cmd": "[Environment]::SetEnvironmentVariable('UV_CACHE_DIR', (Join-Path (Split-Path -Qualifier (Get-Location)) '.uv-cache'), 'User')",
-            "rollback": "清空 User 级 UV_CACHE_DIR 环境变量。" if zh else "Unset User env var UV_CACHE_DIR.",
-            "verify_cmd": f"python -B -X utf8 scripts/audit.py --phase step --step step4_uv_rules --baseline ./local-audit/baseline.json --lang {lang}",
+            "apply_cmd": "\n".join(step4_cmds),
+            "rollback": "[Environment]::SetEnvironmentVariable('UV_CACHE_DIR',$null,'User')",
+            "verify_cmd": diag_verify,
         })
 
     # 5. User-scope reconciler self-heal drifts (WorkBuddy skillOverrides, .wslconfig)
@@ -773,12 +857,12 @@ def build_progressive_plan(
             "why": (f"检测到本机已安装 {h['name']} 但关键安全/提速项未就绪，详见 {doc_map.get(hid, 'docs/harnesses/README.md')}。" if zh else f"Detected {h['name']} with pending safety/speed items; see {doc_map.get(hid, 'docs/harnesses/README.md')}."),
             "check_cmd": f"python -B -X utf8 scripts/reconcile.py --mode plan",
             "apply_cmd": (
-                "[Environment]::SetEnvironmentVariable('DSH_PERMISSION_MODE','workspace-write','User')"
+                "[Environment]::SetEnvironmentVariable('DSH_PERMISSION_MODE','workspace-write','User')\n$env:DSH_PERMISSION_MODE = 'workspace-write'"
                 if hid == "dsh"
                 else f"# Follow {doc_map.get(hid, 'docs/harnesses/README.md')} (backup first)"
             ),
             "rollback": ("清空新增用户配置或还原 .bak 备份。" if zh else "Revert added user env/config or restore .bak backup."),
-            "verify_cmd": f"python -B -X utf8 scripts/audit.py --phase step --step step6_harnesses --baseline ./local-audit/baseline.json --lang {lang}",
+            "verify_cmd": diag_verify,
         })
 
     if tier == "all":
@@ -791,10 +875,16 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
     T = UI[lang]
     spec = json.loads(args.spec.read_text(encoding="utf-8"))
     ed_info = get_windows_edition_info()
-    snap = audit.collect_snapshot(REPO_ROOT, wsl_distro=args.wsl_distro, allow_wsl_wakeup=args.allow_wsl_wakeup)
+    target_repo = args.target_repo.resolve() if args.target_repo is not None else None
+    snap = audit.collect_snapshot(
+        REPO_ROOT,
+        wsl_distro=args.wsl_distro,
+        allow_wsl_wakeup=args.allow_wsl_wakeup,
+        target_repo=target_repo,
+    )
     plan_rep = reconcile.evaluate_plan(spec)
     backends = detect_sandbox_backends(ed_info, plan_rep)
-    planned = build_progressive_plan(snap, plan_rep, tier="all", lang=lang)
+    planned = build_progressive_plan(snap, plan_rep, tier="all", lang=lang, target_repo=target_repo)
 
     payload = {
         "schema": "harness-foundry-diagnose/v2.4",
@@ -878,9 +968,15 @@ def cmd_plan(args: argparse.Namespace) -> int:
     lang = args.lang
     T = UI[lang]
     spec = json.loads(args.spec.read_text(encoding="utf-8"))
-    snap = audit.collect_snapshot(REPO_ROOT, wsl_distro=args.wsl_distro, allow_wsl_wakeup=args.allow_wsl_wakeup)
+    target_repo = args.target_repo.resolve() if args.target_repo is not None else None
+    snap = audit.collect_snapshot(
+        REPO_ROOT,
+        wsl_distro=args.wsl_distro,
+        allow_wsl_wakeup=args.allow_wsl_wakeup,
+        target_repo=target_repo,
+    )
     plan_rep = reconcile.evaluate_plan(spec)
-    items = build_progressive_plan(snap, plan_rep, tier=args.tier, lang=lang)
+    items = build_progressive_plan(snap, plan_rep, tier=args.tier, lang=lang, target_repo=target_repo)
 
     payload = {
         "schema": "harness-foundry-plan/v2.4",
@@ -918,14 +1014,15 @@ def cmd_verify(args: argparse.Namespace) -> int:
     ed_info = get_windows_edition_info()
     plan_rep = reconcile.evaluate_plan(spec)
     backends = detect_sandbox_backends(ed_info, plan_rep)
-    backend = args.backend
-
-    if backend == "auto":
-        backend = "local"
+    requested_backend = args.backend
+    backend = "local" if requested_backend == "auto" else requested_backend
+    execution_kind = "live_local_verify" if backend == "local" else "workflow_or_config_generator"
 
     out_payload: dict[str, Any] = {
-        "schema": "harness-foundry-verify/v2.4",
+        "schema": "harness-foundry-verify/v2.5",
         "backend": backend,
+        "requested_backend": requested_backend,
+        "execution_kind": execution_kind,
         "available_backends": {k: v["status"] for k, v in backends.items()},
     }
     exit_code = 0
@@ -1085,6 +1182,7 @@ def main() -> int:
     p_diag.add_argument("--lang", choices=["zh", "en"], default="zh")
     p_diag.add_argument("--json", action="store_true", dest="as_json")
     p_diag.add_argument("--out", type=Path, default=None, help="Optional path to save sanitized diagnose JSON")
+    p_diag.add_argument("--target-repo", type=Path, default=None, help="Optional path to your project repo to check AGENTS.md")
     p_diag.add_argument("--wsl-distro", default="")
     p_diag.add_argument("--allow-wsl-wakeup", action="store_true")
 
@@ -1093,10 +1191,11 @@ def main() -> int:
     p_plan.add_argument("--tier", choices=["all", "p0", "user", "admin", "wsl2", "harnesses"], default="all")
     p_plan.add_argument("--lang", choices=["zh", "en"], default="zh")
     p_plan.add_argument("--json", action="store_true", dest="as_json")
+    p_plan.add_argument("--target-repo", type=Path, default=None, help="Optional path to your project repo to check AGENTS.md")
     p_plan.add_argument("--wsl-distro", default="")
     p_plan.add_argument("--allow-wsl-wakeup", action="store_true")
 
-    p_ver = sub.add_parser("verify", help="Pluggable sandbox verification (local | wsl2-clone | windows-sandbox | hyperv-vm)")
+    p_ver = sub.add_parser("verify", help="Verify local state (--backend local) or emit workflow/config (--backend wsl2-clone | windows-sandbox | hyperv-vm)")
     p_ver.add_argument("--spec", type=Path, default=reconcile.DEFAULT_SPEC)
     p_ver.add_argument("--backend", choices=["auto", "local", "wsl2-clone", "windows-sandbox", "hyperv-vm"], default="auto")
     p_ver.add_argument("--strict", action="store_true", help="Exit 2 if local verify detects drifts or failures")

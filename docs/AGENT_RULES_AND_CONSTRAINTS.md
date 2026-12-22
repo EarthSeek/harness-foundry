@@ -56,7 +56,7 @@
 
 ## 3. P3 严禁反模式（经大样本实证，绝不踩坑）
 
-1. **禁止有损 CLI 输出压缩代理（RTK / Headroom / Caveman）**：多源配对研究证实会诱发重查轮次，净账单持平或反涨 `+6.8%` 至 `+48.4%`（`EV-T01`～`EV-T03`）。
+1. **不作为通用方案引入有损 CLI 输出压缩代理（RTK-ML / Headroom / RTK）**：PointFive（`arXiv:2607.12161`）实测 `RTK-ML` 净费用反涨 `+6.8%`、`Headroom` 反涨 `+48.4%`，原版 `RTK` 仅 `-2.7%` 且统计不显著（置信区间跨零，`EV-T01`～`EV-T03`）。
 2. **禁止保留删掉 `--max-columns=150 --max-columns-preview` 的裸 `rg`**：实证会一次灌入 `750+ KB` 压缩前端噪音；预览标记会明确告知截断，绝非静默丢信息。
 3. **禁止降级优化**：不降模型等级、不降思考强度、不关 Windows Defender、不以 `danger-full-access` 绕过沙箱报错。
 4. **延伸入口**：多 Agent 协作分工见 [AGENT_COLLABORATION_SYSTEM.md](AGENT_COLLABORATION_SYSTEM.md)；5 场景一键提示词见 [AGENT_SELF_AUDIT_PROMPT.md](AGENT_SELF_AUDIT_PROMPT.md)。

@@ -184,3 +184,87 @@ jobs:
           $audOut | Select-Object -First 25
           if ($audRc -ne 0) { throw "audit.ps1 failed under ConstrainedLanguage: $audRc" }
           if (-not ($audOut | Where-Object { $_ -like 'findings_count=*' })) { throw "audit.ps1 did not emit findings_count" }
+
+      - name: Clean-Windows user-tier plan convergence & rollback smoke (before -> apply -> 0 pending -> rollback)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tmpRoot = Join-Path $env:RUNNER_TEMP ('hf-clean-win-' + [guid]::NewGuid().ToString('N').Substring(0,8))
+          $fakeHome = Join-Path $tmpRoot 'home'
+          $targetRepo = Join-Path $tmpRoot 'user-project'
+          $stubBin = Join-Path $tmpRoot 'bin'
+          $gitCfg = Join-Path $tmpRoot 'gitconfig'
+          New-Item -ItemType Directory -Force -Path $fakeHome, $targetRepo, $stubBin | Out-Null
+          Set-Content -Path $gitCfg -Value '' -Encoding utf8
+          Set-Content -Path (Join-Path $targetRepo 'GEMINI.md') -Value '# Duplicate rule' -Encoding utf8
+          foreach ($t in @('rg', 'fd', 'uv')) {
+            Set-Content -Path (Join-Path $stubBin "$t.cmd") -Value "@echo $t 1.0.0" -Encoding ascii
+          }
+
+          $origPath = $env:PATH
+          $origHome = $env:USERPROFILE
+          $origGitGlobal = $env:GIT_CONFIG_GLOBAL
+          $origGitNoSys = $env:GIT_CONFIG_NOSYSTEM
+          $origPyUtf8 = $env:PYTHONUTF8
+          $origPyIo = $env:PYTHONIOENCODING
+          $origRgCfg = $env:RIPGREP_CONFIG_PATH
+          $origUvCache = $env:UV_CACHE_DIR
+          try {
+            $env:PATH = "$stubBin;$origPath"
+            $env:USERPROFILE = $fakeHome
+            $env:HOME = $fakeHome
+            $env:GIT_CONFIG_GLOBAL = $gitCfg
+            $env:GIT_CONFIG_NOSYSTEM = '1'
+            Remove-Item Env:PYTHONUTF8, Env:PYTHONIOENCODING, Env:RIPGREP_CONFIG_PATH, Env:UV_CACHE_DIR -ErrorAction SilentlyContinue
+
+            Write-Output '=== CLEAN WINDOWS BEFORE ==='
+            python -B -X utf8 scripts/hf.py diagnose --target-repo $targetRepo --lang en
+            $beforeJson = python -B -X utf8 scripts/hf.py plan --tier user --target-repo $targetRepo --lang en --json | ConvertFrom-Json
+            Write-Output ("BEFORE_USER_PLAN_COUNT=" + $beforeJson.item_count + " ids=" + (($beforeJson.items | ForEach-Object { $_.id }) -join ','))
+            if ($beforeJson.item_count -lt 3) { throw "Expected >=3 pending user items before apply, got $($beforeJson.item_count)" }
+
+            # Apply exact user-tier plan actions inside isolated clean environment
+            $rgCfg = Join-Path $fakeHome '.ripgreprc'
+            [System.IO.File]::WriteAllText($rgCfg, "--max-columns=150`n--max-columns-preview`n--smart-case`n", [System.Text.UTF8Encoding]::new($false))
+            $env:RIPGREP_CONFIG_PATH = $rgCfg
+            git config --global core.fscache true
+            git config --global core.untrackedCache true
+            git config --global core.longpaths true
+            git config --global core.quotepath false
+            $env:PYTHONUTF8 = '1'
+            $env:PYTHONIOENCODING = 'utf-8'
+            $env:UV_CACHE_DIR = Join-Path $tmpRoot '.uv-cache'
+            Set-Content -Path (Join-Path $targetRepo 'AGENTS.md') -Value "# Rules`n1. Verify against source code." -Encoding utf8
+            Remove-Item -LiteralPath (Join-Path $targetRepo 'GEMINI.md')
+
+            Write-Output '=== CLEAN WINDOWS AFTER ==='
+            python -B -X utf8 scripts/hf.py diagnose --target-repo $targetRepo --lang en
+            $afterJson = python -B -X utf8 scripts/hf.py plan --tier user --target-repo $targetRepo --lang en --json | ConvertFrom-Json
+            Write-Output ("AFTER_USER_PLAN_COUNT=" + $afterJson.item_count)
+            if ($afterJson.item_count -ne 0) { throw "Expected 0 pending user items after apply, got $($afterJson.item_count)" }
+
+            # Rollback and verify restoration
+            Remove-Item -LiteralPath $rgCfg
+            Remove-Item Env:RIPGREP_CONFIG_PATH, Env:PYTHONUTF8, Env:PYTHONIOENCODING, Env:UV_CACHE_DIR -ErrorAction SilentlyContinue
+            git config --global --unset core.fscache
+            git config --global --unset core.untrackedCache
+            git config --global --unset core.longpaths
+            git config --global --unset core.quotepath
+            Remove-Item -LiteralPath (Join-Path $targetRepo 'AGENTS.md')
+            Set-Content -Path (Join-Path $targetRepo 'GEMINI.md') -Value '# Duplicate rule' -Encoding utf8
+
+            Write-Output '=== CLEAN WINDOWS AFTER ROLLBACK ==='
+            python -B -X utf8 scripts/hf.py diagnose --target-repo $targetRepo --lang en
+            $rbJson = python -B -X utf8 scripts/hf.py plan --tier user --target-repo $targetRepo --lang en --json | ConvertFrom-Json
+            Write-Output ("ROLLBACK_USER_PLAN_COUNT=" + $rbJson.item_count + " ids=" + (($rbJson.items | ForEach-Object { $_.id }) -join ','))
+            if ($rbJson.item_count -ne $beforeJson.item_count) { throw "Rollback did not restore initial count ($($rbJson.item_count) != $($beforeJson.item_count))" }
+          } finally {
+            $env:PATH = $origPath
+            $env:USERPROFILE = $origHome
+            $env:GIT_CONFIG_GLOBAL = $origGitGlobal
+            $env:GIT_CONFIG_NOSYSTEM = $origGitNoSys
+            $env:PYTHONUTF8 = $origPyUtf8
+            $env:PYTHONIOENCODING = $origPyIo
+            $env:RIPGREP_CONFIG_PATH = $origRgCfg
+            $env:UV_CACHE_DIR = $origUvCache
+          }

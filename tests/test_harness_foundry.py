@@ -29,6 +29,7 @@ import hf_common  # noqa: E402
 import reconcile  # noqa: E402
 import run_codex_ab_bench  # noqa: E402
 import sentinel  # noqa: E402
+import usage_baseline  # noqa: E402
 import validate_repo  # noqa: E402
 import wsl_agy_prewarm  # noqa: E402
 
@@ -821,6 +822,57 @@ class TestUnifiedThreeStageCli(unittest.TestCase):
             "docs/AUTOMATION_AND_STANDARDS.md",
         ):
             self.assertTrue((REPO_ROOT / hub).is_file(), f"Missing layered hub: {hub}")
+
+    def test_plan_locks_powershell_wix_sets_fscache_omits_global_fsmonitor_and_self_verifies(self) -> None:
+        fake_snap = {
+            "steps": {
+                "step1_shell": {"checks_passed": 0, "checks_total": 2, "blocker": True, "pwsh_install_type": "MSIX", "version": "7.7.1"},
+                "step2_search": {"checks_passed": 0, "checks_total": 3, "rg_found": False, "fd_found": False, "ripgreprc_max_columns": False},
+                "step3_encoding_git": {"checks_passed": 0, "checks_total": 4, "pythonutf8": False, "git_quotepath_false": False, "git_longpaths_true": False, "git_fscache_true": False},
+                "step4_uv_rules": {"checks_passed": 0, "checks_total": 2, "uv_found": False, "uv_cache_dir_set": False, "target_repo_checked": False},
+                "step5_wsl2": {"installed": False, "probed": False, "distros": 0, "checks_passed": 0, "checks_total": 4},
+                "step6_harnesses": {"detected": [{"id": "codex", "name": "OpenAI Codex", "status": "needs_fix", "ready": False}], "checks_passed": 0, "checks_total": 1},
+            }
+        }
+        empty_plan = {"drift_count": 0, "host_defect_count": 0, "layout_not_adopted_count": 0, "drifts": []}
+        all_items = hf.build_progressive_plan(fake_snap, empty_plan, tier="all", lang="en")
+        by_id = {it["id"]: it for it in all_items}
+
+        # 1. PowerShell install MUST lock 7.6.10.0 and WinGet wix installer-type
+        self.assertIn("--version 7.6.10.0", by_id["step1_shell"]["apply_cmd"])
+        self.assertIn("--installer-type wix", by_id["step1_shell"]["apply_cmd"])
+        self.assertIn("--scope machine", by_id["step1_shell"]["apply_cmd"])
+
+        # 2. Step 2 MUST actually write .ripgreprc and set RIPGREP_CONFIG_PATH, and warn when Codex is detected
+        self.assertIn(".ripgreprc", by_id["step2_search"]["apply_cmd"])
+        self.assertIn("--max-columns=150", by_id["step2_search"]["apply_cmd"])
+        self.assertIn("RIPGREP_CONFIG_PATH", by_id["step2_search"]["apply_cmd"])
+        self.assertIn("Codex", by_id["step2_search"]["why"])
+
+        # 3. Step 3 MUST set core.fscache true and MUST NOT globally enable core.fsmonitor true (EV-CX01)
+        self.assertIn("git config --global core.fscache true", by_id["step3_encoding_git"]["apply_cmd"])
+        self.assertNotIn("core.fsmonitor true", by_id["step3_encoding_git"]["apply_cmd"])
+
+        # 4. Step 4 MUST set UV_CACHE_DIR and install uv when missing
+        self.assertIn("astral-sh.uv", by_id["step4_uv_rules"]["apply_cmd"])
+        self.assertIn("UV_CACHE_DIR", by_id["step4_uv_rules"]["apply_cmd"])
+
+        # 5. NO verify_cmd may depend on an uncreated ./local-audit/baseline.json
+        for it in all_items:
+            self.assertNotIn("local-audit/baseline.json", it["verify_cmd"], f"Broken baseline verify_cmd in {it['id']}")
+
+        # 6. Omitting --target-repo MUST NOT silently audit harness-foundry's own AGENTS.md
+        with mock.patch.object(audit.shutil, "which", return_value=None), mock.patch.dict(os.environ, {}, clear=True):
+            s4 = audit.probe_step4_uv_rules(None)
+        self.assertFalse(s4["target_repo_checked"])
+        self.assertIsNone(s4["agents_md_concise"])
+        self.assertEqual(s4["checks_total"], 2)
+
+    def test_usage_baseline_fresh_token_semantics_math(self) -> None:
+        self.assertEqual(usage_baseline._fresh_tokens(1000, 900, 1), 100)  # inclusive (OpenAI/Codex)
+        self.assertEqual(usage_baseline._fresh_tokens(1000, 900, 2), 1000)  # exclusive (Antigravity/Gemini)
+        self.assertEqual(usage_baseline._fresh_tokens(1000, 900, 0), 1000)  # exclusive (Anthropic)
+        self.assertEqual(usage_baseline._fresh_tokens(500, 900, 1), 0)  # clamped non-negative
 
 
 if __name__ == "__main__":
