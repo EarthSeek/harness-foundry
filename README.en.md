@@ -17,7 +17,7 @@
 # 1. Diagnose — Strictly zero-write audit (pass --target-repo to audit your own project's AGENTS.md)
 python -B -X utf8 scripts/hf.py diagnose --lang en --target-repo <YOUR_PROJECT_DIR>
 
-# 2. Plan / Dry-Run — Exact commands & rollbacks (start with Zero-UAC --tier user; converges to 0 pending)
+# 2. Plan / Dry-Run — Exact commands & rollbacks (start with Zero-UAC --tier user; auto items converge to 0, manual rule-merge items remain pending)
 python -B -X utf8 scripts/hf.py plan --tier user --lang en --target-repo <YOUR_PROJECT_DIR>
 
 # 3. Verify — Live non-mutating check (or emit workflow/config with wsl2-clone | windows-sandbox | hyperv-vm)
@@ -38,7 +38,7 @@ Please optimize my Windows / WSL2 AI coding agent environment using https://gith
    git clone https://github.com/EarthSeek/harness-foundry.git
    cd harness-foundry
 2. Run `python -B -X utf8 scripts/hf.py diagnose --lang en` (strictly zero writes), report findings, and STOP so I can pick which tier to run first (e.g. Zero-UAC `--tier user`).
-3. Run `python -B -X utf8 scripts/hf.py plan --tier <TIER> --lang en`; apply only approved steps and re-run diagnose to verify pending items reach 0.
+3. Run `python -B -X utf8 scripts/hf.py plan --tier <TIER> --lang en`; apply only approved steps and re-run diagnose to verify automated items reach 0 (manual rule-merge items such as `GEMINI.md`/`CODEBUDDY.md` remain pending for user confirmation).
 ```
 
 ### Single-Entry Layered Hubs
@@ -100,7 +100,7 @@ Please optimize my Windows / WSL2 AI coding agent environment using https://gith
 
 ### Step 4 (L1): Concise `<100`-Line `AGENTS.md` in Your Target Repo
 
-- Maintain one `<100`-line root `AGENTS.md` (plus 1-line `CLAUDE.md` with `@AGENTS.md`; never duplicate `GEMINI.md`/`CODEBUDDY.md`) in **your own project repo**, audited via `hf.py diagnose --target-repo <YOUR_PROJECT_DIR>`.
+- Maintain one `<100`-line root `AGENTS.md` (plus 1-line `CLAUDE.md` with `@AGENTS.md`; never duplicate `GEMINI.md`/`CODEBUDDY.md`) in **your own project repo**, audited via `hf.py diagnose --target-repo <YOUR_PROJECT_DIR>`. If `GEMINI.md` or `CODEBUDDY.md` already exist, `hf.py` will NOT auto-move them or generate a generic `AGENTS.md` over them — it keeps the item pending and prompts you to diff/merge manually.
 
 ![Real A/B #2 Context & Rules Token Comparison](assets/charts/en/ab02_context_token.svg)
 

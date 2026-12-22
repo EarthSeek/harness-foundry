@@ -17,7 +17,7 @@
 # 1. Diagnose — 严格零写入只读诊断（传 --target-repo 核查你自己的业务仓库 AGENTS.md）
 python -B -X utf8 scripts/hf.py diagnose --lang zh --target-repo <你的项目目录>
 
-# 2. Plan / Dry-Run — 输出精确命令与回滚（推荐先跑免 UAC 的 --tier user；执行完再诊断待办归 0）
+# 2. Plan / Dry-Run — 输出精确命令与回滚（推荐先跑免 UAC 的 --tier user；自动项收敛归 0，需人工合并/确认的规则文件保留为待办）
 python -B -X utf8 scripts/hf.py plan --tier user --lang zh --target-repo <你的项目目录>
 
 # 3. Verify — 非破坏性本地实测（或传 --backend wsl2-clone | windows-sandbox | hyperv-vm 生成隔离工作流/脚本）
@@ -38,7 +38,7 @@ python -B -X utf8 scripts/usage_baseline.py --lang zh
    git clone https://github.com/EarthSeek/harness-foundry.git
    cd harness-foundry
 2. 运行 `python -B -X utf8 scripts/hf.py diagnose --lang zh`（严格零写入），汇报现状后暂停，让我选从哪一层开始（如免 UAC 的 `--tier user`）。
-3. 按所选层级运行 `python -B -X utf8 scripts/hf.py plan --tier <层级> --lang zh`，经我逐项确认后再执行并复查待办归 0。
+3. 按所选层级运行 `python -B -X utf8 scripts/hf.py plan --tier <层级> --lang zh`，经我逐项确认后再执行并复查自动项归 0（如存在需人工合并/确认的 `GEMINI.md`/`CODEBUDDY.md` 等规则文件，允许保留为待办并提示我处理）。
 ```
 
 ### 单入口分层路由
@@ -100,7 +100,7 @@ python -B -X utf8 scripts/usage_baseline.py --lang zh
 
 ### 步骤 4（L1）：目标仓库精简 `<100` 行 `AGENTS.md`
 
-- **做法**：在**你自己的业务仓库**根目录只维护一份 `<100` 行 `AGENTS.md`（加 1 行 `CLAUDE.md` 写 `@AGENTS.md`，勿建 `GEMINI.md`/`CODEBUDDY.md`），首条写明「代码与实测优先于过时文档」，通过 `hf.py diagnose --target-repo <你的项目>` 核查。
+- **做法**：在**你自己的业务仓库**根目录只维护一份 `<100` 行 `AGENTS.md`（加 1 行 `CLAUDE.md` 写 `@AGENTS.md`，勿建 `GEMINI.md`/`CODEBUDDY.md`），首条写明「代码与实测优先于过时文档」，通过 `hf.py diagnose --target-repo <你的项目>` 核查；若目标项目已存在 `GEMINI.md` 或 `CODEBUDDY.md`，`hf.py` 不会自动移走旧文件，也不会在无 `AGENTS.md` 时生成通用模板，而是保留为需人工确认的待办，提示你比对并手动合并。
 
 ![真机 A/B 2 对比](assets/charts/zh/ab02_context_token.svg)
 

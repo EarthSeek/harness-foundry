@@ -874,6 +874,60 @@ class TestUnifiedThreeStageCli(unittest.TestCase):
         self.assertIsNone(s4["agents_md_concise"])
         self.assertEqual(s4["checks_total"], 2)
 
+        # 7. All User env restorations (step2/step3/step4/dsh) MUST pass [NullString]::Value when original is null
+        dsh_snap = copy.deepcopy(fake_snap)
+        dsh_snap["steps"]["step6_harnesses"]["detected"] = [
+            {"id": "dsh", "name": "DeepSeek Harness (DSH)", "status": "needs_fix", "ready": False}
+        ]
+        dsh_plan = {
+            "drift_count": 1,
+            "host_defect_count": 1,
+            "layout_not_adopted_count": 0,
+            "drifts": [{"domain": "workbuddy", "id": "skill_overrides", "scope": "user", "category": "host_defect", "detail": "x"}],
+        }
+        dsh_items = {it["id"]: it for it in hf.build_progressive_plan(dsh_snap, dsh_plan, tier="all", lang="en")}
+        for sid in ("step2_search", "step3_encoding_git", "step4_uv_rules", "harness_dsh"):
+            self.assertIn("[NullString]::Value", dsh_items[sid]["rollback"], f"{sid} rollback missing [NullString]::Value")
+            self.assertIn("$prev =", dsh_items[sid]["apply_cmd"], f"{sid} apply_cmd missing state-file merge")
+        self.assertIn("$prev =", dsh_items["reconcile_user_drifts"]["apply_cmd"])
+        self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", dsh_items["step2_search"]["rollback"])
+        self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", dsh_items["step4_uv_rules"]["rollback"])
+
+        # 8. Target repo with GEMINI.md/CODEBUDDY.md MUST NOT auto-move or generate generic AGENTS.md
+        gemini_only_snap = copy.deepcopy(fake_snap)
+        gemini_only_snap["steps"]["step4_uv_rules"] = {
+            "uv_found": True,
+            "uv_cache_dir_set": True,
+            "target_repo_checked": True,
+            "agents_md_lines": 0,
+            "agents_md_concise": False,
+            "no_duplicate_rule_files": False,
+            "duplicate_rule_files": ["GEMINI.md"],
+            "checks_passed": 2,
+            "checks_total": 4,
+        }
+        g_items = {
+            it["id"]: it
+            for it in hf.build_progressive_plan(gemini_only_snap, empty_plan, tier="user", lang="en", target_repo=Path("demo"))
+        }
+        self.assertTrue(g_items["step4_uv_rules"]["manual_confirmation_required"])
+        self.assertNotIn("Move-Item", g_items["step4_uv_rules"]["apply_cmd"])
+        self.assertNotIn("WriteAllText($agentsFile", g_items["step4_uv_rules"]["apply_cmd"])
+        self.assertIn("Write-Warning", g_items["step4_uv_rules"]["apply_cmd"])
+
+        both_rules_snap = copy.deepcopy(gemini_only_snap)
+        both_rules_snap["steps"]["step4_uv_rules"]["agents_md_lines"] = 12
+        both_rules_snap["steps"]["step4_uv_rules"]["agents_md_concise"] = True
+        both_rules_snap["steps"]["step4_uv_rules"]["duplicate_rule_files"] = ["CODEBUDDY.md"]
+        both_rules_snap["steps"]["step4_uv_rules"]["checks_passed"] = 3
+        b_items = {
+            it["id"]: it
+            for it in hf.build_progressive_plan(both_rules_snap, empty_plan, tier="user", lang="en", target_repo=Path("demo"))
+        }
+        self.assertTrue(b_items["step4_uv_rules"]["manual_confirmation_required"])
+        self.assertNotIn("Move-Item", b_items["step4_uv_rules"]["apply_cmd"])
+        self.assertIn("Contents may differ", b_items["step4_uv_rules"]["apply_cmd"])
+
     def test_usage_baseline_fresh_token_semantics_math(self) -> None:
         self.assertEqual(usage_baseline._fresh_tokens(1000, 900, 1), 100)  # inclusive (OpenAI/Codex)
         self.assertEqual(usage_baseline._fresh_tokens(1000, 900, 2), 1000)  # exclusive (Antigravity/Gemini)

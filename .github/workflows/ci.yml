@@ -185,38 +185,55 @@ jobs:
           if ($audRc -ne 0) { throw "audit.ps1 failed under ConstrainedLanguage: $audRc" }
           if (-not ($audOut | Where-Object { $_ -like 'findings_count=*' })) { throw "audit.ps1 did not emit findings_count" }
 
-      - name: Clean-Windows user-tier plan convergence & rollback smoke (direct plan --json apply_cmd & rollback)
+      - name: Clean-Windows user-tier plan convergence, real HKCU\Environment User-env rollback (no HF_PROCESS_ENV_ONLY) & manual rule-file check
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $tmpRoot = Join-Path $env:RUNNER_TEMP ('hf-clean-win-' + [guid]::NewGuid().ToString('N').Substring(0,8))
           $fakeHome = Join-Path $tmpRoot 'home'
           $targetRepo = Join-Path $tmpRoot 'user-project'
+          $geminiRepo = Join-Path $tmpRoot 'gemini-only-project'
           $stubBin = Join-Path $tmpRoot 'bin'
           $gitCfg = Join-Path $tmpRoot 'gitconfig'
-          New-Item -ItemType Directory -Force -Path $fakeHome, $targetRepo, $stubBin | Out-Null
+          New-Item -ItemType Directory -Force -Path $fakeHome, (Join-Path $fakeHome '.dsh'), (Join-Path $fakeHome 'AppData\Roaming'), (Join-Path $fakeHome 'AppData\Local'), $targetRepo, $geminiRepo, $stubBin | Out-Null
           Set-Content -Path $gitCfg -Value "[user]`n`tname = RunnerTest`n[core]`n`tlongpaths = true`n`tquotepath = true`n" -Encoding utf8
-          Set-Content -Path (Join-Path $targetRepo 'GEMINI.md') -Value '# Duplicate rule' -Encoding utf8
           Set-Content -Path (Join-Path $fakeHome '.ripgreprc') -Value "# Custom flag`n--hidden`n" -Encoding utf8
+          Set-Content -Path (Join-Path $geminiRepo 'GEMINI.md') -Value "# Existing Gemini rules`n- Keep me`n" -Encoding utf8
           foreach ($t in @('rg', 'fd', 'uv')) {
             Set-Content -Path (Join-Path $stubBin "$t.cmd") -Value "@echo $t 1.0.0" -Encoding ascii
           }
 
           $origPath = $env:PATH
           $origHome = $env:USERPROFILE
+          $origPosixHome = $env:HOME
+          $origAppData = $env:APPDATA
+          $origLocalApp = $env:LOCALAPPDATA
           $origGitGlobal = $env:GIT_CONFIG_GLOBAL
           $origGitNoSys = $env:GIT_CONFIG_NOSYSTEM
           $origPyUtf8 = $env:PYTHONUTF8
           $origPyIo = $env:PYTHONIOENCODING
           $origRgCfg = $env:RIPGREP_CONFIG_PATH
           $origUvCache = $env:UV_CACHE_DIR
+          $origDshMode = $env:DSH_PERMISSION_MODE
+          $origProcOnly = $env:HF_PROCESS_ENV_ONLY
+          $trackedVars = @('PYTHONUTF8', 'PYTHONIOENCODING', 'RIPGREP_CONFIG_PATH', 'UV_CACHE_DIR', 'DSH_PERMISSION_MODE')
           try {
             $env:PATH = "$stubBin;$origPath"
             $env:USERPROFILE = $fakeHome
             $env:HOME = $fakeHome
+            $env:APPDATA = Join-Path $fakeHome 'AppData\Roaming'
+            $env:LOCALAPPDATA = Join-Path $fakeHome 'AppData\Local'
             $env:GIT_CONFIG_GLOBAL = $gitCfg
             $env:GIT_CONFIG_NOSYSTEM = '1'
-            Remove-Item Env:PYTHONUTF8, Env:PYTHONIOENCODING, Env:RIPGREP_CONFIG_PATH, Env:UV_CACHE_DIR -ErrorAction SilentlyContinue
+            # Explicitly do NOT set HF_PROCESS_ENV_ONLY: test real HKCU\Environment persistence & [NullString]::Value cleanup!
+            Remove-Item Env:HF_PROCESS_ENV_ONLY, Env:PYTHONUTF8, Env:PYTHONIOENCODING, Env:RIPGREP_CONFIG_PATH, Env:UV_CACHE_DIR, Env:DSH_PERMISSION_MODE -ErrorAction SilentlyContinue
+
+            # Verify tracked env vars are absent from real HKCU\Environment BEFORE apply
+            $hkcuBefore = @((Get-Item 'HKCU:\Environment').GetValueNames())
+            foreach ($v in $trackedVars) {
+              if ($hkcuBefore -contains $v) { throw "Precondition failed: $v already exists in HKCU\Environment on clean runner" }
+            }
+            Write-Output ("HKCU_BEFORE_PRESENT=" + (($trackedVars | Where-Object { $hkcuBefore -contains $_ }) -join ','))
 
             $origRgBytes = [System.IO.File]::ReadAllText((Join-Path $fakeHome '.ripgreprc'), [System.Text.Encoding]::UTF8)
             $origGitList = (git config --global --list) -join "`n"
@@ -225,9 +242,9 @@ jobs:
             python -B -X utf8 scripts/hf.py diagnose --target-repo $targetRepo --lang en
             $beforeJson = python -B -X utf8 scripts/hf.py plan --tier user --target-repo $targetRepo --lang en --json | ConvertFrom-Json
             Write-Output ("BEFORE_USER_PLAN_COUNT=" + $beforeJson.item_count + " ids=" + (($beforeJson.items | ForEach-Object { $_.id }) -join ','))
-            if ($beforeJson.item_count -lt 3) { throw "Expected >=3 pending user items before apply, got $($beforeJson.item_count)" }
+            if ($beforeJson.item_count -lt 4) { throw "Expected >=4 pending user items (incl. harness_dsh) before apply, got $($beforeJson.item_count)" }
 
-            # Execute exact apply_cmd emitted by plan --json
+            # Execute exact apply_cmd emitted by plan --json (writes real HKCU\Environment User vars)
             foreach ($it in @($beforeJson.items)) {
               Invoke-Expression $it.apply_cmd
             }
@@ -235,10 +252,19 @@ jobs:
             Write-Output '=== CLEAN WINDOWS AFTER ==='
             python -B -X utf8 scripts/hf.py diagnose --target-repo $targetRepo --lang en
             $afterJson = python -B -X utf8 scripts/hf.py plan --tier user --target-repo $targetRepo --lang en --json | ConvertFrom-Json
-            Write-Output ("AFTER_USER_PLAN_COUNT=" + $afterJson.item_count)
-            if ($afterJson.item_count -ne 0) { throw "Expected 0 pending user items after apply, got $($afterJson.item_count)" }
+            Write-Output ("AFTER_USER_PLAN_COUNT=" + $afterJson.item_count + " auto=" + $afterJson.auto_item_count + " manual=" + $afterJson.manual_item_count)
+            if ($afterJson.item_count -ne 0) { throw "Expected 0 pending user items after apply on clean repo, got $($afterJson.item_count)" }
             $midRg = [System.IO.File]::ReadAllText((Join-Path $fakeHome '.ripgreprc'), [System.Text.Encoding]::UTF8)
             if ($midRg -notmatch '--hidden' -or $midRg -notmatch '--max-columns=150') { throw "Custom .ripgreprc was overwritten instead of appended" }
+
+            # Verify all 5 vars were genuinely written to HKCU\Environment
+            $hkcuAfter = @((Get-Item 'HKCU:\Environment').GetValueNames())
+            foreach ($v in $trackedVars) {
+              if ($hkcuAfter -notcontains $v) { throw "Expected $v to be persisted in HKCU\Environment after apply" }
+              $regVal = (Get-ItemProperty -Path 'HKCU:\Environment' -Name $v).$v
+              if (-not $regVal) { throw "Expected non-empty value for $v in HKCU\Environment after apply" }
+            }
+            Write-Output ("HKCU_AFTER_PRESENT=" + (($trackedVars | Where-Object { $hkcuAfter -contains $_ }) -join ','))
 
             # Execute exact rollback emitted by plan --json
             foreach ($it in @($beforeJson.items)) {
@@ -254,14 +280,54 @@ jobs:
             if ($rbRg -ne $origRgBytes) { throw "Rollback did not restore exact .ripgreprc bytes" }
             $rbGitList = (git config --global --list) -join "`n"
             if ($rbGitList -ne $origGitList) { throw "Rollback did not restore exact git config:`nBEFORE:`n$origGitList`nAFTER:`n$rbGitList" }
-            if ($env:PYTHONUTF8 -or $env:PYTHONIOENCODING -or $env:RIPGREP_CONFIG_PATH -or $env:UV_CACHE_DIR) { throw "Rollback left session env vars behind" }
+            if (Test-Path -LiteralPath (Join-Path $targetRepo 'AGENTS.md')) { throw "Rollback did not remove created AGENTS.md" }
+
+            # Verify ZERO leftovers (including ZERO empty-string registry values!) in real HKCU\Environment and Process env
+            $hkcuRollback = @((Get-Item 'HKCU:\Environment').GetValueNames())
+            foreach ($v in $trackedVars) {
+              if ($hkcuRollback -contains $v) {
+                $leftVal = (Get-ItemProperty -Path 'HKCU:\Environment' -Name $v).$v
+                throw "HKCU\Environment leaked value '$v' = '$leftVal' after rollback (must be completely removed via [NullString]::Value)"
+              }
+              if ($null -ne [Environment]::GetEnvironmentVariable($v, 'User')) { throw "User env $v not null after rollback" }
+              if ($null -ne [Environment]::GetEnvironmentVariable($v, 'Process')) { throw "Process env $v not null after rollback" }
+            }
+            Write-Output ("HKCU_ROLLBACK_PRESENT=" + (($trackedVars | Where-Object { $hkcuRollback -contains $_ }) -join ','))
+            if (@(Get-ChildItem -LiteralPath $fakeHome -Force -Filter '.hf-*' -ErrorAction SilentlyContinue).Count -gt 0) {
+              throw "Leftover .hf-* state/backup files found in fakeHome after rollback"
+            }
+
+            # Verify GEMINI.md-only repo leaves GEMINI.md untouched, generates NO AGENTS.md, and keeps step4_uv_rules as manual pending
+            $origGemini = [System.IO.File]::ReadAllText((Join-Path $geminiRepo 'GEMINI.md'), [System.Text.Encoding]::UTF8)
+            $gBefore = python -B -X utf8 scripts/hf.py plan --tier user --target-repo $geminiRepo --lang en --json | ConvertFrom-Json
+            foreach ($it in @($gBefore.items)) { Invoke-Expression $it.apply_cmd }
+            $gAfter = python -B -X utf8 scripts/hf.py plan --tier user --target-repo $geminiRepo --lang en --json | ConvertFrom-Json
+            Write-Output ("GEMINI_ONLY_AFTER count=" + $gAfter.item_count + " auto=" + $gAfter.auto_item_count + " manual=" + $gAfter.manual_item_count)
+            if ($gAfter.auto_item_count -ne 0 -or $gAfter.manual_item_count -ne 1 -or $gAfter.items[0].id -ne 'step4_uv_rules') {
+              throw "Expected 0 auto / 1 manual step4_uv_rules item for GEMINI.md-only repo"
+            }
+            if (Test-Path -LiteralPath (Join-Path $geminiRepo 'AGENTS.md')) { throw "Generic AGENTS.md was unexpectedly generated over GEMINI.md" }
+            if ([System.IO.File]::ReadAllText((Join-Path $geminiRepo 'GEMINI.md'), [System.Text.Encoding]::UTF8) -ne $origGemini) {
+              throw "GEMINI.md was altered or moved"
+            }
+            foreach ($it in @($gBefore.items)) { Invoke-Expression $it.rollback }
+            $hkcuFinal = @((Get-Item 'HKCU:\Environment').GetValueNames())
+            foreach ($v in $trackedVars) {
+              if ($hkcuFinal -contains $v) { throw "HKCU\Environment leaked '$v' after GEMINI.md-only rollback" }
+            }
+            Write-Output 'CLEAN_WINDOWS_HKCU_AND_MANUAL_RULE_PASS=true'
           } finally {
             $env:PATH = $origPath
             $env:USERPROFILE = $origHome
+            $env:HOME = $origPosixHome
+            $env:APPDATA = $origAppData
+            $env:LOCALAPPDATA = $origLocalApp
             $env:GIT_CONFIG_GLOBAL = $origGitGlobal
             $env:GIT_CONFIG_NOSYSTEM = $origGitNoSys
             $env:PYTHONUTF8 = $origPyUtf8
             $env:PYTHONIOENCODING = $origPyIo
             $env:RIPGREP_CONFIG_PATH = $origRgCfg
             $env:UV_CACHE_DIR = $origUvCache
+            $env:DSH_PERMISSION_MODE = $origDshMode
+            $env:HF_PROCESS_ENV_ONLY = $origProcOnly
           }

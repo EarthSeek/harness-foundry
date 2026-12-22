@@ -18,7 +18,7 @@ Follow in order. Use separate commands (never `&&` in Windows PowerShell 5.1) an
    - Report detected Harnesses, pending tiers (`p0 / user / admin / wsl2 / harnesses`), and sandbox backends. **STOP and let the user choose which tier to plan first** (default recommendation: Zero-UAC `--tier user`).
 3. **Stage 2 — `Plan / Dry-Run` (Strictly Zero-Write, Exact Commands + Rollback)**:
    - Run: `python -B -X utf8 scripts/hf.py plan --tier <TIER> --lang <zh|en> --target-repo <USER_PROJECT_DIR>`
-   - Show check, apply, rollback, and verify commands. Wait for explicit approval before applying ONE step at a time, then re-run `scripts/hf.py diagnose` to verify pending items drop to `0`.
+   - Show check, apply, rollback, and verify commands. Wait for explicit approval before applying ONE step at a time, then re-run `scripts/hf.py diagnose` to verify automated items drop to `0` (items flagged `manual_confirmation_required`—such as merging existing `GEMINI.md`/`CODEBUDDY.md` into `AGENTS.md`—stay pending until the user confirms).
 4. **Stage 3 — `Verify` (Local Live Verify or Workflow/Config Generator)**:
    - Live non-mutating check: `python -B -X utf8 scripts/hf.py verify --backend local --strict --lang <zh|en>`
    - Optional workflow/config generators (zero-write unless `--emit-dir` is passed): `--backend wsl2-clone | windows-sandbox | hyperv-vm`.

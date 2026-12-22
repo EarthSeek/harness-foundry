@@ -340,7 +340,8 @@ def probe_step4_uv_rules(target_repo: Path | None = None) -> dict[str, Any]:
         agents_md = target_repo / "AGENTS.md"
         agents_lines = len(agents_md.read_text(encoding="utf-8", errors="replace").splitlines()) if agents_md.exists() else 0
         agents_ok = 0 < agents_lines < 100
-        no_dup_rules = not (target_repo / "GEMINI.md").exists() and not (target_repo / "CODEBUDDY.md").exists()
+        dup_files = [name for name in ("GEMINI.md", "CODEBUDDY.md") if (target_repo / name).exists()]
+        no_dup_rules = len(dup_files) == 0
         passed = int(bool(uv)) + int(uv_cache_set) + int(agents_ok) + int(no_dup_rules)
         return {
             "uv_found": bool(uv),
@@ -351,6 +352,7 @@ def probe_step4_uv_rules(target_repo: Path | None = None) -> dict[str, Any]:
             "agents_md_lines": agents_lines,
             "agents_md_concise": agents_ok,
             "no_duplicate_rule_files": no_dup_rules,
+            "duplicate_rule_files": dup_files,
             "checks_passed": passed,
             "checks_total": 4,
         }
@@ -365,6 +367,7 @@ def probe_step4_uv_rules(target_repo: Path | None = None) -> dict[str, Any]:
         "agents_md_lines": None,
         "agents_md_concise": None,
         "no_duplicate_rule_files": None,
+        "duplicate_rule_files": [],
         "checks_passed": passed,
         "checks_total": 2,
     }

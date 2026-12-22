@@ -463,7 +463,7 @@ class TestPlanConvergenceAndRollback(unittest.TestCase):
         if not ps_exe:
             self.skipTest("No pwsh/powershell executable available to run PowerShell plan commands")
 
-        # Scenario 1: Clean baseline (no .ripgreprc, empty git config, target_repo missing AGENTS.md + has GEMINI.md)
+        # Scenario 1: Clean baseline (no .ripgreprc, empty git config, clean target_repo with no AGENTS.md and no conflicting GEMINI/CODEBUDDY)
         with tempfile.TemporaryDirectory(prefix="hf_conv_clean_") as td:
             root = Path(td)
             fake_home, stub_dir, target_repo = root / "home", root / "bin", root / "proj"
@@ -471,7 +471,6 @@ class TestPlanConvergenceAndRollback(unittest.TestCase):
             target_repo.mkdir()
             git_cfg = root / "gitconfig"
             git_cfg.write_text("", encoding="utf-8")
-            (target_repo / "GEMINI.md").write_text("# Duplicate\n", encoding="utf-8")
             self._make_stub_bin(stub_dir, ["rg", "fd", "uv"])
 
             res = self._run_plan_apply_rollback_driver(
@@ -484,7 +483,6 @@ class TestPlanConvergenceAndRollback(unittest.TestCase):
             self.assertIsNone(res["rb_rg"])
             self.assertFalse((fake_home / ".wslconfig").exists(), "Rollback did not remove newly created .wslconfig")
             self.assertFalse((target_repo / "AGENTS.md").exists())
-            self.assertEqual((target_repo / "GEMINI.md").read_text(encoding="utf-8"), "# Duplicate\n")
             for k in ("PYTHONUTF8", "PYTHONIOENCODING", "RIPGREP_CONFIG_PATH", "UV_CACHE_DIR"):
                 self.assertIsNone(res["rb_env"][k], f"Session env {k} was not cleared on rollback")
             self.assertEqual(list(fake_home.glob(".hf-*")), [], "Leftover state files after rollback")
@@ -581,6 +579,347 @@ class TestPlanConvergenceAndRollback(unittest.TestCase):
             with self.assertRaises(SystemExit) as cm:
                 audit.run_step(REPO_ROOT, "step2_search", root / "does_not_exist.json", "en")
             self.assertIn("Baseline file not found", str(cm.exception))
+
+    def _build_isolated_ps_env(
+        self,
+        *,
+        ps_exe: str,
+        fake_home: Path,
+        stub_dir: Path,
+        git_cfg: Path,
+        extra_env: dict[str, str] | None = None,
+    ) -> dict[str, str]:
+        keep_dirs: list[str] = [str(stub_dir)]
+        for exe in (sys.executable, shutil.which("git"), ps_exe):
+            if exe:
+                d = str(Path(exe).resolve().parent)
+                if d not in keep_dirs:
+                    keep_dirs.append(d)
+        if os.name == "nt":
+            sys32 = os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32")
+            if sys32 not in keep_dirs:
+                keep_dirs.append(sys32)
+        else:
+            for d in ("/usr/bin", "/bin"):
+                if d not in keep_dirs:
+                    keep_dirs.append(d)
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("PYTHONUTF8", "PYTHONIOENCODING", "RIPGREP_CONFIG_PATH", "UV_CACHE_DIR", "DSH_PERMISSION_MODE")
+        }
+        (fake_home / "AppData" / "Roaming").mkdir(parents=True, exist_ok=True)
+        (fake_home / "AppData" / "Local").mkdir(parents=True, exist_ok=True)
+        env["PATH"] = os.pathsep.join(keep_dirs)
+        env["HOME"] = str(fake_home)
+        env["USERPROFILE"] = str(fake_home)
+        env["APPDATA"] = str(fake_home / "AppData" / "Roaming")
+        env["LOCALAPPDATA"] = str(fake_home / "AppData" / "Local")
+        env["GIT_CONFIG_GLOBAL"] = str(git_cfg)
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
+        env["HF_PROCESS_ENV_ONLY"] = "1"
+        if extra_env:
+            env.update(extra_env)
+        return env
+
+    def test_double_plan_apply_when_fd_installed_off_path_merges_state_and_restores_exact_bytes(self) -> None:
+        """PR #1 R2 Item 2: fd installed off-PATH -> run plan+apply TWICE -> rollback restores .ripgreprc byte-for-byte with zero .hf-bak."""
+        ps_exe = self._find_ps_exe()
+        if not ps_exe:
+            self.skipTest("No pwsh/powershell executable available")
+
+        with tempfile.TemporaryDirectory(prefix="hf_double_apply_") as td:
+            root = Path(td)
+            fake_home, stub_dir, offpath_dir, target_repo = root / "home", root / "bin", root / "offpath_winget", root / "proj"
+            fake_home.mkdir()
+            offpath_dir.mkdir()
+            target_repo.mkdir()
+            (fake_home / ".dsh").mkdir()
+            wb_dir = fake_home / ".workbuddy"
+            wb_dir.mkdir()
+            wb_orig = json.dumps({"skillOverrides": {"windows-agent-preflight": {"enabled": False}}}, indent=2) + "\n"
+            wb_file = wb_dir / "settings.json"
+            wb_file.write_bytes(wb_orig.encode("utf-8"))
+            git_cfg = root / "gitconfig"
+            git_cfg.write_text("[user]\n\tname = Bob\n[core]\n\tquotepath = true\n", encoding="utf-8")
+            (target_repo / "AGENTS.md").write_text("# Rules\n1. Facts first.\n", encoding="utf-8")
+            orig_rg = "# Keep my custom flags\n--hidden\n--glob=!dist/*\n"
+            rg_file = fake_home / ".ripgreprc"
+            rg_file.write_bytes(orig_rg.encode("utf-8"))
+
+            # Put rg and uv on PATH, fd missing; custom winget stub installs fd into OFF-PATH dir (simulating unrefreshed PATH!)
+            self._make_stub_bin(stub_dir, ["rg", "uv"])
+            if os.name == "nt":
+                winget_off = (
+                    "@echo off\r\n"
+                    "set ACTION=%1\r\n"
+                    "set PKG=\r\n"
+                    ":loop\r\n"
+                    "if \"%~1\"==\"\" goto done\r\n"
+                    "if /I \"%~1\"==\"--id\" (set PKG=%~2 & shift)\r\n"
+                    "shift\r\n"
+                    "goto loop\r\n"
+                    ":done\r\n"
+                    f"set OUTDIR={offpath_dir}\r\n"
+                    "if /I \"%PKG: =%\"==\"sharkdp.fd\" (\r\n"
+                    "  if /I \"%ACTION%\"==\"install\" echo @echo fd 1.0.0>\"%OUTDIR%\\fd.cmd\"\r\n"
+                    "  if /I \"%ACTION%\"==\"uninstall\" if exist \"%OUTDIR%\\fd.cmd\" del /q \"%OUTDIR%\\fd.cmd\"\r\n"
+                    ")\r\n"
+                    "exit /b 0\r\n"
+                )
+                (stub_dir / "winget.cmd").write_text(winget_off, encoding="ascii")
+                off_fd_file = offpath_dir / "fd.cmd"
+            else:
+                winget_off = (
+                    "#!/bin/sh\n"
+                    "ACTION=\"$1\"; shift; PKG=\"\"\n"
+                    "while [ $# -gt 0 ]; do\n"
+                    "  if [ \"$1\" = \"--id\" ]; then PKG=\"$2\"; shift 2; else shift; fi\n"
+                    "done\n"
+                    f"OUTDIR=\"{offpath_dir}\"\n"
+                    "if [ \"$PKG\" = \"sharkdp.fd\" ]; then\n"
+                    "  if [ \"$ACTION\" = \"install\" ]; then printf '#!/bin/sh\\necho fd 1.0.0\\n' > \"$OUTDIR/fd\"; chmod +x \"$OUTDIR/fd\"; fi\n"
+                    "  if [ \"$ACTION\" = \"uninstall\" ]; then rm -f \"$OUTDIR/fd\"; fi\n"
+                    "fi\n"
+                    "exit 0\n"
+                )
+                wp = stub_dir / "winget"
+                wp.write_text(winget_off, encoding="utf-8")
+                wp.chmod(0o755)
+                off_fd_file = offpath_dir / "fd"
+
+            env = self._build_isolated_ps_env(ps_exe=ps_exe, fake_home=fake_home, stub_dir=stub_dir, git_cfg=git_cfg)
+            py_exe = str(Path(sys.executable).resolve()).replace("'", "''")
+            tr_str = str(target_repo).replace("'", "''")
+            res_file = root / "double_res.json"
+            ps1 = root / "double_apply.ps1"
+            ps1.write_text(
+                "\n".join([
+                    "$ErrorActionPreference = 'Stop'",
+                    f"$py = '{py_exe}'",
+                    f"$tr = '{tr_str}'",
+                    "$beforeGit = (git config --global --list 2>$null) -join \"`n\"",
+                    "$plan1 = (& $py -B -X utf8 scripts/hf.py plan --tier user --target-repo $tr --lang en --json) | ConvertFrom-Json",
+                    "foreach ($it in @($plan1.items)) { Invoke-Expression $it.apply_cmd }",
+                    # Run plan a SECOND time: fd is installed off-PATH so step2_search is STILL pending!
+                    "$plan2 = (& $py -B -X utf8 scripts/hf.py plan --tier user --target-repo $tr --lang en --json) | ConvertFrom-Json",
+                    "foreach ($it in @($plan2.items)) { Invoke-Expression $it.apply_cmd }",
+                    # Also re-apply step3, step4, dsh, reconcile from plan1 to prove all 5 state files merge without clobbering originals!
+                    "foreach ($it in @($plan1.items)) {",
+                    "  if ($it.id -in @('step3_encoding_git','step4_uv_rules','harness_dsh','reconcile_user_drifts')) { Invoke-Expression $it.apply_cmd }",
+                    "}",
+                    # Now rollback using plan1 (and step2 rollback from plan2 reads the exact same merged state file)
+                    "foreach ($it in @($plan1.items)) { Invoke-Expression $it.rollback }",
+                    "$rbGit = (git config --global --list 2>$null) -join \"`n\"",
+                    "$out = @{",
+                    "  plan1_ids = @($plan1.items | ForEach-Object { $_.id })",
+                    "  plan2_ids = @($plan2.items | ForEach-Object { $_.id })",
+                    "  before_git = $beforeGit",
+                    "  rb_git = $rbGit",
+                    "  rb_env = @{",
+                    "    PYTHONUTF8 = [Environment]::GetEnvironmentVariable('PYTHONUTF8','Process')",
+                    "    PYTHONIOENCODING = [Environment]::GetEnvironmentVariable('PYTHONIOENCODING','Process')",
+                    "    RIPGREP_CONFIG_PATH = [Environment]::GetEnvironmentVariable('RIPGREP_CONFIG_PATH','Process')",
+                    "    UV_CACHE_DIR = [Environment]::GetEnvironmentVariable('UV_CACHE_DIR','Process')",
+                    "    DSH_PERMISSION_MODE = [Environment]::GetEnvironmentVariable('DSH_PERMISSION_MODE','Process')",
+                    "  }",
+                    "}",
+                    f"[System.IO.File]::WriteAllText('{str(res_file).replace(chr(39), chr(39)*2)}', ($out | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))",
+                ]),
+                encoding="utf-8",
+            )
+            p = subprocess.run(
+                [ps_exe, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=90,
+            )
+            self.assertEqual(p.returncode, 0, f"Double-apply driver failed:\nSTDOUT:\n{p.stdout}\nSTDERR:\n{p.stderr}")
+            res = json.loads(res_file.read_text(encoding="utf-8"))
+            self.assertIn("step2_search", res["plan1_ids"])
+            self.assertIn("harness_dsh", res["plan1_ids"])
+            self.assertIn("reconcile_user_drifts", res["plan1_ids"])
+            self.assertIn("step2_search", res["plan2_ids"], "fd off-PATH must keep step2_search pending on 2nd plan")
+            self.assertEqual(rg_file.read_bytes(), orig_rg.encode("utf-8"), ".ripgreprc MUST be restored byte-for-byte after double apply")
+            self.assertFalse((fake_home / ".ripgreprc.hf-bak").exists(), ".ripgreprc.hf-bak MUST NOT remain after rollback")
+            self.assertFalse(off_fd_file.exists(), "Off-PATH fd installed by winget stub was not uninstalled on rollback")
+            self.assertEqual(wb_file.read_bytes(), wb_orig.encode("utf-8"), "WorkBuddy settings.json not restored byte-for-byte")
+            self.assertFalse((wb_dir / "settings.json.hf-bak").exists())
+            self.assertEqual(sorted(str(res["rb_git"]).splitlines()), sorted(str(res["before_git"]).splitlines()))
+            for k in ("PYTHONUTF8", "PYTHONIOENCODING", "RIPGREP_CONFIG_PATH", "UV_CACHE_DIR", "DSH_PERMISSION_MODE"):
+                self.assertIsNone(res["rb_env"][k], f"Env {k} was not cleared after double-apply rollback")
+            self.assertEqual(list(fake_home.glob(".hf-*")), [], "Leftover .hf-* state/backup files remain")
+
+    def test_gemini_and_codebuddy_rule_files_never_auto_moved_and_remain_manual_pending(self) -> None:
+        """PR #1 R2 Item 3: GEMINI.md/CODEBUDDY.md are NEVER auto-moved, NO generic AGENTS.md generated over them, allowed to remain pending."""
+        ps_exe = self._find_ps_exe()
+        if not ps_exe:
+            self.skipTest("No pwsh/powershell executable available")
+
+        # Subcase A: Only GEMINI.md exists, NO AGENTS.md
+        with tempfile.TemporaryDirectory(prefix="hf_gemini_only_") as td:
+            root = Path(td)
+            fake_home, stub_dir, target_repo = root / "home", root / "bin", root / "proj"
+            fake_home.mkdir()
+            target_repo.mkdir()
+            git_cfg = root / "gitconfig"
+            git_cfg.write_text("", encoding="utf-8")
+            gemini_bytes = b"# Custom Gemini project rules\n- Keep custom workflow\n"
+            (target_repo / "GEMINI.md").write_bytes(gemini_bytes)
+            self._make_stub_bin(stub_dir, ["rg", "fd", "uv"])
+
+            res = self._run_plan_apply_rollback_driver(
+                ps_exe=ps_exe, root=root, fake_home=fake_home, stub_dir=stub_dir, git_cfg=git_cfg, target_repo=target_repo
+            )
+            self.assertEqual(res["after_count"], 1, f"GEMINI.md-only repo should keep 1 manual pending item: {res}")
+            self.assertEqual(res["after_ids"], ["step4_uv_rules"])
+            self.assertEqual((target_repo / "GEMINI.md").read_bytes(), gemini_bytes, "GEMINI.md MUST NOT be auto-moved or altered")
+            self.assertFalse((target_repo / "GEMINI.md.hf-bak").exists())
+            self.assertFalse((target_repo / "AGENTS.md").exists(), "Generic AGENTS.md MUST NOT be auto-generated when GEMINI.md exists")
+            self.assertEqual(res["rb_count"], res["before_count"])
+
+        # Subcase B: Both AGENTS.md (<100 lines) and CODEBUDDY.md exist
+        with tempfile.TemporaryDirectory(prefix="hf_both_rules_") as td:
+            root = Path(td)
+            fake_home, stub_dir, target_repo = root / "home", root / "bin", root / "proj"
+            fake_home.mkdir()
+            target_repo.mkdir()
+            git_cfg = root / "gitconfig"
+            git_cfg.write_text("", encoding="utf-8")
+            agents_bytes = b"# Existing AGENTS.md\n1. Verify facts.\n"
+            cb_bytes = b"# Different CODEBUDDY rules\n- Do extra check.\n"
+            (target_repo / "AGENTS.md").write_bytes(agents_bytes)
+            (target_repo / "CODEBUDDY.md").write_bytes(cb_bytes)
+            self._make_stub_bin(stub_dir, ["rg", "fd", "uv"])
+
+            res = self._run_plan_apply_rollback_driver(
+                ps_exe=ps_exe, root=root, fake_home=fake_home, stub_dir=stub_dir, git_cfg=git_cfg, target_repo=target_repo
+            )
+            self.assertEqual(res["after_count"], 1, f"AGENTS.md + CODEBUDDY.md should keep 1 manual pending item: {res}")
+            self.assertEqual(res["after_ids"], ["step4_uv_rules"])
+            self.assertEqual((target_repo / "AGENTS.md").read_bytes(), agents_bytes)
+            self.assertEqual((target_repo / "CODEBUDDY.md").read_bytes(), cb_bytes, "CODEBUDDY.md MUST NOT be auto-moved without user confirmation")
+            self.assertFalse((target_repo / "CODEBUDDY.md.hf-bak").exists())
+
+    def test_rollback_stops_without_overwriting_or_deleting_user_modified_files(self) -> None:
+        """PR #1 R2 Item 4: If user edits .ripgreprc or AGENTS.md after apply, rollback MUST halt & warn without overwriting or deleting."""
+        ps_exe = self._find_ps_exe()
+        if not ps_exe:
+            self.skipTest("No pwsh/powershell executable available")
+
+        with tempfile.TemporaryDirectory(prefix="hf_user_edit_guard_") as td:
+            root = Path(td)
+            fake_home, stub_dir, target_repo = root / "home", root / "bin", root / "proj"
+            fake_home.mkdir()
+            target_repo.mkdir()
+            git_cfg = root / "gitconfig"
+            git_cfg.write_text("", encoding="utf-8")
+            orig_rg = "# Original\n--hidden\n"
+            rg_file = fake_home / ".ripgreprc"
+            rg_file.write_bytes(orig_rg.encode("utf-8"))
+            self._make_stub_bin(stub_dir, ["rg", "fd", "uv"])
+
+            env = self._build_isolated_ps_env(ps_exe=ps_exe, fake_home=fake_home, stub_dir=stub_dir, git_cfg=git_cfg)
+            py_exe = str(Path(sys.executable).resolve()).replace("'", "''")
+            tr_str = str(target_repo).replace("'", "''")
+            rg_str = str(rg_file).replace("'", "''")
+            ag_str = str(target_repo / "AGENTS.md").replace("'", "''")
+            res_file = root / "guard_res.json"
+            ps1 = root / "guard.ps1"
+            ps1.write_text(
+                "\n".join([
+                    "$ErrorActionPreference = 'Stop'",
+                    f"$py = '{py_exe}'",
+                    f"$tr = '{tr_str}'",
+                    "$plan = (& $py -B -X utf8 scripts/hf.py plan --tier user --target-repo $tr --lang en --json) | ConvertFrom-Json",
+                    "$s2 = $plan.items | Where-Object { $_.id -eq 'step2_search' }",
+                    "$s4 = $plan.items | Where-Object { $_.id -eq 'step4_uv_rules' }",
+                    "Invoke-Expression $s2.apply_cmd",
+                    "Invoke-Expression $s4.apply_cmd",
+                    # Simulate user editing BOTH .ripgreprc and newly created AGENTS.md after apply
+                    f"[System.IO.File]::AppendAllText('{rg_str}', \"# user post-apply edit`n--follow`n\", (New-Object System.Text.UTF8Encoding($false)))",
+                    f"[System.IO.File]::AppendAllText('{ag_str}', \"4. My custom project rule.`n\", (New-Object System.Text.UTF8Encoding($false)))",
+                    "$s2Err = ''; $s4Err = ''",
+                    "try { Invoke-Expression $s2.rollback } catch { $s2Err = $_.Exception.Message }",
+                    "try { Invoke-Expression $s4.rollback } catch { $s4Err = $_.Exception.Message }",
+                    "$out = @{ s2_err = $s2Err; s4_err = $s4Err }",
+                    f"[System.IO.File]::WriteAllText('{str(res_file).replace(chr(39), chr(39)*2)}', ($out | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))",
+                ]),
+                encoding="utf-8",
+            )
+            p = subprocess.run(
+                [ps_exe, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=90,
+            )
+            self.assertEqual(p.returncode, 0, f"Guard driver failed:\nSTDOUT:\n{p.stdout}\nSTDERR:\n{p.stderr}")
+            res = json.loads(res_file.read_text(encoding="utf-8"))
+            self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", res["s2_err"])
+            self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", res["s4_err"])
+            # User edits MUST survive untouched (neither overwritten nor deleted), and backup/state MUST be preserved
+            self.assertIn("--follow", rg_file.read_text(encoding="utf-8"))
+            self.assertTrue((fake_home / ".ripgreprc.hf-bak").exists())
+            self.assertTrue((fake_home / ".hf-state-step2_search.json").exists())
+            self.assertTrue((target_repo / "AGENTS.md").exists())
+            self.assertIn("4. My custom project rule.", (target_repo / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertTrue((fake_home / ".hf-state-step4_uv_rules.json").exists())
+
+        # Also check newly created .ripgreprc edited by user is NOT deleted on rollback
+        with tempfile.TemporaryDirectory(prefix="hf_new_rg_edit_guard_") as td:
+            root = Path(td)
+            fake_home, stub_dir, target_repo = root / "home", root / "bin", root / "proj"
+            fake_home.mkdir()
+            target_repo.mkdir()
+            git_cfg = root / "gitconfig"
+            git_cfg.write_text("", encoding="utf-8")
+            rg_file = fake_home / ".ripgreprc"
+            self._make_stub_bin(stub_dir, ["rg", "fd", "uv"])
+
+            env = self._build_isolated_ps_env(ps_exe=ps_exe, fake_home=fake_home, stub_dir=stub_dir, git_cfg=git_cfg)
+            py_exe = str(Path(sys.executable).resolve()).replace("'", "''")
+            tr_str = str(target_repo).replace("'", "''")
+            rg_str = str(rg_file).replace("'", "''")
+            res_file = root / "guard_new_rg.json"
+            ps1 = root / "guard_new_rg.ps1"
+            ps1.write_text(
+                "\n".join([
+                    "$ErrorActionPreference = 'Stop'",
+                    f"$py = '{py_exe}'",
+                    f"$tr = '{tr_str}'",
+                    "$plan = (& $py -B -X utf8 scripts/hf.py plan --tier user --target-repo $tr --lang en --json) | ConvertFrom-Json",
+                    "$s2 = $plan.items | Where-Object { $_.id -eq 'step2_search' }",
+                    "Invoke-Expression $s2.apply_cmd",
+                    f"[System.IO.File]::AppendAllText('{rg_str}', \"--no-ignore`n\", (New-Object System.Text.UTF8Encoding($false)))",
+                    "$s2Err = ''",
+                    "try { Invoke-Expression $s2.rollback } catch { $s2Err = $_.Exception.Message }",
+                    f"[System.IO.File]::WriteAllText('{str(res_file).replace(chr(39), chr(39)*2)}', (@{{ s2_err = $s2Err }} | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))",
+                ]),
+                encoding="utf-8",
+            )
+            p = subprocess.run(
+                [ps_exe, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=90,
+            )
+            self.assertEqual(p.returncode, 0, f"New-rg guard driver failed:\nSTDOUT:\n{p.stdout}\nSTDERR:\n{p.stderr}")
+            res = json.loads(res_file.read_text(encoding="utf-8"))
+            self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", res["s2_err"])
+            self.assertTrue(rg_file.exists(), "Newly created .ripgreprc edited by user MUST NOT be deleted on rollback")
+            self.assertIn("--no-ignore", rg_file.read_text(encoding="utf-8"))
 
 
 class TestUsageBaselineE2E(unittest.TestCase):
