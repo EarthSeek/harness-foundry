@@ -691,7 +691,7 @@ def build_progressive_plan(
             "      else { [Environment]::SetEnvironmentVariable($e.key, $e.orig_proc, 'Process') }",
             "    }",
             "  }",
-            "  Remove-Item -LiteralPath $stFile -ErrorAction SilentlyContinue",
+            "  Remove-Item -LiteralPath $stFile -Force -ErrorAction SilentlyContinue",
             "}",
         ])
         step3_why = (
@@ -778,9 +778,9 @@ def build_progressive_plan(
             "  if ($st.rg_cfg_mod) {",
             "    if ($st.rg_cfg_existed -and $st.rg_cfg_bak -and (Test-Path -LiteralPath $st.rg_cfg_bak)) {",
             "      [System.IO.File]::Copy($st.rg_cfg_bak, $st.rg_cfg_path, $true)",
-            "      Remove-Item -LiteralPath $st.rg_cfg_bak -ErrorAction SilentlyContinue",
+            "      Remove-Item -LiteralPath $st.rg_cfg_bak -Force -ErrorAction SilentlyContinue",
             "    } elseif (-not $st.rg_cfg_existed -and $st.rg_cfg_path) {",
-            "      Remove-Item -LiteralPath $st.rg_cfg_path -ErrorAction SilentlyContinue",
+            "      Remove-Item -LiteralPath $st.rg_cfg_path -Force -ErrorAction SilentlyContinue",
             "    }",
             "  }",
             "  if ($st.rg_env_user_mod -and $persistUser) { [Environment]::SetEnvironmentVariable('RIPGREP_CONFIG_PATH', $st.orig_user_rg_env, 'User') }",
@@ -791,7 +791,7 @@ def build_progressive_plan(
             "  foreach ($pkg in @($st.installed_pkgs)) {",
             "    if ($pkg) { winget uninstall --id $pkg --accept-source-agreements }",
             "  }",
-            "  Remove-Item -LiteralPath $stFile -ErrorAction SilentlyContinue",
+            "  Remove-Item -LiteralPath $stFile -Force -ErrorAction SilentlyContinue",
             "}",
         ])
         codex_warn_zh = (
@@ -887,14 +887,14 @@ def build_progressive_plan(
             "    if ($null -eq $st.orig_proc_uv) { Remove-Item Env:UV_CACHE_DIR -ErrorAction SilentlyContinue }",
             "    else { [Environment]::SetEnvironmentVariable('UV_CACHE_DIR', $st.orig_proc_uv, 'Process') }",
             "  }",
-            "  if ($st.agents_created -and (Test-Path -LiteralPath $st.agents_created)) { Remove-Item -LiteralPath $st.agents_created -ErrorAction SilentlyContinue }",
+            "  if ($st.agents_created -and (Test-Path -LiteralPath $st.agents_created)) { Remove-Item -LiteralPath $st.agents_created -Force -ErrorAction SilentlyContinue }",
             "  foreach ($d in @($st.backed_up_dups)) {",
             "    if ($null -ne $d -and $d.bak -and (Test-Path -LiteralPath $d.bak)) { Move-Item -LiteralPath $d.bak -Destination $d.orig -Force }",
             "  }",
             "  foreach ($pkg in @($st.installed_pkgs)) {",
             "    if ($pkg) { winget uninstall --id $pkg --accept-source-agreements }",
             "  }",
-            "  Remove-Item -LiteralPath $stFile -ErrorAction SilentlyContinue",
+            "  Remove-Item -LiteralPath $stFile -Force -ErrorAction SilentlyContinue",
             "}",
         ])
         items.append({
@@ -943,16 +943,16 @@ def build_progressive_plan(
             "    if ($null -eq $t -or -not $t.path) { continue }",
             "    if ($t.existed -and $t.bak -and (Test-Path -LiteralPath $t.bak)) {",
             "      [System.IO.File]::Copy($t.bak, $t.path, $true)",
-            "      Remove-Item -LiteralPath $t.bak -ErrorAction SilentlyContinue",
+            "      Remove-Item -LiteralPath $t.bak -Force -ErrorAction SilentlyContinue",
             "    } elseif (-not $t.existed -and (Test-Path -LiteralPath $t.path)) {",
-            "      Remove-Item -LiteralPath $t.path -ErrorAction SilentlyContinue",
+            "      Remove-Item -LiteralPath $t.path -Force -ErrorAction SilentlyContinue",
             "    }",
             "  }",
             "  if ($st.bak_dir -and (Test-Path -LiteralPath $st.bak_dir)) {",
-            "    Get-ChildItem -LiteralPath $st.bak_dir -File -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue",
-            "    Remove-Item -LiteralPath $st.bak_dir -ErrorAction SilentlyContinue",
+            "    Get-ChildItem -LiteralPath $st.bak_dir -Force -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue",
+            "    Remove-Item -LiteralPath $st.bak_dir -Force -ErrorAction SilentlyContinue",
             "  }",
-            "  Remove-Item -LiteralPath $stFile -ErrorAction SilentlyContinue",
+            "  Remove-Item -LiteralPath $stFile -Force -ErrorAction SilentlyContinue",
             "}",
         ])
         items.append({
@@ -1041,7 +1041,7 @@ def build_progressive_plan(
                 "    if ($null -eq $st.orig_proc) { Remove-Item Env:DSH_PERMISSION_MODE -ErrorAction SilentlyContinue }",
                 "    else { [Environment]::SetEnvironmentVariable('DSH_PERMISSION_MODE', $st.orig_proc, 'Process') }",
                 "  }",
-                "  Remove-Item -LiteralPath $stFile -ErrorAction SilentlyContinue",
+                "  Remove-Item -LiteralPath $stFile -Force -ErrorAction SilentlyContinue",
                 "}",
             ])
         else:

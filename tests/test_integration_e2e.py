@@ -479,7 +479,7 @@ class TestPlanConvergenceAndRollback(unittest.TestCase):
             )
             self.assertTrue({"step2_search", "step3_encoding_git", "step4_uv_rules"}.issubset(set(res["before_ids"])))
             self.assertEqual(res["after_count"], 0, f"Clean scenario failed to converge: {res}")
-            self.assertEqual(res["rb_count"], res["before_count"])
+            self.assertEqual(res["rb_count"], res["before_count"], f"before={res['before_ids']} rb={res['rb_ids']} rb_rg={res['rb_rg']!r} rb_git={res['rb_git']!r} rb_env={res['rb_env']}")
             self.assertEqual(res["rb_git"], res["before_git"])
             self.assertIsNone(res["rb_rg"])
             self.assertFalse((fake_home / ".wslconfig").exists(), "Rollback did not remove newly created .wslconfig")
@@ -539,7 +539,7 @@ class TestPlanConvergenceAndRollback(unittest.TestCase):
             # Compliant .ripgreprc MUST NEVER have been modified during apply OR deleted during rollback!
             self.assertEqual(res["mid_rg"], compliant_rg)
             self.assertEqual(rg_file.read_bytes(), compliant_rg.encode("utf-8"))
-            self.assertEqual(res["rb_count"], res["before_count"])
+            self.assertEqual(res["rb_count"], res["before_count"], f"before={res['before_ids']} rb={res['rb_ids']} rb_rg={res['rb_rg']!r} rb_git={res['rb_git']!r} rb_env={res['rb_env']}")
             fd_stub = stub_dir / ("fd.cmd" if os.name == "nt" else "fd")
             self.assertFalse(fd_stub.exists(), "Rollback did not uninstall winget-installed fd stub")
 
