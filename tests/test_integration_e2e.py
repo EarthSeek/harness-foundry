@@ -24,6 +24,7 @@ sys.path.insert(0, str(REPO_ROOT / "bench"))
 
 import audit  # noqa: E402
 import hf  # noqa: E402
+import replay_codex_tool_limit  # noqa: E402
 import run_codex_ab_bench  # noqa: E402
 import usage_baseline  # noqa: E402
 
@@ -1048,6 +1049,189 @@ class TestUsageBaselineE2E(unittest.TestCase):
             self.assertEqual(cstats["total_text_chars"], 9505)
             self.assertEqual(cstats["max_chars"], 9500)
             self.assertEqual(cstats["over_8k_chars_count"], 1)
+
+
+class TestExp02CodexToolLimitReplay(unittest.TestCase):
+    """Synthetic dataset tests for EXP-02 Step 1 offline replay: multi-request, dedup, compaction, images, Chinese UTF-8 & risk."""
+
+    @staticmethod
+    def _token_ev(inp: int, cr: int, outp: int, tot_inp: int, tot_cr: int, tot_out: int, cw: int = 0, tot_cw: int = 0) -> dict:
+        return {
+            "timestamp": "2026-12-22T01:00:00Z",
+            "type": "event_msg",
+            "payload": {
+                "type": "token_count",
+                "info": {
+                    "last_token_usage": {
+                        "input_tokens": inp,
+                        "cached_input_tokens": cr,
+                        "cache_write_input_tokens": cw,
+                        "output_tokens": outp,
+                        "reasoning_output_tokens": 0,
+                        "total_tokens": inp + outp,
+                    },
+                    "total_token_usage": {
+                        "input_tokens": tot_inp,
+                        "cached_input_tokens": tot_cr,
+                        "cache_write_input_tokens": tot_cw,
+                        "output_tokens": tot_out,
+                        "reasoning_output_tokens": 0,
+                        "total_tokens": tot_inp + tot_out,
+                    },
+                },
+            },
+        }
+
+    def test_multi_request_dedup_compaction_images_chinese_and_risk(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="hf_exp02_synth_") as td:
+            sdir = Path(td)
+            # 4000 CJK chars * 3 bytes = 12000 bytes + 30 ASCII bytes = 12030 UTF-8 bytes (> 9600, < 19200)
+            cjk_mid_err = ("中" * 2000) + "\nTraceback: secret_prompt_xyz\n" + ("中" * 2000)
+            cjk_bytes = len(cjk_mid_err.encode("utf-8"))
+            self.assertEqual(cjk_bytes, 12030)
+            head_cjk, mid_cjk, tail_cjk = replay_codex_tool_limit.split_head_middle_tail_utf8(cjk_mid_err, 9600)
+            self.assertNotIn("\ufffd", head_cjk + mid_cjk + tail_cjk)
+            self.assertIn("Traceback", mid_cjk)
+            self.assertNotIn("Traceback", head_cjk + tail_cjk)
+
+            ascii_13600 = "a" * 13600  # saves exactly 4000 B = 1000 tokens under 2000 (9600 B), 0 under 4000 (19200 B)
+            head_and_mid_err = "FAILED early\n" + ("x" * 6000) + "\nFAILED middle\n" + ("y" * 6000)
+
+            events_s1 = [
+                {"timestamp": "2026-12-22T01:00:00Z", "type": "turn_context", "payload": {"model": "gpt-6.3-astra"}},
+                {"timestamp": "2026-12-22T01:00:00Z", "type": "event_msg", "payload": {"type": "token_count", "info": None}},
+                {
+                    "timestamp": "2026-12-22T01:00:01Z",
+                    "type": "response_item",
+                    "payload": {
+                        "type": "function_call_output",
+                        "output": [
+                            {"type": "input_text", "text": "ok"},
+                            {"type": "input_image", "image_url": "data:image/png;base64," + ("A" * 200000)},
+                        ],
+                    },
+                },
+                {
+                    "timestamp": "2026-12-22T01:00:02Z",
+                    "type": "response_item",
+                    "payload": {
+                        "type": "custom_tool_call_output",
+                        "output": "done " + "data:image/jpeg;base64," + ("B" * 200000),
+                    },
+                },
+                {
+                    "timestamp": "2026-12-22T01:00:03Z",
+                    "type": "response_item",
+                    "payload": {"type": "custom_tool_call_output", "output": ascii_13600},
+                },
+                self._token_ev(15000, 5000, 100, 15000, 5000, 100),
+                # Exact duplicate token_count (unchanged total_token_usage) -> MUST be skipped!
+                self._token_ev(15000, 5000, 100, 15000, 5000, 100),
+                # Req 2 & Req 3: each saves 1,000 tokens at cache_read ($0.40/1M)
+                self._token_ev(16000, 15000, 100, 31000, 20000, 200),
+                self._token_ev(17000, 16000, 100, 48000, 36000, 300),
+                # Compaction event: MUST stop further cached savings accumulation!
+                {"timestamp": "2026-12-22T01:00:10Z", "type": "compacted", "payload": {}},
+                {"timestamp": "2026-12-22T01:00:10Z", "type": "response_item", "payload": {"type": "compaction"}},
+                # Req 4 after compaction: 0 saved tokens from Output 1!
+                self._token_ev(10000, 8000, 100, 58000, 44000, 400),
+                # Post-compaction Chinese output (12,029 UTF-8 bytes -> 607.25 tokens saved; middle-only Traceback!)
+                {
+                    "timestamp": "2026-12-22T01:00:11Z",
+                    "type": "response_item",
+                    "payload": {"type": "function_call_output", "output": [{"type": "input_text", "text": cjk_mid_err}]},
+                },
+                # Output with FAILED in BOTH head & middle -> NOT counted as middle-only
+                {
+                    "timestamp": "2026-12-22T01:00:12Z",
+                    "type": "response_item",
+                    "payload": {"type": "function_call_output", "output": head_and_mid_err},
+                },
+                # Req 5: prices both post-compaction outputs on fresh input
+                self._token_ev(20000, 10000, 100, 78000, 54000, 500),
+            ]
+            (sdir / "secret_session_name_01.jsonl").write_text(
+                "\n".join(json.dumps(e, ensure_ascii=False) for e in events_s1) + "\n", encoding="utf-8"
+            )
+
+            # Session 2: cache_write_input_tokens > 0 prices first-request savings at cache_write rate ($10/1M for gpt-6.3-astra)
+            events_s2 = [
+                {"timestamp": "2026-12-22T02:00:00Z", "type": "turn_context", "payload": {"model": "gpt-6.3-astra"}},
+                {
+                    "timestamp": "2026-12-22T02:00:01Z",
+                    "type": "response_item",
+                    "payload": {"type": "custom_tool_call_output", "output": "z" * 23200},
+                },
+                self._token_ev(20000, 0, 100, 20000, 0, 100, cw=15000, tot_cw=15000),
+            ]
+            (sdir / "secret_session_name_02.jsonl").write_text(
+                "\n".join(json.dumps(e) for e in events_s2) + "\n", encoding="utf-8"
+            )
+
+            rep = replay_codex_tool_limit.replay_codex_sessions(sdir)
+            sem = rep["token_semantics"]
+            self.assertEqual(sem["dedup_requests"], 6)
+            self.assertEqual(sem["duplicate_token_count_skipped"], 1)
+            self.assertEqual(sem["null_info_token_count_skipped"], 1)
+            self.assertEqual(sem["nonzero_cache_write_requests"], 1)
+            self.assertTrue(sem["input_includes_cache_read_confirmed"])
+
+            to = rep["tool_outputs"]
+            self.assertEqual(to["total_tool_outputs"], 6)
+            self.assertEqual(to["images_excluded"], 2)
+            self.assertEqual(to["compacted_events"], 1)
+            self.assertEqual(to["response_compaction_events"], 1)
+            self.assertEqual(to["by_limit"]["2000"]["outputs_truncated"], 4)
+            self.assertEqual(to["by_limit"]["2000"]["middle_only_error_word_boundary"], 1)
+            self.assertEqual(to["by_limit"]["2000"]["middle_only_error_word_boundary_newly_hidden"], 1)
+            self.assertEqual(to["by_limit"]["4000"]["outputs_truncated"], 1)
+
+            t2 = rep["totals_by_limit"]["2000"]
+            expected_fresh_2000 = 1000.0 + (cjk_bytes - 9600) / 4.0 + (len(head_and_mid_err.encode("utf-8")) - 9600) / 4.0
+            self.assertAlmostEqual(t2["saved_first_input_tokens"], round(expected_fresh_2000, 2), places=2)
+            self.assertAlmostEqual(t2["saved_first_cache_write_tokens"], 3400.0, places=2)
+            self.assertAlmostEqual(t2["saved_cache_read_tokens"], 2000.0, places=2)
+            expected_usd_2000 = (expected_fresh_2000 * 8.0 + 3400.0 * 10.0 + 2000.0 * 0.40) / 1e6
+            self.assertAlmostEqual(t2["saved_cost_usd_upper_bound"], round(expected_usd_2000, 4), places=4)
+
+            t4 = rep["totals_by_limit"]["4000"]
+            self.assertAlmostEqual(t4["saved_first_cache_write_tokens"], 1000.0, places=2)
+            self.assertAlmostEqual(t4["saved_cost_usd_upper_bound"], 0.01, places=4)
+
+            md_zh = replay_codex_tool_limit.render_markdown(rep, lang="zh")
+            md_en = replay_codex_tool_limit.render_markdown(rep, lang="en")
+            blob = md_zh + md_en + json.dumps(rep)
+            self.assertNotIn("secret_session_name", blob)
+            self.assertNotIn("secret_prompt_xyz", blob)
+            self.assertNotIn(str(sdir), blob)
+
+    def test_gate_verdict_switches_at_10_percent_threshold(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="hf_exp02_gate_") as td:
+            d_low = Path(td) / "low"
+            d_low.mkdir()
+            (d_low / "s.jsonl").write_text(
+                "\n".join(json.dumps(x) for x in [
+                    {"timestamp": "2026-12-22T01:00:00Z", "type": "turn_context", "payload": {"model": "gpt-6.3-astra"}},
+                    {"timestamp": "2026-12-22T01:00:01Z", "type": "response_item", "payload": {"type": "custom_tool_call_output", "output": "x" * 10000}},
+                    self._token_ev(100000, 0, 1000, 100000, 0, 1000),
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            r_low = replay_codex_tool_limit.replay_codex_sessions(d_low)
+            self.assertEqual(r_low["gate_decision"]["verdict"], "STOP_NOT_WORTH_TUNING")
+
+            d_hi = Path(td) / "high"
+            d_hi.mkdir()
+            (d_hi / "s.jsonl").write_text(
+                "\n".join(json.dumps(x) for x in [
+                    {"timestamp": "2026-12-22T01:00:00Z", "type": "turn_context", "payload": {"model": "gpt-6.3-astra"}},
+                    {"timestamp": "2026-12-22T01:00:01Z", "type": "response_item", "payload": {"type": "custom_tool_call_output", "output": "x" * 48000}},
+                    self._token_ev(12000, 0, 50, 12000, 0, 50),
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            r_hi = replay_codex_tool_limit.replay_codex_sessions(d_hi)
+            self.assertEqual(r_hi["gate_decision"]["verdict"], "PROCEED_TO_STEP2")
 
 
 if __name__ == "__main__":
