@@ -47,7 +47,7 @@ Optional parameters: `-ToolsDir 'C:\Tools\bin'`, `-RipgrepConfigPath 'C:\Program
 |---|---|---|
 | `WORKBUDDY_SKILL_OVERRIDES` | `[实测/C]` `~/.workbuddy/settings.json` sets `skillOverrides: user-invocable-only`, hiding mounted skills from the model | Backup `settings.json` → remove only unintended override keys → restart WorkBuddy & verify natural-language trigger (check `.skill-list-cache.json` only if stale) |
 | `PYTHON_BROKEN_STUBS` | `[实测/C]` Broken `Scripts\python3.exe` (exit 106 missing `pyvenv.cfg`) / `Scripts\pip.exe` (`No module named pip`) break `uv python list` and `pip` | Confirm strategy with user first: quarantine/move broken stubs to backup (recommended when using `uv`), repair `pyvenv.cfg`, or adjust `Scripts` PATH precedence |
-| `WINGET_PER_USER_ACL` | `[实测/A+B]` WinGet per-user `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` (`rg`/`fd`/`uv`) is unreadable to `CodexSandboxUsers` (`CommandNotFoundException` in Codex sandbox) | Mirror binaries into a machine-readable directory (`C:\Tools\bin`) using **non-inheriting explicit ACLs** (`/inheritance:r` + `SYSTEM/Admins:F` + `Users/CodexSandboxUsers/ALL APPLICATION PACKAGES:RX`, **ZERO `Authenticated Users` write!**) + `C:\ProgramData\ripgrep\ripgreprc` + `jq` |
+| `WINGET_PER_USER_ACL` | `[实测/A+B]` WinGet per-user `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` (`rg`/`fd`/`uv`) is unreadable to `CodexSandboxUsers` (`CommandNotFoundException` in Codex sandbox) | **[Opt-in only when Codex sandbox cannot read tools — NOT a default step]** Mirror binaries into a machine-readable directory (`C:\Tools\bin`) using **non-inheriting explicit ACLs** (`/inheritance:r` + `SYSTEM/Admins:F` + `Users/CodexSandboxUsers/ALL APPLICATION PACKAGES:RX`, **ZERO `Authenticated Users` write!**) + `C:\ProgramData\ripgrep\ripgreprc` + `jq` |
 | `ACL_NON_ADMIN_WRITABLE` | `[实测/A+C]` Directories under `C:\` / `D:\` / `C:\ProgramData` inherit `Authenticated Users:(M)/(F)` or `Users:(W)`, allowing sandboxed processes (`CodexSandboxUsers ⊂ Authenticated Users`) to overwrite shared binaries/runtimes | Break inheritance with `icacls /save` backup + explicit `C:\Program Files\` ACE template (`SYSTEM/Admins:F`, `Users/CodexSandboxUsers/ALL APPLICATION PACKAGES:RX`) + child `/reset /T /C`; verify with live **negative non-elevated write-refusal test** (`scripts/reconcile.py --mode verify`) |
 | `TOOLS_MIRROR_DRIFT` | `[实测/C]` Mirrored tool in `ToolsDir` diverges from updated WinGet original | Run `-Action SyncToolMirror` (Dry-Run first, then `-Approve`) to resync hashes |
 | `PATH_DRIVE_ROOT` | `[实测/C]` Drive root (e.g., `D:\`) sits directly in Machine/User PATH, mixing loose executables with Harness shims | Confirm before touching PATH: keep dual-view diagnostics only, or relocate root executables cleanly with full rollback |
@@ -70,15 +70,15 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
 
 Supported `-Action` values:
 - `WorkBuddySkillOverrides` (user-level, no UAC)
-- `MachineToolMirror` (mirrors `rg`/`fd`/`uv`/`jq` from WinGet/PATH into `-ToolsDir`, sets RX ACL for `BUILTIN\Users` and `CodexSandboxUsers` if present, preserves WinGet originals; UAC required for `C:\Tools\bin`)
+- `MachineToolMirror` (**opt-in only when Codex sandbox cannot read tools; not a default step** — mirrors `rg`/`fd`/`uv`/`jq` from WinGet/PATH into `-ToolsDir`, sets RX ACL for `BUILTIN\Users` and `CodexSandboxUsers` if present, preserves WinGet originals; UAC required for `C:\Tools\bin`)
 - `RipgrepConfig` (creates/copies machine-readable `ripgreprc` with `Users` + `CodexSandboxUsers` RX ACL; optional `-SetUserRipgrepConfigPath`; UAC required for `C:\ProgramData\...`)
 - `SyncToolMirror` (re-syncs already-mirrored tools whose hash drifted after `winget upgrade`)
 
 ### Step 4: Declarative Desired-State Verification & Zero-Wakeup Self-Healing
 
 When running inside the `EarthSeek/harness-foundry` repository, prefer the declarative reconciler & sentinel to eliminate manual drift checks:
-- **Plan + Negative Write-Refusal Verify**: `python -X utf8 scripts/reconcile.py --mode verify` (verifies zero non-admin write ACEs, live `PermissionError` write refusal on protected tool dirs, WinGet SHA-256 sync, DSH permission hygiene, OpenCode CLI/shell config, and `.wslconfig`).
-- **Zero-Wakeup Sentinel**: `python -X utf8 scripts/sentinel.py --once` (auto-prewarms Antigravity WSL server only on version bump, reclaims idle ZCode WSL daemon RAM when GUI is closed, and records drift status without waking stopped WSL distros).
+- **Plan + Negative Write-Refusal Verify**: `python -B -X utf8 scripts/reconcile.py --mode verify` (verifies zero non-admin write ACEs, live `PermissionError` write refusal on protected tool dirs, WinGet SHA-256 sync, DSH permission hygiene, OpenCode CLI/shell config, and `.wslconfig`).
+- **Zero-Wakeup Sentinel (`extras/wsl-agy`)**: `python -B -X utf8 extras/wsl-agy/sentinel.py --once` (auto-prewarms Antigravity WSL server only on version bump, reclaims idle ZCode WSL daemon RAM when GUI is closed, and records drift status without waking stopped WSL distros).
 
 Never mark a fix complete just because a file exists. Verify live behavior per affected Harness:
 1. **WorkBuddy**: Restart desktop app → verify skills appear in a new session and trigger via natural language.

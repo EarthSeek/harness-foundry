@@ -28,10 +28,8 @@ import hf  # noqa: E402
 import hf_common  # noqa: E402
 import reconcile  # noqa: E402
 import run_codex_ab_bench  # noqa: E402
-import sentinel  # noqa: E402
 import usage_baseline  # noqa: E402
 import validate_repo  # noqa: E402
-import wsl_agy_prewarm  # noqa: E402
 
 
 class TestAclPolicyParser(unittest.TestCase):
@@ -330,182 +328,6 @@ class TestReconcilerInvariants(unittest.TestCase):
         self.assertEqual(parsed["nested"]["shell"], "pwsh")
 
 
-class TestSentinelAndPrewarmer(unittest.TestCase):
-    """Regression tests for Codex B1 & M4 counterexamples."""
-
-    def test_decode_wsl_output_utf16le_with_bom_and_cjk(self) -> None:
-        sample = "wsl: 无法检测嵌套虚拟化支持，错误： ERROR_INVALID_DATA\r\nUbuntu-ZCode\r\n"
-        raw = sample.encode("utf-16le")
-        decoded = sentinel.decode_wsl_output(raw)
-        self.assertIn("ERROR_INVALID_DATA", decoded)
-        self.assertIn("Ubuntu-ZCode", decoded)
-
-    def test_decode_wsl_output_utf8(self) -> None:
-        raw = b"Ubuntu\nUbuntu-24.04\n"
-        self.assertEqual(sentinel.decode_wsl_output(raw), "Ubuntu\nUbuntu-24.04\n")
-
-    def test_detect_ssh_wsl_target_handles_tab_comments_and_host_priority(self) -> None:
-        ssh_txt = (
-            "# ProxyCommand C:\\Windows\\System32\\wsl.exe -d CommentedDistro -u ghost\n"
-            "Host unrelated-box\n"
-            "  ProxyCommand C:\\Windows\\System32\\wsl.exe -d OtherDistro -u bob\t# -d FakeDistro -u fake\n"
-            "Host wsl-dev\n"
-            "  HostName 127.0.0.1\n"
-            "  ProxyCommand C:\\Windows\\System32\\wsl.exe -d Ubuntu -u dev -- /usr/local/bin/wsl-ssh-proxy\t# inline\n"
-        )
-        with (
-            mock.patch.object(Path, "is_file", return_value=True),
-            mock.patch.object(Path, "read_text", return_value=ssh_txt),
-        ):
-            self.assertEqual(sentinel.detect_ssh_wsl_target(), ("Ubuntu", "dev"))
-            self.assertEqual(sentinel.detect_ssh_wsl_target(preferred_host="unrelated-box"), ("OtherDistro", "bob"))
-
-    def test_list_running_wsl_distros_nonzero_returns_false_empty(self) -> None:
-        fake = mock.MagicMock(returncode=4294967295, stdout="error line 1\nerror line 2\n".encode("utf-16le"))
-        with mock.patch("subprocess.run", return_value=fake):
-            ok, distros, err = sentinel.list_running_wsl_distros()
-        self.assertFalse(ok)
-        self.assertEqual(distros, [])
-        self.assertIn("wsl_rc_", err)
-
-    def test_sentinel_default_once_is_strictly_readonly_redacts_distros_and_never_wakes(self) -> None:
-        with (
-            mock.patch.object(sentinel, "STATE_FILE", Path(r"Z:\nonexistent\sentinel-state.json")),
-            mock.patch.object(sentinel, "STATE_DIR", Path(r"Z:\nonexistent")),
-            mock.patch.object(sentinel, "list_running_wsl_distros", return_value=(True, [], "")),
-            mock.patch.object(sentinel, "detect_ssh_wsl_target", return_value=("MySecretUbuntu", "dev")),
-            mock.patch.object(reconcile, "detect_local_agy_version", return_value="2.42.0"),
-            mock.patch.object(reconcile, "evaluate_plan", return_value={"drift_count": 0, "drifts": [], "checks": {}}),
-            mock.patch("subprocess.run") as mock_sub,
-        ):
-            res = sentinel.run_once(reconcile.DEFAULT_SPEC)
-            res_stopped = sentinel.run_once(
-                reconcile.DEFAULT_SPEC,
-                allow_prewarm=True,
-                allow_first_run_prewarm=True,
-            )
-        self.assertEqual(res["mode"], "dry_run_readonly")
-        self.assertFalse(res["state_written"])
-        self.assertIn("antigravity_baseline_unrecorded:2.42.0", res["events"])
-        self.assertIn("antigravity_prewarm_skipped_distro_stopped:<agy-wsl-distro>", res_stopped["events"])
-        self.assertNotIn("MySecretUbuntu", json.dumps(res_stopped))
-        mock_sub.assert_not_called()
-
-    def test_sentinel_first_run_write_state_does_not_falsely_record_prewarmed_version(self) -> None:
-        written_states: list[dict] = []
-
-        def fake_write(self_p, text, encoding="utf-8"):
-            if self_p.name == "sentinel-state.json":
-                written_states.append(json.loads(text))
-            return len(text)
-
-        with (
-            mock.patch.object(sentinel, "STATE_FILE", Path("/nonexistent/sentinel-state.json")),
-            mock.patch.object(sentinel, "STATUS_FILE", Path("/nonexistent/last-sentinel.json")),
-            mock.patch.object(sentinel, "STATE_DIR", Path("/nonexistent")),
-            mock.patch.object(Path, "mkdir", return_value=None),
-            mock.patch.object(Path, "write_text", fake_write),
-            mock.patch.object(sentinel, "list_running_wsl_distros", return_value=(True, ["Ubuntu"], "")),
-            mock.patch.object(sentinel, "detect_ssh_wsl_target", return_value=("Ubuntu", "dev")),
-            mock.patch.object(reconcile, "detect_local_agy_version", return_value="2.42.0"),
-            mock.patch.object(reconcile, "evaluate_plan", return_value={"drift_count": 0, "drifts": [], "checks": {}}),
-        ):
-            sentinel.run_once(reconcile.DEFAULT_SPEC, write_state=True)
-        self.assertEqual(len(written_states), 1)
-        self.assertEqual(written_states[0].get("last_observed_agy_version"), "2.42.0")
-        self.assertNotIn("last_prewarmed_agy_version", written_states[0])
-
-    def test_sentinel_install_task_dry_run_redacts_user_paths(self) -> None:
-        fake_user = "AliceSecret"
-        fake_profile = f"C:\\Users\\{fake_user}"
-        buf = io.StringIO()
-        with (
-            mock.patch.dict(os.environ, {"USERPROFILE": fake_profile, "USERNAME": fake_user, "COMPUTERNAME": "BOX-77"}, clear=False),
-            mock.patch.object(sys, "executable", f"{fake_profile}\\py\\python.exe"),
-            mock.patch("sys.stdout", buf),
-        ):
-            rc = sentinel.install_task(False, Path(f"{fake_profile}\\backups"))
-        self.assertEqual(rc, 0)
-        out = buf.getvalue()
-        self.assertNotIn(fake_user, out)
-        self.assertIn("%USERPROFILE%", out)
-
-    def test_prewarm_server_checks_remote_sha_on_same_size_and_backs_up_before_pkill(self) -> None:
-        class FakeHeaders(dict):
-            def get_all(self, key):
-                return []
-
-        class FakeResp:
-            headers = FakeHeaders({"Content-Length": "100"})
-            def __enter__(self): return self
-            def __exit__(self, *a): return False
-
-        wsl_calls: list[tuple] = []
-
-        def fake_run_wsl(distro, user, argv, **kwargs):
-            wsl_calls.append((argv, kwargs))
-            cmd_str = " ".join(argv)
-            if "stat -c %s" in cmd_str:
-                return 0, "100\n", ""
-            if "sha256sum" in cmd_str:
-                return 0, "deadbeef  language_server\n", ""
-            return 0, "ok\n", ""
-
-        class DummyTmp:
-            def __enter__(self): return r"Z:\fake_tmp"
-            def __exit__(self, *a): return False
-
-        with (
-            mock.patch("urllib.request.urlopen", return_value=FakeResp()),
-            mock.patch.object(wsl_agy_prewarm, "_run_wsl", side_effect=fake_run_wsl),
-            mock.patch("tempfile.TemporaryDirectory", return_value=DummyTmp()),
-            mock.patch.object(wsl_agy_prewarm, "parallel_download", return_value="a" * 64),
-            mock.patch.object(Path, "open", mock.mock_open(read_data=b"\x7fELF\x02\x01")),
-        ):
-            wsl_agy_prewarm.prewarm_server("Ubuntu", "dev", "2.42.0", "https://example.invalid/bin", 4, expected_sha256="a" * 64)
-
-        # Must have checked remote sha256sum (not skipped on size=100 alone!)
-        self.assertTrue(any("sha256sum" in " ".join(c[0]) for c in wsl_calls))
-        # Must have created timestamped .prev. backup BEFORE pkill
-        prep_scripts = [c[1]["input_bytes"].decode() for c in wsl_calls if c[1].get("input_bytes")]
-        self.assertTrue(prep_scripts)
-        prep = prep_scripts[0]
-        self.assertIn("language_server.prev.", prep)
-        self.assertLess(prep.index("language_server.prev."), prep.index("pkill"))
-
-    def test_prewarm_server_never_skips_when_no_digest_available(self) -> None:
-        class FakeHeaders(dict):
-            def get_all(self, key):
-                return []
-
-        class FakeResp:
-            headers = FakeHeaders({"Content-Length": "100"})
-            def __enter__(self): return self
-            def __exit__(self, *a): return False
-
-        dl_called = False
-
-        def fake_dl(*args, **kwargs):
-            nonlocal dl_called
-            dl_called = True
-            return "b" * 64
-
-        class DummyTmp:
-            def __enter__(self): return r"Z:\fake_tmp"
-            def __exit__(self, *a): return False
-
-        with (
-            mock.patch("urllib.request.urlopen", return_value=FakeResp()),
-            mock.patch.object(wsl_agy_prewarm, "_run_wsl", return_value=(0, "100\n", "")),
-            mock.patch("tempfile.TemporaryDirectory", return_value=DummyTmp()),
-            mock.patch.object(wsl_agy_prewarm, "parallel_download", side_effect=fake_dl),
-            mock.patch.object(Path, "open", mock.mock_open(read_data=b"\x7fELF\x02\x01")),
-        ):
-            wsl_agy_prewarm.prewarm_server("Ubuntu", "dev", "2.42.0", "https://example.invalid/bin", 4, expected_sha256="")
-
-        self.assertTrue(dl_called, "Must NOT skip on file size alone when neither SHA-256 nor MD5 is available")
-
-
 class TestAuditAndBenchmarkSafety(unittest.TestCase):
     """Regression tests for Codex B2, H7, H8 counterexamples."""
 
@@ -722,7 +544,7 @@ class TestRepoStructureInvariants(unittest.TestCase):
             REPO_ROOT / "CHANGELOG.md",
             REPO_ROOT / "ROADMAP.md",
         ]
-        for folder in ("spec", "schemas", "scripts", "data", ".agents", "docs"):
+        for folder in ("spec", "schemas", "scripts", "extras", "data", ".agents", "docs"):
             base = REPO_ROOT / folder
             if base.is_dir():
                 for p in base.rglob("*"):
@@ -738,53 +560,30 @@ class TestRepoStructureInvariants(unittest.TestCase):
 
 
 class TestUnifiedThreeStageCli(unittest.TestCase):
-    """Pure in-memory regression tests for scripts/hf.py (Diagnose -> Plan -> Sandbox Verify)."""
+    """Pure in-memory regression tests for scripts/hf.py (Diagnose -> Plan -> Local Verify)."""
 
-    def test_pick_best_mum_prefers_exact_build_and_numeric_highest_version(self) -> None:
-        cands = [
-            "Microsoft-Hyper-V-ClientEdition-Package~31bf3856ad364e35~amd64~~10.0.26100.1742.mum",
-            "Microsoft-Hyper-V-ClientEdition-Package~31bf3856ad364e35~amd64~~10.0.26100.9711.mum",
-            "Microsoft-Hyper-V-ClientEdition-Package~31bf3856ad364e35~amd64~~10.0.26100.10002.mum",
+    def test_verify_rejects_removed_backends_with_migration_guidance(self) -> None:
+        import argparse
+
+        cases = [
+            ("hyperv-vm", "extras/hyperv-home/enable_hyperv_home.py"),
+            ("windows-sandbox", "ADR-011"),
+            ("wsl2-clone", "ADR-011"),
+            ("unknown-backend", "--backend local"),
         ]
-        self.assertTrue(hf._pick_best_mum(cands, "26100.9711").endswith("10.0.26100.9711.mum"))
-        # Numeric comparison: 10002 > 9711 (lexicographic sort would wrongly pick 9711!)
-        self.assertTrue(hf._pick_best_mum(cands, "").endswith("10.0.26100.10002.mum"))
-
-    def test_render_home_hyperv_bat_is_crlf_and_free_of_cmd_if_block_traps(self) -> None:
-        pkg_info = {
-            "main_pkg": "Microsoft-Hyper-V-ClientEdition-Package~31bf3856ad364e35~amd64~~10.0.26100.9711.mum",
-            "lang_pkg": "Microsoft-Hyper-V-ClientEdition-Package~31bf3856ad364e35~amd64~zh-CN~10.0.26100.9711.mum",
-            "wow_pkg": "Microsoft-Hyper-V-ClientEdition-WOW64-Package~31bf3856ad364e35~amd64~~10.0.26100.9549.mum",
-            "wow_lang_pkg": "Microsoft-Hyper-V-ClientEdition-WOW64-Package~31bf3856ad364e35~amd64~zh-CN~10.0.26100.1.mum",
-        }
-        bat = hf.render_home_hyperv_enabler_bat(pkg_info, build_label="26100.9711")
-        self.assertIn("\r\n", bat)
-        self.assertEqual(bat.replace("\r\n", "").count("\n"), 0, "Generated .bat MUST use strict CRLF line endings")
-        # Must NEVER contain parenthesized `if (...)` blocks (prevents unescaped `)` and parse-time %ERRORLEVEL% bugs!)
-        for ln in bat.splitlines():
-            self.assertIsNone(re.match(r"^\s*if\b.*\(", ln, re.I), f"Parenthesized if-block forbidden in .bat: {ln}")
-        self.assertIn("/NoRestart", bat)
-        self.assertIn('if not "%RC%"=="0" if not "%RC%"=="3010" goto :fail', bat)
-        self.assertIn("FeatureName:Microsoft-Hyper-V-All", bat)
-        self.assertIn("FeatureName:VirtualMachinePlatform", bat)
-        self.assertNotIn("shutdown /r", bat.lower())
-
-    def test_render_windows_sandbox_wsb_is_valid_readonly_xml(self) -> None:
-        import xml.etree.ElementTree as ET
-
-        xml_txt = hf.render_windows_sandbox_wsb(Path(r"D:\repos\harness-foundry"), networking=False, memory_mb=4096)
-        root = ET.fromstring(xml_txt)
-        self.assertEqual(root.findtext("Networking"), "Disable")
-        self.assertEqual(root.findtext("MemoryInMB"), "4096")
-        self.assertEqual(root.findtext("./MappedFolders/MappedFolder/ReadOnly"), "true")
-
-    def test_recommend_vm_fixed_ram_scales_with_host_memory(self) -> None:
-        r16 = hf.recommend_vm_fixed_ram_mb(15.8)
-        r32 = hf.recommend_vm_fixed_ram_mb(32.0)
-        self.assertEqual(r16["linux_desktop_mb"], 4096)
-        self.assertEqual(r16["windows_test_mb"], 4096)
-        self.assertEqual(r16["windows_test_max_mb"], 6144)
-        self.assertEqual(r32["windows_test_mb"], 8192)
+        for backend, expected_hint in cases:
+            err_buf = io.StringIO()
+            args = argparse.Namespace(
+                spec=reconcile.DEFAULT_SPEC,
+                backend=backend,
+                strict=False,
+                lang="en",
+                as_json=False,
+            )
+            with mock.patch("sys.stderr", err_buf):
+                rc = hf.cmd_verify(args)
+            self.assertEqual(rc, 2, f"Expected exit 2 for removed/unknown backend '{backend}'")
+            self.assertIn(expected_hint, err_buf.getvalue())
 
     def test_build_progressive_plan_user_tier_has_zero_admin_items(self) -> None:
         fake_snap = {
@@ -890,6 +689,8 @@ class TestUnifiedThreeStageCli(unittest.TestCase):
             self.assertIn("[NullString]::Value", dsh_items[sid]["rollback"], f"{sid} rollback missing [NullString]::Value")
             self.assertIn("$prev =", dsh_items[sid]["apply_cmd"], f"{sid} apply_cmd missing state-file merge")
         self.assertIn("$prev =", dsh_items["reconcile_user_drifts"]["apply_cmd"])
+        self.assertIn("post_sha256", dsh_items["reconcile_user_drifts"]["apply_cmd"])
+        self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", dsh_items["reconcile_user_drifts"]["rollback"])
         self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", dsh_items["step2_search"]["rollback"])
         self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", dsh_items["step4_uv_rules"]["rollback"])
 

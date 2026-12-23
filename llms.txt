@@ -15,13 +15,13 @@ Follow in order. Use separate commands (never `&&` in Windows PowerShell 5.1) an
      `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .agents/skills/windows-agent-preflight/scripts/preflight.ps1`
 2. **Stage 1 — `Diagnose` (Strictly Zero-Write, Zero-Wakeup)**:
    - Run: `python -B -X utf8 scripts/hf.py diagnose --lang <zh|en> --target-repo <USER_PROJECT_DIR>` (omit `--target-repo` if only auditing host toolchain).
-   - Report detected Harnesses, pending tiers (`p0 / user / admin / wsl2 / harnesses`), and sandbox backends. **STOP and let the user choose which tier to plan first** (default recommendation: Zero-UAC `--tier user`).
+   - Report detected Harnesses and pending tiers (`p0 / user / admin / wsl2 / harnesses`). **STOP and let the user choose which tier to plan first** (default recommendation: Zero-UAC `--tier user`; note `C:\Tools\bin` mirroring + ACL hardening under `--tier admin` is opt-in only when Codex sandbox cannot read tools, not a default step).
 3. **Stage 2 — `Plan / Dry-Run` (Strictly Zero-Write, Exact Commands + Rollback)**:
    - Run: `python -B -X utf8 scripts/hf.py plan --tier <TIER> --lang <zh|en> --target-repo <USER_PROJECT_DIR>`
    - Show check, apply, rollback, and verify commands. Wait for explicit approval before applying ONE step at a time, then re-run `scripts/hf.py diagnose` to verify automated items drop to `0` (items flagged `manual_confirmation_required`—such as merging existing `GEMINI.md`/`CODEBUDDY.md` into `AGENTS.md`—stay pending until the user confirms).
-4. **Stage 3 — `Verify` (Local Live Verify or Workflow/Config Generator)**:
+4. **Stage 3 — `Verify` (Local Non-Mutating Verification)**:
    - Live non-mutating check: `python -B -X utf8 scripts/hf.py verify --backend local --strict --lang <zh|en>`
-   - Optional workflow/config generators (zero-write unless `--emit-dir` is passed): `--backend wsl2-clone | windows-sandbox | hyperv-vm`.
+   - Optional standalone extras: Windows Home offline Hyper-V enabler (`extras/hyperv-home/enable_hyperv_home.py`) and WSL2/Antigravity sentinel & pre-warmer (`extras/wsl-agy/sentinel.py`, `extras/wsl-agy/wsl_agy_prewarm.py`).
    - Optional read-only CC Switch telemetry baseline (zero prompt export): `python -B -X utf8 scripts/usage_baseline.py --lang <zh|en>`.
 
 ## Non-Negotiable Safety Guardrails
@@ -36,5 +36,5 @@ Follow in order. Use separate commands (never `&&` in Windows PowerShell 5.1) an
 - [scripts/usage_baseline.py](scripts/usage_baseline.py): Read-only CC Switch SQLite telemetry baseline & Codex text-only output stats.
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md): Symptom-first error lookup (Error 5, `fsmonitor`, `0xC0000022`, CP936, Electron `node.cmd`, WSL/OAuth).
 - [docs/AGENT_RULES_AND_CONSTRAINTS.md](docs/AGENT_RULES_AND_CONSTRAINTS.md): `<100`-line `AGENTS.md` templates, Shell pitfalls, P3 anti-patterns.
-- [docs/AUTOMATION_AND_STANDARDS.md](docs/AUTOMATION_AND_STANDARDS.md): Declarative spec (`spec/desired-state.json`), `reconcile.py`, `sentinel.py`, 4 AAIF Skills, 7 Schemas, CI.
+- [docs/AUTOMATION_AND_STANDARDS.md](docs/AUTOMATION_AND_STANDARDS.md): Declarative spec (`spec/desired-state.json`), `reconcile.py`, `extras/` (`hyperv-home`, `wsl-agy`), 4 AAIF Skills, 7 Schemas, CI.
 - [docs/AGENT_SELF_AUDIT_PROMPT.md](docs/AGENT_SELF_AUDIT_PROMPT.md) · [docs/harnesses/README.md](docs/harnesses/README.md) · [docs/SKILLS.md](docs/SKILLS.md) · [research/EVIDENCE_LEDGER.md](research/EVIDENCE_LEDGER.md)

@@ -1,6 +1,11 @@
 # ADR-009: 统一三阶段产品形态（Diagnose → Plan / Dry-Run → Sandbox Verify）
 
-- **状态**：`Accepted`
+- **状态**：`Accepted`（**部分内容已于 2026-12-23 被 [`ADR-011`](./ADR-011-batch-b1-repository-pruning-and-extras-split.md) 取代**）
+- **被 ADR-011 取代的部分**：
+  - `verify` 中只输出文本/配置的 `wsl2-clone` 与 `windows-sandbox` 两个后端已删除；
+  - Windows 家庭版 Hyper-V 动态预检与 `.bat` 生成器已自 `scripts/hf.py` 移至独立目录 [`extras/hyperv-home/`](../../extras/hyperv-home/README.md)；
+  - `scripts/hf.py verify` 仅保留本地验证（`--backend local`），传入已移除后端名时报错并指明去向；
+  - `diagnose` 与 `plan` 三阶段入口、零写入门禁与 `reconcile_user_drifts`（已补充逐文件 SHA-256 回滚保护）继续有效。
 - **日期**：2026-12-21
 - **关联**：[`ADR-001`](./ADR-001-project-positioning-thin-layer.md)、[`ADR-007`](./ADR-007-agent-first-step-embedded-comparisons.md)、[`ADR-008`](./ADR-008-declarative-reconciler-and-wsl-architecture.md)
 

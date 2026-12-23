@@ -6,36 +6,36 @@
 
 ---
 
-## 场景 1（推荐首选）：三阶段递进优化（`Diagnose → Plan → Sandbox Verify`）
+## 场景 1（推荐首选）：三阶段递进优化（`Diagnose → Plan → Verify`）
 
-适合首次使用本仓库、希望 AI 先做零写入诊断、把递进层级选择权交给你、支持先沙箱验证并在每步后给出前后对比图的用户（轻量级模型同样胜任）。
+适合首次使用本仓库、希望 AI 先做零写入诊断、把递进层级选择权交给你并在每步后给出命令行前后对比表的用户（轻量级模型同样胜任）。
 
 ### 简体中文
 
 ```text
-请使用 https://github.com/EarthSeek/harness-foundry 按「Diagnose → Plan → Sandbox Verify」递进式优化我这台电脑的 AI Agent 环境：
+请使用 https://github.com/EarthSeek/harness-foundry 按「Diagnose → Plan → Verify」递进式优化我这台电脑的 AI Agent 环境：
 1. 若本机尚无该仓库，请分两条命令执行（兼容 PowerShell 5.1，勿用 &&）：
    git clone https://github.com/EarthSeek/harness-foundry.git
    cd harness-foundry
    随后先读根目录 `llms.txt`。
-2. 阶段 1（Diagnose · 严格零写入）：运行 `python -B -X utf8 scripts/hf.py diagnose --lang zh`，向我汇报本机现状、递进层级与可用沙箱验证后端，然后**暂停让我决定从哪一层开始（如先跑免 UAC 的 `--tier user`）以及是否先走沙箱验证**。
+2. 阶段 1（Diagnose · 严格零写入）：运行 `python -B -X utf8 scripts/hf.py diagnose --lang zh`，向我汇报本机现状与递进层级，然后**暂停让我决定从哪一层开始（如先跑免 UAC 的 `--tier user`；`C:\Tools\bin` 镜像与 ACL 加固仅在 Codex 沙箱读不到工具时按需启用）**。
    硬红线：未经我明确批准严禁改宿主机配置/PATH/注册表；不降模型、不降思考强度、不关沙箱/Defender；不打印密钥、Token 或个人用户名。
-3. 阶段 2（Plan / Dry-Run · 严格零改动）：按我选的层级运行 `python -B -X utf8 scripts/hf.py plan --tier <层级> --lang zh`，展示精确命令与回滚方案；经我批准后再逐项落地（如需每步对比图，落地前先存基线 `scripts/audit.py --phase baseline --out ./local-audit/baseline.json`，每步后跑 `scripts/audit.py --phase step`）。
-4. 阶段 3（Sandbox Verify）：按我选择的后端运行 `python -B -X utf8 scripts/hf.py verify --backend <auto|local|wsl2-clone|windows-sandbox|hyperv-vm> --lang zh` 验证收口。
+3. 阶段 2（Plan / Dry-Run · 严格零改动）：按我选的层级运行 `python -B -X utf8 scripts/hf.py plan --tier <层级> --lang zh`，展示精确命令与回滚方案；经我批准后再逐项落地（如需每步命令行对比表，落地前先存基线 `scripts/audit.py --phase baseline --out ./local-audit/baseline.json`，每步后跑 `scripts/audit.py --phase step`）。
+4. 阶段 3（Verify）：运行 `python -B -X utf8 scripts/hf.py verify --backend local --lang zh` 做非破坏性本地验证（如需 Windows 家庭版 Hyper-V 离线解锁脚本，请另见 `extras/hyperv-home/`）。
 ```
 
 ### English
 
 ```text
-Please optimize my Windows / WSL2 AI coding agent environment progressively using https://github.com/EarthSeek/harness-foundry (Diagnose -> Plan -> Sandbox Verify):
+Please optimize my Windows / WSL2 AI coding agent environment progressively using https://github.com/EarthSeek/harness-foundry (Diagnose -> Plan -> Verify):
 1. If the repo is not yet on disk, run these as two separate commands (for PowerShell 5.1 compatibility, do NOT use &&):
    git clone https://github.com/EarthSeek/harness-foundry.git
    cd harness-foundry
    Then read `llms.txt` first.
-2. Stage 1 (Diagnose, strictly zero-write): run `python -B -X utf8 scripts/hf.py diagnose --lang en`. Report machine status, progressive tiers, and available sandbox verify backends, then STOP and let me pick which tier to start with (e.g. zero-UAC `--tier user`) and whether to sandbox-verify first.
+2. Stage 1 (Diagnose, strictly zero-write): run `python -B -X utf8 scripts/hf.py diagnose --lang en`. Report machine status and progressive tiers, then STOP and let me pick which tier to start with (e.g. zero-UAC `--tier user`; note `C:\Tools\bin` mirroring + ACL hardening is opt-in only when Codex sandbox cannot read tools).
    Hard guardrails: never modify host configs/PATH/registry without explicit approval; never downgrade model tier, reasoning effort, OS sandboxes, or Defender; never print secrets, tokens, or usernames.
-3. Stage 2 (Plan / Dry-Run, strictly zero-write): run `python -B -X utf8 scripts/hf.py plan --tier <TIER> --lang en` to show exact commands and rollbacks; after I approve, apply ONE step at a time (optionally saving `./local-audit/baseline.json` first so `scripts/audit.py --phase step` renders Before/After SVGs).
-4. Stage 3 (Sandbox Verify): run `python -B -X utf8 scripts/hf.py verify --backend <auto|local|wsl2-clone|windows-sandbox|hyperv-vm> --lang en` to verify cleanly.
+3. Stage 2 (Plan / Dry-Run, strictly zero-write): run `python -B -X utf8 scripts/hf.py plan --tier <TIER> --lang en` to show exact commands and rollbacks; after I approve, apply ONE step at a time (optionally saving `./local-audit/baseline.json` first so `scripts/audit.py --phase step` prints Before/After CLI tables).
+4. Stage 3 (Verify): run `python -B -X utf8 scripts/hf.py verify --backend local --lang en` to verify cleanly (for Windows Home offline Hyper-V VM setup, see `extras/hyperv-home/`).
 ```
 
 ---
@@ -51,7 +51,7 @@ Please optimize my Windows / WSL2 AI coding agent environment progressively usin
 若仓库不在本地请先克隆进入目录并阅读 `llms.txt`，然后依次分条运行：
 1. `python -B -X utf8 scripts/audit.py --phase baseline --lang zh --stdout-only`
 2. `python -B -X utf8 scripts/reconcile.py --mode plan`
-3. `python -B -X utf8 scripts/sentinel.py --once`
+3. `python -B -X utf8 extras/wsl-agy/sentinel.py --once`
 请把发现拆成「P0 阻断 / 宿主机真实缺陷 / 可选布局差异」三类汇报给我，不要做任何修改。
 ```
 
@@ -62,7 +62,7 @@ Please run a STRICTLY ZERO-WRITE read-only audit of my workstation using https:/
 Clone the repo if missing, read `llms.txt`, then run these three commands separately:
 1. `python -B -X utf8 scripts/audit.py --phase baseline --lang en --stdout-only`
 2. `python -B -X utf8 scripts/reconcile.py --mode plan`
-3. `python -B -X utf8 scripts/sentinel.py --once`
+3. `python -B -X utf8 extras/wsl-agy/sentinel.py --once`
 Summarize findings grouped into P0 Blockers, Host Defects, and Optional Layout Differences — do NOT modify anything.
 ```
 

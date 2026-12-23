@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Unified 3-Stage CLI for EarthSeek/harness-foundry (v2.4).
+"""Unified 3-Stage CLI for EarthSeek/harness-foundry (v2.6).
 
 Product surface designed for both humans and lightweight AI agents:
-  1. diagnose  — Strictly zero-write host, 7-Harness & sandbox-backend capability probe
+  1. diagnose  — Strictly zero-write host & 7-Harness capability probe
   2. plan      — Strictly zero-write progressive plan (--tier all|p0|user|admin|wsl2|harnesses)
                  with exact check/dry-run, apply, rollback, and post-step verify commands
-  3. verify    — Pluggable sandbox verification (--backend auto|local|wsl2-clone|windows-sandbox|hyperv-vm)
-                 including a universal dynamic Windows 10/11 Home Hyper-V DISM generator
+  3. verify    — Local non-mutating verification (--backend local)
 
 Safety invariants:
-  - Strictly ZERO disk writes unless `--out` (diagnose) or `--emit-dir` (verify) is explicitly passed.
+  - Strictly ZERO disk writes unless `--out` (diagnose) is explicitly passed.
   - Zero WSL cold-starts, zero credential/PII output, zero model/sandbox/Defender downgrades.
   - Pure Python 3.10+ stdlib; thin façade reusing `audit.py`, `reconcile.py`, and `hf_common.py`.
 """
@@ -23,12 +22,10 @@ sys.dont_write_bytecode = True
 
 import argparse
 import json
-import locale
 import os
 import platform
 import re
 import shutil
-import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -47,13 +44,11 @@ except ImportError:  # Non-Windows CI / unit-test import safety
 
 PLAYBOOKS_PATH = REPO_ROOT / "data" / "playbooks" / "optimization-playbooks.json"
 
-HOME_EDITIONS = frozenset({"core", "corecountryspecific", "coresinglelanguage", "coren"})
-
 UI: dict[str, dict[str, str]] = {
     "zh": {
         "diag_title": "Harness Foundry — 阶段 1：只读诊断（Diagnose）",
         "plan_title": "Harness Foundry — 阶段 2：递进式规划与干跑（Plan / Dry-Run）",
-        "verify_title": "Harness Foundry — 阶段 3：沙箱验证（Sandbox Verify）",
+        "verify_title": "Harness Foundry — 阶段 3：本地验证（Verify）",
         "os_lbl": "系统环境",
         "ram_lbl": "物理内存",
         "harnesses_lbl": "已识别 Harness",
@@ -71,12 +66,8 @@ UI: dict[str, dict[str, str]] = {
         "block": "P0 阻断",
         "skip": "跳过/未安装",
         "idle": "已休眠（零唤醒）",
-        "backends_hdr": "可用沙箱验证后端（Sandbox Verify Backends）",
-        "backend_col": "后端",
-        "state_col": "状态",
-        "note_col": "说明",
         "next_diag": "下一步（严格零改动）：选定层级查看精确命令与回滚方案，例如 `python -B -X utf8 scripts/hf.py plan --tier user --lang zh`（免 UAC 优先）或 `--tier all`；**暂停并等待用户确认后再做任何修改**。",
-        "next_plan": "请勾选你想执行的条目或层级（推荐先做免 UAC 的 `user` 层），严禁未经用户批准直接修改宿主机配置；执行完任一步后可用 `scripts/audit.py --phase step` 查看前后对比图，或用 `scripts/hf.py verify` 做沙箱验证。",
+        "next_plan": "请勾选你想执行的条目或层级（推荐先做免 UAC 的 `user` 层），严禁未经用户批准直接修改宿主机配置；执行完任一步后可用 `scripts/audit.py --phase step` 查看命令行前后对比表，或用 `scripts/hf.py verify --backend local` 做本地验证。",
         "no_items": "当前筛选层级下无待优化项，状态已达标。",
         "check_lbl": "预检/干跑",
         "apply_lbl": "落地操作",
@@ -86,7 +77,7 @@ UI: dict[str, dict[str, str]] = {
     "en": {
         "diag_title": "Harness Foundry — Stage 1: Read-Only Diagnose",
         "plan_title": "Harness Foundry — Stage 2: Progressive Plan / Dry-Run",
-        "verify_title": "Harness Foundry — Stage 3: Sandbox Verify",
+        "verify_title": "Harness Foundry — Stage 3: Local Verify",
         "os_lbl": "Environment",
         "ram_lbl": "Physical RAM",
         "harnesses_lbl": "Detected Harnesses",
@@ -104,12 +95,8 @@ UI: dict[str, dict[str, str]] = {
         "block": "P0 Blocker",
         "skip": "Skipped / Absent",
         "idle": "Stopped (Zero-Wakeup)",
-        "backends_hdr": "Available Sandbox Verify Backends",
-        "backend_col": "Backend",
-        "state_col": "State",
-        "note_col": "Notes",
         "next_diag": "Next (strictly zero mutations): inspect exact commands & rollbacks via `python -B -X utf8 scripts/hf.py plan --tier user --lang en` (zero-UAC first) or `--tier all`; **STOP and wait for user selection before modifying anything**.",
-        "next_plan": "Let the user choose which tier/items to apply (start with zero-UAC `user` tier if unsure). Never mutate host configs without approval; after each step run `scripts/audit.py --phase step` for Before/After visuals or `scripts/hf.py verify`.",
+        "next_plan": "Let the user choose which tier/items to apply (start with zero-UAC `user` tier if unsure). Never mutate host configs without approval; after each step run `scripts/audit.py --phase step` for CLI Before/After tables or `scripts/hf.py verify --backend local`.",
         "no_items": "No pending optimization items in the selected tier; workstation is already clean.",
         "check_lbl": "Check / Dry-Run",
         "apply_lbl": "Apply",
@@ -128,7 +115,6 @@ def get_windows_edition_info() -> dict[str, Any]:
         "build": "",
         "ubr": "",
         "build_ubr": "",
-        "is_windows_home": False,
         "total_ram_gb": None,
     }
     if os.name == "nt":
@@ -150,10 +136,7 @@ def get_windows_edition_info() -> dict[str, Any]:
                 pass
         if info["build"] and info["ubr"]:
             info["build_ubr"] = f"{info['build']}.{info['ubr']}"
-        info["is_windows_home"] = info["edition_id"].lower() in HOME_EDITIONS
-        info["total_ram_gb"] = _get_total_ram_gb()
-    else:
-        info["total_ram_gb"] = _get_total_ram_gb()
+    info["total_ram_gb"] = _get_total_ram_gb()
     return info
 
 
@@ -192,406 +175,6 @@ def _get_total_ram_gb() -> float | None:
         except OSError:
             return None
     return None
-
-
-def _parse_mum_version(filename: str) -> tuple[int, ...]:
-    """Extract numeric version tuple from a CBS .mum filename for accurate version ordering."""
-    m = re.search(r"~([0-9]+(?:\.[0-9]+)+)\.mum$", filename, re.I)
-    if not m:
-        return (0,)
-    return tuple(int(p) for p in m.group(1).split("."))
-
-
-def _pick_best_mum(candidates: list[str], build_ubr: str) -> str:
-    """Select exact build_ubr match if present, else highest numeric servicing version."""
-    if not candidates:
-        return ""
-    if build_ubr:
-        exact = [c for c in candidates if c.lower().endswith(f".{build_ubr.lower()}.mum") or f"~10.0.{build_ubr.lower()}.mum" in c.lower()]
-        if exact:
-            return sorted(exact)[-1]
-    return max(candidates, key=_parse_mum_version)
-
-
-def find_hyperv_servicing_packages(
-    servicing_dir: Path,
-    *,
-    build_ubr: str = "",
-    preferred_lang: str = "",
-) -> dict[str, Any]:
-    """Dynamically locate the exact/newest Windows ClientEdition Hyper-V servicing packages.
-
-    Avoids scanning or installing 40+ superseded old build .mum files and verifies all sub-packages
-    referenced inside the selected ClientEdition XML manifest exist in `servicing_dir`.
-    """
-    res: dict[str, Any] = {
-        "servicing_dir_exists": servicing_dir.is_dir(),
-        "ready": False,
-        "main_pkg": "",
-        "lang_pkg": "",
-        "wow_pkg": "",
-        "wow_lang_pkg": "",
-        "matched_lang": "",
-        "verified_sub_pkgs": 0,
-        "missing_sub_pkgs": [],
-    }
-    if not servicing_dir.is_dir():
-        return res
-
-    names = [p.name for p in servicing_dir.iterdir() if p.is_file() and p.name.lower().endswith(".mum")]
-    main_cands = [
-        n for n in names
-        if re.match(r"^Microsoft-Hyper-V-ClientEdition-Package~[^~]+~amd64~~[0-9.]+\.mum$", n, re.I)
-    ]
-    wow_cands = [
-        n for n in names
-        if re.match(r"^Microsoft-Hyper-V-ClientEdition-WOW64-Package~[^~]+~amd64~~[0-9.]+\.mum$", n, re.I)
-    ]
-
-    main_pkg = _pick_best_mum(main_cands, build_ubr)
-    wow_pkg = _pick_best_mum(wow_cands, build_ubr)
-    res["main_pkg"] = main_pkg
-    res["wow_pkg"] = wow_pkg
-    if not main_pkg:
-        return res
-
-    # Detect matching UI language resource pack (explicit preference -> system locale -> any installed non-empty lang)
-    lang_probes: list[str] = []
-    if preferred_lang:
-        lang_probes.append(preferred_lang)
-    try:
-        sys_loc = (locale.getlocale()[0] or "").replace("_", "-")
-        if sys_loc:
-            lang_probes.append(sys_loc)
-    except Exception:
-        pass
-    for fallback_loc in ("zh-CN", "en-US"):
-        if fallback_loc not in lang_probes:
-            lang_probes.append(fallback_loc)
-
-    for loc in lang_probes:
-        loc_cands = [
-            n for n in names
-            if re.match(rf"^Microsoft-Hyper-V-ClientEdition-Package~[^~]+~amd64~{re.escape(loc)}~[0-9.]+\.mum$", n, re.I)
-        ]
-        if loc_cands:
-            res["lang_pkg"] = _pick_best_mum(loc_cands, build_ubr)
-            res["matched_lang"] = loc
-            wow_loc_cands = [
-                n for n in names
-                if re.match(rf"^Microsoft-Hyper-V-ClientEdition-WOW64-Package~[^~]+~amd64~{re.escape(loc)}~[0-9.]+\.mum$", n, re.I)
-            ]
-            if wow_loc_cands:
-                res["wow_lang_pkg"] = _pick_best_mum(wow_loc_cands, build_ubr)
-            break
-
-    # Verify sub-packages referenced by the chosen ClientEdition manifest exist in servicing_dir
-    name_set_lower = {n.lower() for n in names}
-    verified = 0
-    missing: list[str] = []
-    try:
-        root = ET.fromstring((servicing_dir / main_pkg).read_text(encoding="utf-8", errors="replace"))
-        for elem in root.iter():
-            if elem.tag.endswith("package") and elem.attrib.get("contained") == "false":
-                for child in elem:
-                    if child.tag.endswith("assemblyIdentity"):
-                        sub_name = child.attrib.get("name", "")
-                        sub_ver = child.attrib.get("version", "")
-                        sub_arch = child.attrib.get("processorArchitecture", "amd64")
-                        sub_pkt = child.attrib.get("publicKeyToken", "31bf3856ad364e35")
-                        if sub_name and sub_ver:
-                            expected_mum = f"{sub_name}~{sub_pkt}~{sub_arch}~~{sub_ver}.mum"
-                            if expected_mum.lower() in name_set_lower:
-                                verified += 1
-                            else:
-                                missing.append(expected_mum)
-    except Exception:
-        pass
-
-    res["verified_sub_pkgs"] = verified
-    res["missing_sub_pkgs"] = missing
-    res["ready"] = bool(main_pkg) and not missing
-    return res
-
-
-def render_home_hyperv_enabler_bat(pkg_info: dict[str, Any], *, build_label: str = "") -> str:
-    """Render a cmd.exe-safe, CRLF, zero-parenthesized-if-block one-time Windows Home Hyper-V .bat installer.
-
-    Explicitly avoids the two classic cmd.exe parser traps:
-      1. Zero parenthesized `if (...)` blocks (uses `goto :label` jumps so unescaped `)` can never break blocks)
-      2. Every `dism.exe` exit code is captured at top-level (`set "RC=%ERRORLEVEL%"`) accepting 0 and 3010
-    """
-    main_pkg = pkg_info.get("main_pkg", "")
-    lang_pkg = pkg_info.get("lang_pkg", "")
-    wow_pkg = pkg_info.get("wow_pkg", "")
-    wow_lang_pkg = pkg_info.get("wow_lang_pkg", "")
-    header_build = f"Build {build_label}" if build_label else "Windows 10/11 Home"
-
-    lines = [
-        "@echo off",
-        "setlocal EnableExtensions",
-        "chcp 65001 >nul",
-        "",
-        "echo ============================================================================",
-        f"echo  Harness Foundry - One-Time Full Hyper-V Installer ({header_build})",
-        "echo  Uses ONLY built-in DISM + C:\\Windows\\servicing\\Packages - No 3rd-party tools",
-        "echo ============================================================================",
-        "echo.",
-        "",
-        ":: 1. Verify Administrator elevation",
-        "net session >nul 2>&1",
-        'if not "%ERRORLEVEL%"=="0" goto :need_admin',
-        "",
-        'set "PKG_DIR=%SystemRoot%\\servicing\\Packages"',
-        f'set "PKG_MAIN=%PKG_DIR%\\{main_pkg}"',
-    ]
-    if lang_pkg:
-        lines.append(f'set "PKG_LANG=%PKG_DIR%\\{lang_pkg}"')
-    if wow_pkg:
-        lines.append(f'set "PKG_WOW=%PKG_DIR%\\{wow_pkg}"')
-    if wow_lang_pkg:
-        lines.append(f'set "PKG_WOW_LANG=%PKG_DIR%\\{wow_lang_pkg}"')
-
-    lines.extend([
-        "",
-        'if not exist "%PKG_MAIN%" goto :missing_main',
-        "",
-        ":: 2. Install verified ClientEdition servicing packages with /NoRestart",
-        "echo [1/3] Installing Microsoft-Hyper-V-ClientEdition core package...",
-        'dism.exe /Online /NoRestart /Add-Package /PackagePath:"%PKG_MAIN%"',
-        'set "RC=%ERRORLEVEL%"',
-        'if not "%RC%"=="0" if not "%RC%"=="3010" goto :fail',
-    ])
-
-    if lang_pkg:
-        lines.extend([
-            "",
-            ":pkg_lang",
-            'if not exist "%PKG_LANG%" goto :pkg_wow',
-            "echo [1b/3] Installing localized Hyper-V Manager language resources...",
-            'dism.exe /Online /NoRestart /Add-Package /PackagePath:"%PKG_LANG%"',
-            'set "RC=%ERRORLEVEL%"',
-            'if not "%RC%"=="0" if not "%RC%"=="3010" goto :fail',
-        ])
-
-    lines.append("")
-    lines.append(":pkg_wow")
-    if wow_pkg:
-        lines.extend([
-            'if not exist "%PKG_WOW%" goto :pkg_wow_lang',
-            "echo [1c/3] Installing WOW64 Hyper-V compatibility package...",
-            'dism.exe /Online /NoRestart /Add-Package /PackagePath:"%PKG_WOW%"',
-            'set "RC=%ERRORLEVEL%"',
-            'if not "%RC%"=="0" if not "%RC%"=="3010" goto :fail',
-        ])
-
-    lines.append("")
-    lines.append(":pkg_wow_lang")
-    if wow_lang_pkg:
-        lines.extend([
-            'if not exist "%PKG_WOW_LANG%" goto :enable_hv',
-            "echo [1d/3] Installing WOW64 localized language resources...",
-            'dism.exe /Online /NoRestart /Add-Package /PackagePath:"%PKG_WOW_LANG%"',
-            'set "RC=%ERRORLEVEL%"',
-            'if not "%RC%"=="0" if not "%RC%"=="3010" goto :fail',
-        ])
-
-    lines.extend([
-        "",
-        ":enable_hv",
-        ":: 3. Enable full Hyper-V feature set while preserving VirtualMachinePlatform / WSL2",
-        "echo.",
-        "echo [2/3] Enabling Microsoft-Hyper-V-All...",
-        "dism.exe /Online /Enable-Feature /FeatureName:Microsoft-Hyper-V-All /All /LimitAccess /NoRestart",
-        'set "RC=%ERRORLEVEL%"',
-        'if not "%RC%"=="0" if not "%RC%"=="3010" goto :fail',
-        "",
-        "echo.",
-        "echo [3/3] Verifying VirtualMachinePlatform for WSL2 stays enabled...",
-        "dism.exe /Online /Enable-Feature /FeatureName:VirtualMachinePlatform /NoRestart",
-        'set "RC=%ERRORLEVEL%"',
-        'if not "%RC%"=="0" if not "%RC%"=="3010" goto :fail',
-        "",
-        "echo.",
-        "echo ============================================================================",
-        "echo  [SUCCESS] Full Hyper-V staged with RC=%RC%. No automatic reboot triggered.",
-        "echo  Save your work and manually restart Windows to activate Hyper-V.",
-        "echo  Rollback if ever needed - Admin CMD then restart:",
-        "echo    dism.exe /Online /Disable-Feature /FeatureName:Microsoft-Hyper-V-All /NoRestart",
-        "echo    dism.exe /Online /Enable-Feature /FeatureName:VirtualMachinePlatform /NoRestart",
-        "echo ============================================================================",
-        "echo.",
-        "pause",
-        "exit /b 0",
-        "",
-        ":need_admin",
-        "echo [ERROR] Administrator privileges are required.",
-        'echo         Right-click this .bat file and choose "Run as administrator".',
-        "echo.",
-        "pause",
-        "exit /b 1",
-        "",
-        ":missing_main",
-        "echo [ERROR] Expected Hyper-V servicing package not found:",
-        "echo         %PKG_MAIN%",
-        "echo         Windows may have updated to a newer build. Re-run scripts/hf.py verify --backend hyperv-vm.",
-        "echo.",
-        "pause",
-        "exit /b 2",
-        "",
-        ":fail",
-        "echo.",
-        "echo [FAILED] DISM exited with error code %RC%. No reboot was triggered.",
-        "echo          Inspect C:\\Windows\\Logs\\DISM\\dism.log for details.",
-        "echo.",
-        "pause",
-        "exit /b %RC%",
-    ])
-    return "\r\n".join(lines) + "\r\n"
-
-
-def render_windows_sandbox_wsb(repo_host_path: Path, *, networking: bool = False, memory_mb: int = 4096) -> str:
-    """Render a valid Windows Sandbox (.wsb) XML config mapping the repo strictly read-only."""
-    host_str = str(repo_host_path).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    net_val = "Enable" if networking else "Disable"
-    return (
-        "<Configuration>\n"
-        "  <VGpu>Disable</VGpu>\n"
-        f"  <Networking>{net_val}</Networking>\n"
-        f"  <MemoryInMB>{int(memory_mb)}</MemoryInMB>\n"
-        "  <MappedFolders>\n"
-        "    <MappedFolder>\n"
-        f"      <HostFolder>{host_str}</HostFolder>\n"
-        "      <SandboxFolder>C:\\Users\\WDAGUtilityAccount\\Desktop\\harness-foundry</SandboxFolder>\n"
-        "      <ReadOnly>true</ReadOnly>\n"
-        "    </MappedFolder>\n"
-        "  </MappedFolders>\n"
-        "  <LogonCommand>\n"
-        "    <Command>powershell.exe -NoExit -NoLogo -NoProfile -ExecutionPolicy Bypass -File C:\\Users\\WDAGUtilityAccount\\Desktop\\harness-foundry\\.agents\\skills\\windows-agent-preflight\\scripts\\preflight.ps1</Command>\n"
-        "  </LogonCommand>\n"
-        "</Configuration>\n"
-    )
-
-
-def recommend_vm_fixed_ram_mb(total_ram_gb: float | None) -> dict[str, int]:
-    """Recommend fixed (non-dynamic) VM RAM sizes in MB based on host physical RAM."""
-    if total_ram_gb is None or total_ram_gb <= 18.0:
-        return {"linux_desktop_mb": 4096, "windows_test_mb": 4096, "windows_test_max_mb": 6144}
-    if total_ram_gb <= 34.0:
-        return {"linux_desktop_mb": 6144, "windows_test_mb": 8192, "windows_test_max_mb": 8192}
-    return {"linux_desktop_mb": 8192, "windows_test_mb": 12288, "windows_test_max_mb": 16384}
-
-
-def detect_sandbox_backends(
-    ed_info: dict[str, Any],
-    plan_report: dict[str, Any],
-    *,
-    servicing_dir: Path | None = None,
-) -> dict[str, Any]:
-    """Passively detect available Sandbox Verify backends (zero writes, zero WSL wakeups)."""
-    is_win = os.name == "nt"
-    backends: dict[str, dict[str, Any]] = {}
-
-    # 1. Local non-mutating verification + OS sandbox probe
-    backends["local"] = {
-        "status": "ready",
-        "note_zh": "无需额外虚拟化组件：执行 reconcile --mode verify（负向拒写 + WRITE_DAC + 核心工具实测）",
-        "note_en": "Zero prerequisites: runs reconcile --mode verify (negative write-refusal + WRITE_DAC + live tool checks)",
-    }
-
-    # 2. WSL2 ephemeral clone backend (strictly passive registry check)
-    wsl_reg = plan_report.get("checks", {}).get("wsl_and_antigravity", {}).get("wsl_distros_registered", False)
-    if is_win and wsl_reg:
-        backends["wsl2-clone"] = {
-            "status": "ready",
-            "note_zh": "已检测到 WSL2 发行版（零唤醒）：支持 wsl --export/--import 临时克隆隔离验证，绝不动主力发行版",
-            "note_en": "WSL2 registered (zero-wakeup): supports non-destructive wsl --export/--import clone verification",
-        }
-    elif is_win:
-        backends["wsl2-clone"] = {
-            "status": "not_installed",
-            "note_zh": "本机未检测到已注册的 WSL2 发行版",
-            "note_en": "No registered WSL2 distro detected",
-        }
-    else:
-        backends["wsl2-clone"] = {
-            "status": "windows_only",
-            "note_zh": "Linux/macOS 环境可直接使用原生 bwrap 或临时目录验证",
-            "note_en": "On Linux, use native bwrap via --backend local",
-        }
-
-    # 3. Windows Sandbox (.wsb)
-    if is_win:
-        wsb_exe = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "WindowsSandbox.exe"
-        if wsb_exe.is_file():
-            backends["windows-sandbox"] = {
-                "status": "ready",
-                "note_zh": "Windows Sandbox 已启用：可用 --backend windows-sandbox --emit-dir 生成只读映射 .wsb 一次性隔离桌面",
-                "note_en": "Windows Sandbox ready: use --backend windows-sandbox --emit-dir to emit a read-only mapped .wsb",
-            }
-        elif ed_info.get("is_windows_home"):
-            backends["windows-sandbox"] = {
-                "status": "unavailable_on_home",
-                "note_zh": "Windows 家庭版默认不含 Windows Sandbox（推荐优先改用 hyperv-vm 后端）",
-                "note_en": "Not bundled on Windows Home by default (prefer hyperv-vm backend below)",
-            }
-        else:
-            backends["windows-sandbox"] = {
-                "status": "disabled_optional_feature",
-                "note_zh": "专业版/企业版可通过可选功能 Containers-DisposableClientVM 启用",
-                "note_en": "Enable optional feature Containers-DisposableClientVM on Pro/Enterprise",
-            }
-    else:
-        backends["windows-sandbox"] = {
-            "status": "windows_only",
-            "note_zh": "仅适用于 Windows 宿主机",
-            "note_en": "Windows host only",
-        }
-
-    # 4. Hyper-V VM + Universal Windows Home Servicing Discovery
-    ram_rec = recommend_vm_fixed_ram_mb(ed_info.get("total_ram_gb"))
-    if is_win:
-        sys32 = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32"
-        hv_present = (sys32 / "vmconnect.exe").is_file() or (sys32 / "virtmgmt.msc").is_file()
-        if hv_present:
-            backends["hyperv-vm"] = {
-                "status": "ready",
-                "fixed_ram_recommendation": ram_rec,
-                "note_zh": f"完整 Hyper-V 已就绪：推荐关闭动态内存，Linux 固定 {ram_rec['linux_desktop_mb']} MB / Win11 固定 {ram_rec['windows_test_mb']}–{ram_rec['windows_test_max_mb']} MB + Checkpoint 快照验证",
-                "note_en": f"Full Hyper-V ready: use fixed RAM (Linux {ram_rec['linux_desktop_mb']} MB / Win11 {ram_rec['windows_test_mb']}-{ram_rec['windows_test_max_mb']} MB) + Checkpoints",
-            }
-        elif ed_info.get("is_windows_home"):
-            s_dir = servicing_dir or (Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "servicing" / "Packages")
-            pkg_info = find_hyperv_servicing_packages(s_dir, build_ubr=ed_info.get("build_ubr", ""))
-            if pkg_info["ready"]:
-                backends["hyperv-vm"] = {
-                    "status": "unlockable_home_dism",
-                    "fixed_ram_recommendation": ram_rec,
-                    "servicing_packages": pkg_info,
-                    "note_zh": f"Windows 家庭版可离线解锁完整 Hyper-V（已核验本机 Build {ed_info.get('build_ubr') or ed_info.get('build')} 伞包及 {pkg_info['verified_sub_pkgs']} 个子包齐全）：运行 verify --backend hyperv-vm --emit-dir 生成零解析坑一次性 .bat",
-                    "note_en": f"Windows Home can unlock full Hyper-V offline (verified ClientEdition + {pkg_info['verified_sub_pkgs']} sub-packages for Build {ed_info.get('build_ubr') or ed_info.get('build')}): run verify --backend hyperv-vm --emit-dir to emit safe one-time .bat",
-                }
-            else:
-                backends["hyperv-vm"] = {
-                    "status": "servicing_packages_missing",
-                    "note_zh": "未在 servicing\\Packages 找到完整 ClientEdition Hyper-V 包，不可离线解锁",
-                    "note_en": "ClientEdition Hyper-V packages incomplete in servicing\\Packages",
-                }
-        else:
-            backends["hyperv-vm"] = {
-                "status": "enableable_feature",
-                "fixed_ram_recommendation": ram_rec,
-                "note_zh": "专业版/企业版可直接用管理员命令启用 Microsoft-Hyper-V-All",
-                "note_en": "Enable Microsoft-Hyper-V-All via elevated DISM on Pro/Enterprise",
-            }
-    else:
-        backends["hyperv-vm"] = {
-            "status": "windows_only",
-            "note_zh": "仅适用于 Windows 宿主机",
-            "note_en": "Windows host only",
-        }
-
-    return backends
 
 
 def _load_playbooks() -> dict[str, dict[str, Any]]:
@@ -1062,10 +645,14 @@ def build_progressive_plan(
             "$stFile = Join-Path $homeDir '.hf-state-reconcile_user_drifts.json'",
             "$prev = if (Test-Path -LiteralPath $stFile) { [System.IO.File]::ReadAllText($stFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json } else { $null }",
             "$bakDir = if ($null -ne $prev -and $prev.bak_dir) { [string]$prev.bak_dir } else { Join-Path $homeDir '.hf-reconcile-bak' }",
+            "$getSha = { param($p) if (Test-Path -LiteralPath $p) { (Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash } else { $null } }",
             "$trackedMap = @{}",
             "if ($null -ne $prev -and $null -ne $prev.tracked) {",
             "  foreach ($t in @($prev.tracked)) {",
-            "    if ($null -ne $t -and $t.path) { $trackedMap[[string]$t.path] = @{path=[string]$t.path; existed=[bool]$t.existed; bak=[string]$t.bak} }",
+            "    if ($null -ne $t -and $t.path) {",
+            "      $psha = if ($null -ne $t.post_sha256) { [string]$t.post_sha256 } else { $null }",
+            "      $trackedMap[[string]$t.path] = @{path=[string]$t.path; existed=[bool]$t.existed; bak=[string]$t.bak; post_existed=[bool]$t.post_existed; post_sha256=$psha; user_edited=[bool]$t.user_edited}",
+            "    }",
             "  }",
             "}",
             "foreach ($rel in @('.wslconfig', (Join-Path '.workbuddy' 'settings.json'))) {",
@@ -1074,25 +661,62 @@ def build_progressive_plan(
             "    $ex = Test-Path -LiteralPath $fp",
             "    $bak = $fp + '.hf-bak'",
             "    if ($ex -and -not (Test-Path -LiteralPath $bak)) { [System.IO.File]::Copy($fp, $bak, $true) }",
-            "    $trackedMap[$fp] = @{path=$fp; existed=$ex; bak=$bak}",
+            "    $trackedMap[$fp] = @{path=$fp; existed=$ex; bak=$bak; post_existed=$false; post_sha256=$null; user_edited=$false}",
+            "  } else {",
+            "    $curEx = Test-Path -LiteralPath $fp",
+            "    $curSha = & $getSha $fp",
+            "    if ($trackedMap[$fp].post_existed) {",
+            "      if (-not $curEx -or $curSha -ne $trackedMap[$fp].post_sha256) { $trackedMap[$fp].user_edited = $true }",
+            "    } elseif ($curEx) {",
+            "      $trackedMap[$fp].user_edited = $true",
+            "    }",
             "  }",
             "}",
-            "[System.IO.File]::WriteAllText($stFile, (@{tracked=@($trackedMap.Values); bak_dir=$bakDir} | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))",
+            "[System.IO.File]::WriteAllText($stFile, (@{tracked=@($trackedMap.Values); bak_dir=$bakDir} | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))",
             "python -B -X utf8 scripts/reconcile.py --mode apply-user --approve --backup-dir $bakDir",
+            "foreach ($k in @($trackedMap.Keys)) {",
+            "  $trackedMap[$k].post_existed = (Test-Path -LiteralPath $k)",
+            "  $trackedMap[$k].post_sha256 = & $getSha $k",
+            "}",
+            "[System.IO.File]::WriteAllText($stFile, (@{tracked=@($trackedMap.Values); bak_dir=$bakDir} | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))",
         ])
         rec_rollback = "\n".join([
             "$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }",
             "$stFile = Join-Path $homeDir '.hf-state-reconcile_user_drifts.json'",
+            "$getSha = { param($p) if (Test-Path -LiteralPath $p) { (Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash } else { $null } }",
             "if (Test-Path -LiteralPath $stFile) {",
             "  $st = [System.IO.File]::ReadAllText($stFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json",
+            "  $remaining = @()",
+            "  $modifiedFiles = @()",
             "  foreach ($t in @($st.tracked)) {",
             "    if ($null -eq $t -or -not $t.path) { continue }",
-            "    if ($t.existed -and $t.bak -and (Test-Path -LiteralPath $t.bak)) {",
-            "      [System.IO.File]::Copy($t.bak, $t.path, $true)",
-            "      Remove-Item -LiteralPath $t.bak -Force -ErrorAction SilentlyContinue",
-            "    } elseif (-not $t.existed -and (Test-Path -LiteralPath $t.path)) {",
-            "      Remove-Item -LiteralPath $t.path -Force -ErrorAction SilentlyContinue",
+            "    $curEx = Test-Path -LiteralPath $t.path",
+            "    $curSha = & $getSha $t.path",
+            "    $isMod = [bool]$t.user_edited",
+            "    if (-not $isMod) {",
+            "      if ($t.post_existed) {",
+            "        if (-not $curEx -or $curSha -ne [string]$t.post_sha256) { $isMod = $true }",
+            "      } elseif ($curEx) {",
+            "        $isMod = $true",
+            "      }",
             "    }",
+            "    if ($isMod) {",
+            "      $remaining += $t",
+            "      $modifiedFiles += [string]$t.path",
+            "      Write-Warning ('ROLLBACK_SKIPPED_MODIFIED_FILE: ' + $t.path + ' was modified after apply; leaving file and backup untouched.')",
+            "    } else {",
+            "      if ($t.existed -and $t.bak -and (Test-Path -LiteralPath $t.bak)) {",
+            "        [System.IO.File]::Copy($t.bak, $t.path, $true)",
+            "        Remove-Item -LiteralPath $t.bak -Force -ErrorAction SilentlyContinue",
+            "      } elseif (-not $t.existed) {",
+            "        if ($curEx) { Remove-Item -LiteralPath $t.path -Force -ErrorAction SilentlyContinue }",
+            "        if ($t.bak -and (Test-Path -LiteralPath $t.bak)) { Remove-Item -LiteralPath $t.bak -Force -ErrorAction SilentlyContinue }",
+            "      }",
+            "    }",
+            "  }",
+            "  if ($modifiedFiles.Count -gt 0) {",
+            "    [System.IO.File]::WriteAllText($stFile, (@{tracked=@($remaining); bak_dir=$st.bak_dir} | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))",
+            "    throw ('ROLLBACK_ABORTED_MODIFIED_FILE: Refused to overwrite/delete modified file(s): ' + ($modifiedFiles -join ', '))",
             "  }",
             "  if ($st.bak_dir -and (Test-Path -LiteralPath $st.bak_dir)) {",
             "    Get-ChildItem -LiteralPath $st.bak_dir -Force -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue",
@@ -1127,8 +751,8 @@ def build_progressive_plan(
             "priority": "L2",
             "requires_admin": True,
             "manual_confirmation_required": True,
-            "title": (f"系统级工具链镜像与 NTFS 断继承 ACL 加固（{drift_ids}）" if zh else f"Machine Tool Mirror & Non-Inheriting NTFS ACL Hardening ({drift_ids})"),
-            "why": "解决 Codex 沙箱无法读取 %LOCALAPPDATA% WinGet 工具的问题，并切断继承的 Authenticated Users 写权防止沙箱反向篡改。" if zh else "Makes WinGet rg/fd/uv/jq readable inside Windows sandboxes while stripping inherited Authenticated Users write ACEs.",
+            "title": (f"系统级工具链镜像与 NTFS 断继承 ACL 加固（按需可选 · {drift_ids}）" if zh else f"Machine Tool Mirror & Non-Inheriting NTFS ACL Hardening (Opt-In · {drift_ids})"),
+            "why": "【仅在 Codex 沙箱读不到工具时按需启用，非默认步骤】将 WinGet 工具镜像至 C:\\Tools\\bin 供沙箱读取，并用 /inheritance:r 剥离继承的 Authenticated Users 写权。" if zh else "[Opt-in only when Codex sandbox cannot read tools — NOT a default step] Mirrors WinGet rg/fd/uv/jq to C:\\Tools\\bin for sandbox read access while stripping inherited Authenticated Users write ACEs.",
             "check_cmd": "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .agents/skills/windows-agent-toolchain-remediation/scripts/apply.ps1 -Action MachineToolMirror -AddToolsDirToMachinePath",
             "apply_cmd": "# After reviewing dry-run above, run in elevated PowerShell with -Approve (backs up ACL & generates rollback-*.ps1 first):\npowershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .agents/skills/windows-agent-toolchain-remediation/scripts/apply.ps1 -Action MachineToolMirror -AddToolsDirToMachinePath -Approve",
             "rollback": "执行脚本自动生成的 rollback-MachineToolMirror-*.ps1（含 icacls /restore 与 PATH 还原）。" if zh else "Run the auto-generated rollback-MachineToolMirror-*.ps1 (restores ACLs & PATH).",
@@ -1150,7 +774,7 @@ def build_progressive_plan(
             "check_cmd": "wsl.exe -l --running -q",
             "apply_cmd": "# Read .agents/skills/wsl2-agent-preflight/SKILL.md and apply inside your chosen running distro only",
             "rollback": pb_txt("WSL-P0-01", "rollback", "Restore /etc/wsl.conf backup and run wsl --terminate <Distro>."),
-            "verify_cmd": f"python -B -X utf8 scripts/hf.py verify --backend wsl2-clone --lang {lang}",
+            "verify_cmd": f"python -B -X utf8 scripts/hf.py verify --backend local --lang {lang}",
         })
 
     # 8. Step 6 (harnesses): Only detected harnesses that are not ready
@@ -1248,11 +872,10 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
         target_repo=target_repo,
     )
     plan_rep = reconcile.evaluate_plan(spec)
-    backends = detect_sandbox_backends(ed_info, plan_rep)
     planned = build_progressive_plan(snap, plan_rep, tier="all", lang=lang, target_repo=target_repo)
 
     payload = {
-        "schema": "harness-foundry-diagnose/v2.4",
+        "schema": "harness-foundry-diagnose/v2.6",
         "captured_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "environment": ed_info,
         "audit_snapshot": snap,
@@ -1262,7 +885,7 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
             "layout_not_adopted_count": plan_rep["layout_not_adopted_count"],
             "drifts": plan_rep["drifts"],
         },
-        "sandbox_backends": backends,
+        "verify_backend": "local",
         "pending_action_count": len(planned),
         "pending_tiers": sorted({p["tier"] for p in planned}),
     }
@@ -1317,13 +940,6 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
         else:
             status, detail = T["need"], f"{d['checks_passed']}/{d['checks_total']}"
         print(f"| **{tier_lbl}** | `{sid}` | {uac_lbl} | {status} | {detail} |")
-
-    print(f"\n### {T['backends_hdr']}\n")
-    print(f"| {T['backend_col']} | {T['state_col']} | {T['note_col']} |")
-    print("|---|---|---|")
-    for bname, binfo in backends.items():
-        note = binfo["note_zh"] if zh else binfo["note_en"]
-        print(f"| `{bname}` | `{binfo['status']}` | {note} |")
 
     print(f"\n> {T['next_diag']}")
     return 0
@@ -1382,27 +998,53 @@ def cmd_verify(args: argparse.Namespace) -> int:
     lang = args.lang
     zh = lang == "zh"
     T = UI[lang]
+    requested_backend = str(args.backend).strip().lower()
+
+    if requested_backend == "hyperv-vm":
+        msg = (
+            "错误：后端 'hyperv-vm' 已在批次 B1 移出 scripts/hf.py，迁至独立脚本 extras/hyperv-home/enable_hyperv_home.py"
+            "（详见 extras/hyperv-home/README.md 与 docs/decisions/ADR-011-batch-b1-repository-pruning-and-extras-split.md）。"
+            "scripts/hf.py verify 仅保留本地验证（--backend local）。"
+            if zh
+            else "Error: backend 'hyperv-vm' was moved out of scripts/hf.py to standalone extras/hyperv-home/enable_hyperv_home.py "
+            "(see extras/hyperv-home/README.md and docs/decisions/ADR-011-batch-b1-repository-pruning-and-extras-split.md). "
+            "scripts/hf.py verify now supports local verification only (--backend local)."
+        )
+        print(msg, file=sys.stderr)
+        return 2
+
+    if requested_backend in ("windows-sandbox", "wsl2-clone"):
+        msg = (
+            f"错误：只输出文本/配置的后端 '{requested_backend}' 已在批次 B1 删除"
+            "（详见 docs/decisions/ADR-011-batch-b1-repository-pruning-and-extras-split.md）。"
+            "scripts/hf.py verify 仅保留本地验证（--backend local）；如需 Windows 家庭版 Hyper-V 脚本请见 extras/hyperv-home/。"
+            if zh
+            else f"Error: text-only backend '{requested_backend}' was removed in Batch B1 "
+            "(see docs/decisions/ADR-011-batch-b1-repository-pruning-and-extras-split.md). "
+            "scripts/hf.py verify now supports local verification only (--backend local); "
+            "for Windows Home Hyper-V setup, see extras/hyperv-home/."
+        )
+        print(msg, file=sys.stderr)
+        return 2
+
+    if requested_backend not in ("local", "auto"):
+        msg = (
+            f"错误：未知后端 '{args.backend}'。scripts/hf.py verify 仅支持 '--backend local'（另见 extras/hyperv-home/）。"
+            if zh
+            else f"Error: unknown backend '{args.backend}'. scripts/hf.py verify supports '--backend local' only (see also extras/hyperv-home/)."
+        )
+        print(msg, file=sys.stderr)
+        return 2
+
     spec = json.loads(args.spec.read_text(encoding="utf-8"))
-    ed_info = get_windows_edition_info()
-    plan_rep = reconcile.evaluate_plan(spec)
-    backends = detect_sandbox_backends(ed_info, plan_rep)
-    requested_backend = args.backend
-    backend = "local" if requested_backend == "auto" else requested_backend
-    execution_kind = "live_local_verify" if backend == "local" else "workflow_or_config_generator"
-
+    vrep = reconcile.run_verify(spec)
+    v = vrep["verify"]
     out_payload: dict[str, Any] = {
-        "schema": "harness-foundry-verify/v2.5",
-        "backend": backend,
+        "schema": "harness-foundry-verify/v2.6",
+        "backend": "local",
         "requested_backend": requested_backend,
-        "execution_kind": execution_kind,
-        "available_backends": {k: v["status"] for k, v in backends.items()},
-    }
-    exit_code = 0
-
-    if backend == "local":
-        vrep = reconcile.run_verify(spec)
-        v = vrep["verify"]
-        out_payload["local_verify"] = {
+        "execution_kind": "live_local_verify",
+        "local_verify": {
             "drift_count": vrep["drift_count"],
             "host_defect_count": vrep["host_defect_count"],
             "layout_not_adopted_count": vrep["layout_not_adopted_count"],
@@ -1410,146 +1052,40 @@ def cmd_verify(args: argparse.Namespace) -> int:
             "all_tools_rc0": v["all_tools_rc0"],
             "user_uv_cache_status": v["user_uv_cache_status"],
             "process_appcontainer": v.get("process_appcontainer"),
-        }
-        if args.strict and (
-            vrep["drift_count"] > 0
-            or v["all_write_refusals_passed"] is not True
-            or not v["all_tools_rc0"]
-            or v["user_uv_cache_status"] in ("unwritable", "non_owner_write_leak")
-        ):
-            exit_code = 2
+        },
+    }
+    exit_code = 0
+    if args.strict and (
+        vrep["drift_count"] > 0
+        or v["all_write_refusals_passed"] is not True
+        or not v["all_tools_rc0"]
+        or v["user_uv_cache_status"] in ("unwritable", "non_owner_write_leak")
+    ):
+        exit_code = 2
 
-        if args.as_json:
-            print(json.dumps(out_payload, indent=2, ensure_ascii=False))
-            return exit_code
-
-        print(f"## {T['verify_title']} (`--backend local`)\n")
-        print(
-            f"- `drift_count={vrep['drift_count']}` (`host_defects={vrep['host_defect_count']}`, "
-            f"`layout_not_adopted={vrep['layout_not_adopted_count']}`)"
-        )
-        print(f"- `write_refusals_all_pass={v['all_write_refusals_passed']}` · `all_tools_rc0={v['all_tools_rc0']}` · `uv_cache={v['user_uv_cache_status']}`")
-        for wr in v["negative_write_refusal"]:
-            print(f"  - `{wr['id']}`: refused=`{wr['refused']}` write_dac_refused=`{wr['write_dac_refused']}` ({wr['reason']})")
-        print(f"- Other backends on this host: `{out_payload['available_backends']}`")
+    if args.as_json:
+        print(json.dumps(out_payload, indent=2, ensure_ascii=False))
         return exit_code
 
-    if backend == "wsl2-clone":
-        out_payload["wsl2_clone_workflow"] = {
-            "status": backends["wsl2-clone"]["status"],
-            "commands": [
-                "wsl.exe --export <SOURCE_DISTRO> .\\local-audit\\wsl-verify-clone.tar",
-                "wsl.exe --import hf-verify-clone .\\local-audit\\wsl-verify-clone .\\local-audit\\wsl-verify-clone.tar --version 2",
-                "wsl.exe -d hf-verify-clone -- bash -lc 'cat /etc/wsl.conf; command -v rg fd uv bwrap'",
-                "wsl.exe --unregister hf-verify-clone",
-            ],
-        }
-        if args.as_json:
-            print(json.dumps(out_payload, indent=2, ensure_ascii=False))
-            return 0
-        print(f"## {T['verify_title']} (`--backend wsl2-clone`)\n")
-        print(f"- Status: `{backends['wsl2-clone']['status']}` (zero-wakeup; never modifies your primary distro)")
-        print("```powershell")
-        for c in out_payload["wsl2_clone_workflow"]["commands"]:
-            print(c)
-        print("```")
-        return 0
-
-    if backend == "windows-sandbox":
-        wsb_xml = render_windows_sandbox_wsb(REPO_ROOT, networking=False, memory_mb=4096)
-        emitted_path = ""
-        if args.emit_dir is not None:
-            emit_d = Path(args.emit_dir).resolve()
-            emit_d.mkdir(parents=True, exist_ok=True)
-            wsb_p = emit_d / "harness-foundry-sandbox.wsb"
-            wsb_p.write_text(wsb_xml, encoding="utf-8")
-            emitted_path = hf_common.redact(str(wsb_p))
-        out_payload["windows_sandbox"] = {
-            "status": backends["windows-sandbox"]["status"],
-            "emitted_file": emitted_path,
-            "wsb_valid_xml": True,
-        }
-        if args.as_json:
-            print(json.dumps(out_payload, indent=2, ensure_ascii=False))
-            return 0
-        print(f"## {T['verify_title']} (`--backend windows-sandbox`)\n")
-        print(f"- Status: `{backends['windows-sandbox']['status']}`")
-        if emitted_path:
-            print(f"- Emitted read-only `.wsb`: `{emitted_path}` (double-click to launch isolated disposable Win11 Sandbox)")
-        else:
-            print("- Dry-run only (pass `--emit-dir ./local-audit` to write `harness-foundry-sandbox.wsb`):\n")
-            print(f"```xml\n{wsb_xml.strip()}\n```")
-        return 0
-
-    if backend == "hyperv-vm":
-        hv_info = backends["hyperv-vm"]
-        ram_rec = hv_info.get("fixed_ram_recommendation") or recommend_vm_fixed_ram_mb(ed_info.get("total_ram_gb"))
-        emitted_bat = ""
-        bat_content = ""
-        if hv_info["status"] == "unlockable_home_dism":
-            bat_content = render_home_hyperv_enabler_bat(
-                hv_info["servicing_packages"],
-                build_label=ed_info.get("build_ubr") or ed_info.get("build"),
-            )
-            if args.emit_dir is not None:
-                emit_d = Path(args.emit_dir).resolve()
-                emit_d.mkdir(parents=True, exist_ok=True)
-                bat_p = emit_d / "enable-hyper-v-home.bat"
-                bat_p.write_bytes(bat_content.encode("utf-8"))
-                emitted_bat = hf_common.redact(str(bat_p))
-
-        out_payload["hyperv_vm"] = {
-            "status": hv_info["status"],
-            "fixed_ram_recommendation": ram_rec,
-            "emitted_enabler_bat": emitted_bat,
-            "rollback_commands": [
-                "dism.exe /Online /Disable-Feature /FeatureName:Microsoft-Hyper-V-All /NoRestart",
-                "dism.exe /Online /Enable-Feature /FeatureName:VirtualMachinePlatform /NoRestart",
-            ],
-        }
-        if args.as_json:
-            print(json.dumps(out_payload, indent=2, ensure_ascii=False))
-            return 0
-
-        print(f"## {T['verify_title']} (`--backend hyperv-vm`)\n")
-        print(f"- {'状态' if zh else 'Status'}: `{hv_info['status']}` — {hv_info['note_zh'] if zh else hv_info['note_en']}")
-        if zh:
-            print(
-                f"- **固定内存建议（关闭动态内存）**：Linux 桌面 `{ram_rec['linux_desktop_mb']} MB` · "
-                f"Windows 11 测试机 `{ram_rec['windows_test_mb']}–{ram_rec['windows_test_max_mb']} MB`"
-            )
-            print('- **一键直连窗口**：`C:\\Windows\\System32\\vmconnect.exe localhost "<虚拟机名>"`（将当前用户加入 `Hyper-V Administrators` 组可免每次弹 UAC）')
-            print("- **增强会话 + 虚拟桌面秒切**：开启「增强会话模式」并将 Hyper-V 键盘设为「仅在物理计算机上」，即可用 `Ctrl+Win+左右键` 丝滑切换")
-            print("- **可逆回滚命令（保护现有 WSL2）**：")
-        else:
-            print(
-                f"- **Fixed RAM (Dynamic Memory OFF)**: Linux `{ram_rec['linux_desktop_mb']} MB` · "
-                f"Windows 11 `{ram_rec['windows_test_mb']}-{ram_rec['windows_test_max_mb']} MB`"
-            )
-            print('- **1-Click VM Connect**: `C:\\Windows\\System32\\vmconnect.exe localhost "<VMName>"` (add user to `Hyper-V Administrators` for UAC-free connect)')
-            print("- **Enhanced Session + Virtual Desktops**: Enable Enhanced Session Mode + set Hyper-V Keyboard to *Physical computer only* for `Ctrl+Win+Left/Right` switching")
-            print("- **Reversible Rollback (preserves WSL2)**:")
-        print("```cmd\ndism.exe /Online /Disable-Feature /FeatureName:Microsoft-Hyper-V-All /NoRestart\ndism.exe /Online /Enable-Feature /FeatureName:VirtualMachinePlatform /NoRestart\n```")
-        if emitted_bat:
-            print(f"- **{'已生成一次性家庭版 Hyper-V 安装脚本（CRLF、零 if(...) 陷阱、/NoRestart）' if zh else 'Emitted one-time Home Hyper-V installer (CRLF, zero if(...) traps, /NoRestart)'}**: `{emitted_bat}`")
-        elif bat_content:
-            if zh:
-                print("- 传 `--emit-dir <目录>`（例如 `--emit-dir ./local-audit` 或桌面路径）即可自动生成匹配本机 Build 的一次性 `enable-hyper-v-home.bat`。")
-            else:
-                print("- Pass `--emit-dir <DIR>` (e.g. `--emit-dir ./local-audit`) to write the build-matched one-time `enable-hyper-v-home.bat`.")
-        return 0
-
-    return 0
+    print(f"## {T['verify_title']} (`--backend local`)\n")
+    print(
+        f"- `drift_count={vrep['drift_count']}` (`host_defects={vrep['host_defect_count']}`, "
+        f"`layout_not_adopted={vrep['layout_not_adopted_count']}`)"
+    )
+    print(f"- `write_refusals_all_pass={v['all_write_refusals_passed']}` · `all_tools_rc0={v['all_tools_rc0']}` · `uv_cache={v['user_uv_cache_status']}`")
+    for wr in v["negative_write_refusal"]:
+        print(f"  - `{wr['id']}`: refused=`{wr['refused']}` write_dac_refused=`{wr['write_dac_refused']}` ({wr['reason']})")
+    return exit_code
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(
         prog="hf.py",
-        description="Harness Foundry v2.4 — Unified 3-Stage CLI: Diagnose -> Plan -> Sandbox Verify",
+        description="Harness Foundry v2.6 — Unified 3-Stage CLI: Diagnose -> Plan -> Verify",
     )
     sub = ap.add_subparsers(dest="command", required=True)
 
-    p_diag = sub.add_parser("diagnose", help="Strictly zero-write host, 7-Harness & sandbox-backend diagnosis")
+    p_diag = sub.add_parser("diagnose", help="Strictly zero-write host & 7-Harness diagnosis")
     p_diag.add_argument("--spec", type=Path, default=reconcile.DEFAULT_SPEC)
     p_diag.add_argument("--lang", choices=["zh", "en"], default="zh")
     p_diag.add_argument("--json", action="store_true", dest="as_json")
@@ -1567,11 +1103,10 @@ def main() -> int:
     p_plan.add_argument("--wsl-distro", default="")
     p_plan.add_argument("--allow-wsl-wakeup", action="store_true")
 
-    p_ver = sub.add_parser("verify", help="Verify local state (--backend local) or emit workflow/config (--backend wsl2-clone | windows-sandbox | hyperv-vm)")
+    p_ver = sub.add_parser("verify", help="Verify local state non-destructively (--backend local)")
     p_ver.add_argument("--spec", type=Path, default=reconcile.DEFAULT_SPEC)
-    p_ver.add_argument("--backend", choices=["auto", "local", "wsl2-clone", "windows-sandbox", "hyperv-vm"], default="auto")
+    p_ver.add_argument("--backend", default="local", help="Verification backend (local only; removed backends return a clear migration error)")
     p_ver.add_argument("--strict", action="store_true", help="Exit 2 if local verify detects drifts or failures")
-    p_ver.add_argument("--emit-dir", type=Path, default=None, help="Opt-in directory to write generated .wsb or Home Hyper-V .bat")
     p_ver.add_argument("--lang", choices=["zh", "en"], default="zh")
     p_ver.add_argument("--json", action="store_true", dest="as_json")
 

@@ -7,8 +7,9 @@ Verifies:
      fields, trial_valid=false, tamper_detected=true, nonzero exit codes, turns<=0, fail-closed sandbox)
   3. Provenance & numeric cross-validation of data/comparisons/step-before-after.json against
      data/benchmarks/tier0/*.json & empirical report tables
-  4. In-memory SVG regeneration parity: every assets/charts/{zh,en}/*.svg matches
-     scripts/generate_repo_charts.py output byte-for-byte + valid XML + Chinese leak gate
+  4. Static SVG validation: retained bilingual SVGs (step1_shell.svg, step5_wsl2.svg)
+     exist in zh/ and en/, parse as valid XML, pass Chinese leak gate, and every displayed
+     value matches data/comparisons/step-before-after.json (cross-checked against Tier 0 data)
   5. Zero PII / secrets / real UUIDs / Windows real-user paths across repo
   6. Zero broken relative Markdown links
   7. AGENTS.md < 100 lines & no duplicate GEMINI.md / CODEBUDDY.md
@@ -218,11 +219,108 @@ def check_step_comparisons_provenance(
             errors.append(f"step-before-after.json {sid}: missing or invalid source_kind '{skind}'")
 
 
+RETAINED_STATIC_SVGS = ("step1_shell.svg", "step5_wsl2.svg")
+
+IMMUTABLE_HISTORY_LINK_EXEMPT = ("CHANGELOG.md",)
+IMMUTABLE_HISTORY_DIRS = ("docs/archive", "handoffs")
+
+
+def _extract_numeric_tokens(text: str) -> list[float]:
+    nums: list[float] = []
+    for m in re.finditer(r"(?<![A-Za-z0-9_])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?", text):
+        raw = m.group(0).replace(",", "")
+        try:
+            nums.append(float(raw))
+        except ValueError:
+            pass
+    return nums
+
+
+def check_retained_static_svgs(
+    repo: Path,
+    step_doc: dict[str, Any] | None,
+    errors: list[str],
+) -> tuple[int, int]:
+    """Validate retained static SVGs exist in zh/ & en/, are valid XML, have 0 zh leaks,
+    and every numeric value matches data/comparisons/step-before-after.json.
+    """
+    zh_dir = repo / "assets" / "charts" / "zh"
+    en_dir = repo / "assets" / "charts" / "en"
+    zh_svgs = sorted(p.name for p in zh_dir.glob("*.svg")) if zh_dir.is_dir() else []
+    en_svgs = sorted(p.name for p in en_dir.glob("*.svg")) if en_dir.is_dir() else []
+    expected_names = sorted(RETAINED_STATIC_SVGS)
+
+    if zh_svgs != expected_names:
+        errors.append(f"Chinese SVG inventory mismatch: expected={expected_names} on_disk={zh_svgs}")
+    if en_svgs != expected_names:
+        errors.append(f"English SVG inventory mismatch: expected={expected_names} on_disk={en_svgs}")
+
+    steps_by_id: dict[str, dict[str, Any]] = {}
+    if isinstance(step_doc, dict):
+        for st in step_doc.get("steps", []):
+            if isinstance(st, dict) and st.get("id"):
+                steps_by_id[str(st["id"])] = st
+
+    zh_leak_hits = 0
+    for lang in ("zh", "en"):
+        for fname in expected_names:
+            rel_key = f"{lang}/{fname}"
+            svg_p = repo / "assets" / "charts" / lang / fname
+            if not svg_p.is_file():
+                errors.append(f"Missing retained static SVG: assets/charts/{rel_key}")
+                continue
+            disk_txt = svg_p.read_text(encoding="utf-8")
+            try:
+                root = ET.fromstring(disk_txt)
+            except ET.ParseError as exc:
+                errors.append(f"Invalid SVG XML in assets/charts/{rel_key}: {exc}")
+                continue
+
+            if lang == "zh":
+                m = ZH_BANNED_UI_RX.search(disk_txt)
+                if m:
+                    zh_leak_hits += 1
+                    errors.append(f"Untranslated English UI phrase '{m.group(0)}' in assets/charts/{rel_key}")
+
+            step_id = Path(fname).stem
+            st_obj = steps_by_id.get(step_id)
+            if not st_obj:
+                errors.append(f"Missing step '{step_id}' in data/comparisons/step-before-after.json for assets/charts/{rel_key}")
+                continue
+
+            # Collect all expected data numbers & display texts for this step
+            allowed_nums: list[float] = []
+            for row in st_obj.get("rows", []):
+                for fk in ("before_val", "after_val"):
+                    if fk in row:
+                        allowed_nums.append(float(row[fk]))
+                for tk in (f"before_text_{lang}", f"after_text_{lang}", f"delta_{lang}"):
+                    val_txt = str(row.get(tk, "")).strip()
+                    if val_txt:
+                        if val_txt not in disk_txt:
+                            errors.append(
+                                f"SVG assets/charts/{rel_key} missing expected data string '{val_txt}' from step-before-after.json ({step_id}.{tk})"
+                            )
+                        allowed_nums.extend(_extract_numeric_tokens(val_txt))
+
+            # Verify every numeric value displayed inside <text class="m"> metric cells exists in data/
+            for elem in root.iter():
+                if elem.tag.endswith("text") and elem.attrib.get("class") == "m":
+                    cell_txt = "".join(elem.itertext()).strip()
+                    for num in _extract_numeric_tokens(cell_txt):
+                        if not any(abs(num - exp) <= 0.1 for exp in allowed_nums):
+                            errors.append(
+                                f"SVG assets/charts/{rel_key} metric text '{cell_txt}' contains number {num} not found in data/comparisons/step-before-after.json ({step_id})"
+                            )
+
+    return len(zh_svgs), zh_leak_hits
+
+
 def main() -> int:
     repo = Path(__file__).resolve().parent.parent
     errors: list[str] = []
 
-    # 1. Agent-First core entrypoints
+    # 1. Agent-First core entrypoints & extras
     for req_file in [
         "llms.txt",
         "README.md",
@@ -234,10 +332,11 @@ def main() -> int:
         "scripts/hf_common.py",
         "scripts/usage_baseline.py",
         "scripts/audit.py",
-        "scripts/render_visuals.py",
-        "scripts/generate_repo_charts.py",
         "scripts/reconcile.py",
         "scripts/sentinel.py",
+        "extras/hyperv-home/enable_hyperv_home.py",
+        "extras/wsl-agy/sentinel.py",
+        "extras/wsl-agy/wsl_agy_prewarm.py",
         "spec/desired-state.json",
         "schemas/desired-state.schema.json",
         "schemas/step-before-after.schema.json",
@@ -302,6 +401,7 @@ def main() -> int:
         errors.append("Missing data/playbooks/optimization-playbooks.json")
 
     step_cmp_p = repo / "data" / "comparisons" / "step-before-after.json"
+    step_doc: dict[str, Any] | None = None
     if step_cmp_p.is_file():
         step_doc = json.loads(step_cmp_p.read_text(encoding="utf-8"))
         check_step_comparisons_provenance(step_doc, tier0_by_run_id, repo, errors)
@@ -312,42 +412,8 @@ def main() -> int:
         ab_doc = json.loads(ab_p.read_text(encoding="utf-8"))
         ab_count = check_ab_runs(ab_doc, errors)
 
-    # 4. Bilingual SVGs 1:1 parity + valid XML + in-memory re-render byte-for-byte parity + Chinese leak gate
-    zh_dir = repo / "assets" / "charts" / "zh"
-    en_dir = repo / "assets" / "charts" / "en"
-    zh_svgs = sorted(p.name for p in zh_dir.glob("*.svg")) if zh_dir.is_dir() else []
-    en_svgs = sorted(p.name for p in en_dir.glob("*.svg")) if en_dir.is_dir() else []
-    if not zh_svgs:
-        errors.append("No Chinese comparison SVGs found under assets/charts/zh/")
-    if zh_svgs != en_svgs:
-        errors.append(f"Bilingual SVG parity mismatch: zh={zh_svgs} vs en={en_svgs}")
-
-    sys.path.insert(0, str(repo / "scripts"))
-    import generate_repo_charts  # noqa: E402
-
-    expected_svgs = generate_repo_charts.render_all_repo_svgs(repo)
-    on_disk_keys = {f"zh/{n}" for n in zh_svgs} | {f"en/{n}" for n in en_svgs}
-    if set(expected_svgs.keys()) != on_disk_keys:
-        errors.append(f"SVG inventory mismatch: expected={sorted(expected_svgs.keys())} on_disk={sorted(on_disk_keys)}")
-
-    zh_leak_hits = 0
-    for rel_key, exp_txt in sorted(expected_svgs.items()):
-        svg_p = repo / "assets" / "charts" / rel_key
-        if not svg_p.is_file():
-            errors.append(f"Missing generated SVG: assets/charts/{rel_key}")
-            continue
-        disk_txt = svg_p.read_text(encoding="utf-8")
-        if disk_txt.replace("\r\n", "\n") != exp_txt.replace("\r\n", "\n"):
-            errors.append(f"Stale SVG mismatch (run scripts/generate_repo_charts.py): assets/charts/{rel_key}")
-        try:
-            ET.fromstring(disk_txt)
-        except ET.ParseError as exc:
-            errors.append(f"Invalid SVG XML in assets/charts/{rel_key}: {exc}")
-        if rel_key.startswith("zh/"):
-            m = ZH_BANNED_UI_RX.search(disk_txt)
-            if m:
-                zh_leak_hits += 1
-                errors.append(f"Untranslated English UI phrase '{m.group(0)}' in assets/charts/{rel_key}")
+    # 4. Retained static SVGs: existence, XML validity, zh leak gate, and data/ numeric cross-check
+    zh_svg_count, zh_leak_hits = check_retained_static_svgs(repo, step_doc, errors)
 
     if (repo / "README.md").is_file():
         zh_readme = re.sub(r"```.*?```", "", (repo / "README.md").read_text(encoding="utf-8"), flags=re.S)
@@ -420,12 +486,17 @@ def main() -> int:
             if rx.search(txt):
                 errors.append(f"{label} PII hit in {rel}")
 
-    # 9. Relative Markdown & image link check
+    # 9. Relative Markdown & image link check (active docs; immutable historical logs excluded)
     for md in repo.rglob("*.md"):
         rel = md.relative_to(repo)
+        rel_posix = rel.as_posix()
         if rel.parts[0] in IGNORE_TOP_DIRS:
             continue
         if len(rel.parts) >= 2 and rel.parts[0] == "research" and rel.parts[1] == "raw":
+            continue
+        if rel_posix in IMMUTABLE_HISTORY_LINK_EXEMPT or any(
+            rel_posix == d or rel_posix.startswith(d + "/") for d in IMMUTABLE_HISTORY_DIRS
+        ):
             continue
         clean = re.sub(r"```.*?```", "", md.read_text(encoding="utf-8", errors="ignore"), flags=re.S)
         for m in LINK_RX.finditer(clean):
@@ -442,8 +513,8 @@ def main() -> int:
         return 1
 
     print(
-        f"VALIDATION_PASSED tier0={len(t0_files)} ab_runs={ab_count} svgs={len(zh_svgs)}x2 "
-        f"svg_parity=exact zh_leak_hits={zh_leak_hits} raw_sha256={len(raw_files)}/{len(raw_files)} "
+        f"VALIDATION_PASSED tier0={len(t0_files)} ab_runs={ab_count} svgs={zh_svg_count}x2 "
+        f"svg_check=static_data_verified zh_leak_hits={zh_leak_hits} raw_sha256={len(raw_files)}/{len(raw_files)} "
         f"agents_lines={agents_lines} pii_hits=0 broken_links=0"
     )
     return 0

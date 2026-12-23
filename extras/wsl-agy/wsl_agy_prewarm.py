@@ -17,9 +17,9 @@ Integrity & Safety (v2.2):
     prior to atomic `mv -f`.
 
 Examples:
-  python -X utf8 scripts/wsl_agy_prewarm.py --distro Ubuntu --user dev --mode server
-  python -X utf8 scripts/wsl_agy_prewarm.py --distro Ubuntu --user dev --mode plugins
-  python -X utf8 scripts/wsl_agy_prewarm.py --distro Ubuntu --user dev --mode all
+  python -B -X utf8 extras/wsl-agy/wsl_agy_prewarm.py --distro Ubuntu --user dev --mode server
+  python -B -X utf8 extras/wsl-agy/wsl_agy_prewarm.py --distro Ubuntu --user dev --mode plugins
+  python -B -X utf8 extras/wsl-agy/wsl_agy_prewarm.py --distro Ubuntu --user dev --mode all
 """
 
 from __future__ import annotations

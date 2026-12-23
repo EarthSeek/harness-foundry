@@ -20,7 +20,7 @@ python -B -X utf8 scripts/hf.py diagnose --lang en --target-repo <YOUR_PROJECT_D
 # 2. Plan / Dry-Run — Exact commands & rollbacks (start with Zero-UAC --tier user; auto items converge to 0, manual rule-merge items remain pending)
 python -B -X utf8 scripts/hf.py plan --tier user --lang en --target-repo <YOUR_PROJECT_DIR>
 
-# 3. Verify — Live non-mutating check (or emit workflow/config with wsl2-clone | windows-sandbox | hyperv-vm)
+# 3. Verify — Live non-mutating local check (for Windows Home Hyper-V setup, see extras/hyperv-home/)
 python -B -X utf8 scripts/hf.py verify --backend local --lang en
 
 # Optional: Read-only CC Switch telemetry baseline (mode=ro, zero prompts exported, public-rate estimates)
@@ -54,8 +54,6 @@ Please optimize my Windows / WSL2 AI coding agent environment using https://gith
 
 ## Empirical Summary & Honest Scope Boundaries
 
-![End-to-End Optimization Before vs After Summary](assets/charts/en/summary.svg)
-
 | Dimension | Before (Local Measurement) | After (Local Measurement) | Scope & Raw Data |
 |---|---|---|---|
 | **Step 1 (P0): Shell Sandbox Fix** | Codex `elevated` per-user MSIX `0 / 2` (`Error 5`) | System `PS 7.6.10 MSI` `5 / 5`; Bash `-lc→-c` `5.75×` | Blocker fix · [`step-before-after.json`](data/comparisons/step-before-after.json) |
@@ -85,24 +83,16 @@ Please optimize my Windows / WSL2 AI coding agent environment using https://gith
 ### Step 2 (L1): `rg` / `fd` + `.ripgreprc` Truncation (with Codex Sandbox Boundary)
 
 - **Fix**: Install `rg` / `fd` and write `%USERPROFILE%\.ripgreprc` (`--max-columns=150`, `--max-columns-preview`, `--smart-case`) + `RIPGREP_CONFIG_PATH`.
-- **Codex `elevated` Sandbox Caveat**: Per-user `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` is unreadable inside Codex `elevated` sandbox and may shadow Codex's bundled `rg`; follow with `--tier admin` `MachineToolMirror` to `C:\Tools\bin` with `icacls /inheritance:r` (see [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md)).
-
-![Step 2 Search Micro-Benchmark](assets/charts/en/step2_search.svg)
-
-![Real A/B #1 Toolchain Token Comparison](assets/charts/en/ab01_toolchain_token.svg)
+- **Codex `elevated` Sandbox Caveat (Opt-In Only, NOT a Default Step)**: Per-user `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` is unreadable inside Codex `elevated` sandbox and may shadow Codex's bundled `rg`; **enable `--tier admin` `MachineToolMirror` to `C:\Tools\bin` with `icacls /inheritance:r` only when Codex sandbox cannot read tools** (see [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md) and [`ADR-011`](docs/decisions/ADR-011-batch-b1-repository-pruning-and-extras-split.md)).
 
 ### Step 3 (L1): UTF-8, Git Cache Hygiene & Same-Volume `uv`
 
 - **Fix**: Persist `PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`, and same-volume `UV_CACHE_DIR`; set `git config --global core.fscache true`, `core.untrackedCache true`, `core.longpaths true`, `core.quotepath false`.
 - **Avoid Global `core.fsmonitor=true` (`EV-CX01`)**: Desktop-owned `git fsmonitor--daemon` Named Pipes error inside Codex Windows sandbox; enable `git config --local core.fsmonitor true` only on non-Codex repos.
 
-![Step 3 Python uv Before vs After](assets/charts/en/step3_uv_cache.svg)
-
 ### Step 4 (L1): Concise `<100`-Line `AGENTS.md` in Your Target Repo
 
 - Maintain one `<100`-line root `AGENTS.md` (plus 1-line `CLAUDE.md` with `@AGENTS.md`; never duplicate `GEMINI.md`/`CODEBUDDY.md`) in **your own project repo**, audited via `hf.py diagnose --target-repo <YOUR_PROJECT_DIR>`. If `GEMINI.md` or `CODEBUDDY.md` already exist, `hf.py` will NOT auto-move them or generate a generic `AGENTS.md` over them — it keeps the item pending and prompts you to diff/merge manually.
-
-![Real A/B #2 Context & Rules Token Comparison](assets/charts/en/ab02_context_token.svg)
 
 ### Step 5 (L3 Optional): WSL2 `ext4` Boundary & PATH Hygiene
 
