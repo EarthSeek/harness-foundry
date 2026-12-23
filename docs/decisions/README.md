@@ -15,6 +15,7 @@
 | [ADR-007](./ADR-007-agent-first-step-embedded-comparisons.md) | 转向高 Star Agent-First 仓库结构、步骤内嵌对比可视化与真机控制变量 A/B Token 实证 | `Accepted` | 2026-12-08 |
 | [ADR-008](./ADR-008-declarative-reconciler-and-wsl-architecture.md) | 声明式期望状态收敛器、断继承 ACL 安全边界与零唤醒自愈哨兵架构 | `Accepted` | 2026-12-20 |
 | [ADR-009](./ADR-009-three-stage-diagnose-plan-sandbox-verify.md) | 统一三阶段产品形态（Diagnose → Plan / Dry-Run → Sandbox Verify）与通用家庭版 Hyper-V 生成器 | `Accepted` | 2026-12-21 |
+| [ADR-010](./ADR-010-exp02-codex-tool-output-token-limit.md) | EXP-02 Codex `tool_output_token_limit` 判定规则与本机结论（全部历史上限 `14.66%` 达门槛，但 `2026-12-07` 之后仅 `3.97%` / 约 `$9/月`，不启动第二步并保持默认；主力模型更换或长日志增多时重跑） | `Accepted` | 2026-12-22 |
 
 ## 新增 ADR 极简模板
 
