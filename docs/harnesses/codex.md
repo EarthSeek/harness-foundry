@@ -53,6 +53,7 @@
 2. **MCP 工具白名单与启动超时区分**：对各 MCP 使用 `enabled_tools = [...]` 收窄工具集合；注意官方配置参考中每服务 **`startup_timeout_sec` 默认为 10 秒**，勿与其他阶段超时混淆。
 3. **`tool_output_token_limit` 拐点标定（`EV-T09` · [`ADR-010`](../decisions/ADR-010-exp02-codex-tool-output-token-limit.md)）**：控制单条工具输出存入历史的预算（`0.174.0` 模型目录可见 `10000` 条目，写入历史按 `×1.2` 约 `48,000` UTF-8 字节）；2026-12-22 本机实扫离线回放（`564` 文件 / `557` 独立会话含 `.jsonl.zst`、`12,076` 去重请求，`$729.26`）测得全部历史 `2000` 上限 **`14.66%`**（4 B/tok）/ **`19.55%`**（3 B/tok）达到 `10%` 门槛，但 `2026-12-07` 之后仅 **`3.97%`**（约 `$9/月`，同期主力模型换为 `gpt-6.3-astra` 占之后费用 `91%`，差距不可归因于 `.ripgreprc`/`rg`/`fd`），低于付费试验价值，故**本机不启动第二步并保持默认**（不推广为“2000 对所有人都不值得”）。主力模型更换或长日志任务明显增多时可重跑 `python -B -X utf8 bench/replay_codex_tool_limit.py`，近 30 天上限达 `10%` 再考虑付费对比。
 4. **长编译防空轮询与旧 `elevated` 代理冲突**：静默构建频现 `functions.wait` 可评估 `features.code_mode.default_exec_yield_time_ms`；若用旧 `elevated` 沙箱遇 `apply_patch` 代理故障（`#29072`/`#30964`），核查 `.sandbox/setup_marker.json` 中的 `proxy_ports`。
+5. **`C:\Tools\bin` 镜像与 `/inheritance:r` ACL 加固（按需可选，非默认步骤，`ADR-008` / `ADR-011`）**：仅当 Codex Windows 沙箱读不到 `%LOCALAPPDATA%` 下的 WinGet 工具（`rg`/`fd`/`uv`/`jq`）时按需启用 `apply.ps1 -Action MachineToolMirror` 与断继承只读 ACL；不需要在未命中此问题的机器上默认执行。
 
 ---
 

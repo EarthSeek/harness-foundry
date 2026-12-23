@@ -1,7 +1,11 @@
 # ADR-008: Declarative Desired-State Reconciliation, Additive-ACL Hardening, In-Process Hook Fast-Path Pattern & Antigravity 2.42+ / Codex MXC Evaluation
 
 - **Date**: 2026-12-20
-- **Status**: Accepted (`v2.0.0`, generalized in `v2.0.2`)
+- **Status**: Accepted (`v2.0.0`, generalized in `v2.0.2`); **Partially superseded by [`ADR-011`](./ADR-011-batch-b1-repository-pruning-and-extras-split.md) (2026-12-23)**
+- **Superseded parts (`ADR-011`)**:
+  - `sentinel.py` and `wsl_agy_prewarm.py` moved out of core `scripts/` into `extras/wsl-agy/` (with a thin zero-write compatibility forwarder kept at `scripts/sentinel.py` while existing `HarnessFoundry-Sentinel` scheduled tasks reference the old path).
+  - `C:\Tools\bin` mirroring and `/inheritance:r` ACL hardening remain supported, but are explicitly classified as **opt-in only when Codex sandbox cannot read tools** (not a default workstation step).
+  - Core declarative reconciler (`scripts/reconcile.py`), `spec/desired-state.json`, ACL safety invariants, and the `C4` evaluation verdict remain in full force.
 - **Context**: Cross-Harness read-only audits (`2026-12-19`) surfaced four structural gaps that manual runbooks cannot sustainably close:
   1. **Windows NTFS Additive-ACL Trap (`R-01`)**: Running `icacls /grant Users:RX CodexSandboxUsers:RX` on folders under `C:\`, a secondary drive (e.g., `D:\`), or `C:\ProgramData` leaves inherited `Authenticated Users:(I)(M)/(F)` and `Users:(WD,AD)` ACEs intact. Because `CodexSandboxOffline/Online ∈ CodexSandboxUsers ⊂ Authenticated Users`, sandboxed processes still held write/modify rights over mirrored `rg.exe`/`fd.exe`/`uv.exe`/`jq.exe` and shared language runtimes.
   2. **Manual Drift & Duplication Tax**: Three overlapping audit scripts (`audit.py`, `preflight.ps1`, `audit.ps1`) and manual maintenance tasks (mirror sync after `winget upgrade`, 15-minute post-update Antigravity WSL pre-warming, idle ZCode WSL RAM bloat) imposed recurring human toil.

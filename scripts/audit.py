@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Single-entry zero-dependency Windows + WSL2 AI Agent auditor & step-by-step visualizer.
+"""Single-entry zero-dependency Windows + WSL2 AI Agent auditor & Before/After CLI reporter.
 
 Phases:
-  1. --phase baseline : Read-only host & 7-Harness probe -> saves baseline.json + prints prioritized checklist.
-  2. --phase step     : Re-probes one step -> immediately renders Before-vs-After Markdown bars + step SVG.
-  3. --phase summary  : Aggregates full Before-vs-After state -> renders Executive Summary SVG + minimal HTML report.
+  1. --phase baseline : Read-only host & 7-Harness probe -> saves baseline.json (unless --stdout-only) + prints prioritized checklist.
+  2. --phase step     : Re-probes one step -> prints Before-vs-After Markdown table + terminal bars.
+  3. --phase summary  : Aggregates full Before-vs-After state -> prints Executive Summary Markdown table.
 
 Strictly read-only against host configs (never modifies registry, PATH, files outside --out dir,
 never reads API keys/tokens, and never auto-launches interactive agent CLIs).
@@ -33,13 +33,56 @@ from typing import Any
 # Ensure sibling import works regardless of cwd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hf_common  # noqa: E402
-from render_visuals import (  # noqa: E402
-    render_minimal_html_summary,
-    render_step_comparison_svg,
-    render_summary_svg,
-    render_terminal_bar_markdown,
-    write_svg,
-)
+
+
+def _fmt_num(val: float | int, unit: str = "") -> str:
+    if isinstance(val, int) or float(val).is_integer():
+        s = f"{int(round(float(val))):,}"
+    elif abs(val) >= 100:
+        s = f"{val:,.1f}"
+    else:
+        s = f"{val:,.2f}".rstrip("0").rstrip(".")
+    return f"{s} {unit}".strip() if unit else s
+
+
+def render_terminal_bar_markdown(
+    title: str,
+    rows: list[dict[str, Any]],
+    lang: str = "zh",
+    bar_width: int = 24,
+) -> str:
+    """Render an instant Markdown + Unicode proportional bar comparison for chat/terminal output."""
+    zh = lang == "zh"
+    l_metric = "对比维度" if zh else "Metric"
+    l_before = "优化前" if zh else "Before"
+    l_after = "优化后" if zh else "After"
+    l_delta = "优化效果" if zh else "Impact"
+    lines = [
+        f"### {title}",
+        "",
+        f"| {l_metric} | {l_before} | {l_after} | {l_delta} |",
+        "|---|---:|---:|---:|",
+    ]
+    for r in rows:
+        b_txt = r.get("before_text") or _fmt_num(r.get("before_val", 0), r.get("unit", ""))
+        a_txt = r.get("after_text") or _fmt_num(r.get("after_val", 0), r.get("unit", ""))
+        lines.append(f"| {r['label']} | {b_txt} | **{a_txt}** | **{r.get('delta_text', '')}** |")
+
+    lines.append("")
+    lines.append("```text")
+    for r in rows:
+        b_val = float(r.get("before_val", 0))
+        a_val = float(r.get("after_val", 0))
+        max_v = max(b_val, a_val, 1e-9)
+        b_n = max(1, int(round((b_val / max_v) * bar_width))) if b_val > 0 else 0
+        a_n = max(1, int(round((a_val / max_v) * bar_width))) if a_val > 0 else 0
+        b_txt = r.get("before_text") or _fmt_num(b_val, r.get("unit", ""))
+        a_txt = r.get("after_text") or _fmt_num(a_val, r.get("unit", ""))
+        lines.append(f"{r['label']}")
+        lines.append(f"  {l_before:<6} | {'█' * b_n}{'░' * (bar_width - b_n)} | {b_txt}")
+        lines.append(f"  {l_after:<6} | {'█' * a_n}{'░' * (bar_width - a_n)} | {a_txt}  ({r.get('delta_text', '')})")
+    lines.append("```")
+    return "\n".join(lines)
 
 STEP_ORDER = [
     "step1_shell",
@@ -75,12 +118,9 @@ TEXT = {
         "status_warn": "待优化",
         "status_block": "高危阻断",
         "status_skip": "未安装跳过",
-        "next_stop": "请向用户展示以上摘要与待优化清单，等用户明确批准要执行的步骤编号后再逐项落地；每完成一步立即运行 `--phase step --step <步骤编号>` 输出该步对比可视化。",
+        "next_stop": "请向用户展示以上摘要与待优化清单，等用户明确批准要执行的步骤编号后再逐项落地；每完成一步可运行 `--phase step --step <步骤编号>` 输出该步命令行对比表。",
         "baseline_saved": "优化前基线已保存至",
         "baseline_stdout_only": "仅标准输出（严格零写入，未落盘文件）",
-        "step_svg_saved": "本步对比图已生成",
-        "summary_svg_saved": "总结对比图已生成",
-        "summary_html_saved": "极简离线对比报告已生成",
         "step_titles": {
             "step1_shell": "步骤 1（P0）：Shell 与沙箱底座（PowerShell 7 MSI）",
             "step2_search": "步骤 2（L1）：现代检索工具链（rg / fd + 长行截断）",
@@ -147,7 +187,7 @@ TEXT = {
         "status_warn": "Needs Fix",
         "status_block": "P0 Blocker",
         "status_skip": "Not Installed",
-        "next_stop": "Present this summary and prioritized checklist to the user, and WAIT for explicit approval before applying any step. After each approved step, immediately run `--phase step --step <STEP_ID>` to show its Before-vs-After comparison visual.",
+        "next_stop": "Present this summary and prioritized checklist to the user, and WAIT for explicit approval before applying any step. After each approved step, run `--phase step --step <STEP_ID>` to print its Before-vs-After CLI comparison table.",
         "baseline_saved": "Baseline snapshot saved to",
         "baseline_stdout_only": "stdout-only (strictly zero disk writes)",
         "step_svg_saved": "Step comparison SVG written to",
@@ -856,20 +896,9 @@ def run_step(
     rows, badge = build_step_rows(step_id, before, after, lang)
 
     out_dir = baseline_path.parent
-    svg_path = out_dir / f"{step_id}_compare.svg"
-    svg_text = render_step_comparison_svg(
-        title=T["step_titles"][step_id],
-        subtitle=T["step_subs"][step_id],
-        badge=badge,
-        rows=rows,
-        footer_note=T["summary_footer"],
-        lang=lang,
-    )
-    write_svg(svg_path, svg_text)
     (out_dir / f"{step_id}_after.json").write_text(json.dumps(after, indent=2, ensure_ascii=False), encoding="utf-8")
 
     print(render_terminal_bar_markdown(T["step_titles"][step_id], rows, lang=lang))
-    print(f"\n- **{T['step_svg_saved']}**: `{_sanitize(str(svg_path))}`")
 
 
 def run_summary(
@@ -888,10 +917,8 @@ def run_summary(
     T = TEXT[lang]
     baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
     current = collect_snapshot(repo_root, wsl_distro=wsl_distro, target_repo=target_repo)
-    out_dir = baseline_path.parent
 
     summary_items: list[dict[str, Any]] = []
-    step_svgs: list[tuple[str, str]] = []
 
     for sid in STEP_ORDER:
         b = baseline["steps"][sid]
@@ -899,15 +926,6 @@ def run_summary(
         if sid == "step5_wsl2" and (not a.get("installed") or not a.get("probed")):
             continue
         rows, badge = build_step_rows(sid, b, a, lang)
-        svg = render_step_comparison_svg(
-            title=T["step_titles"][sid],
-            subtitle=T["step_subs"][sid],
-            badge=badge,
-            rows=rows,
-            footer_note=T["summary_footer"],
-            lang=lang,
-        )
-        step_svgs.append((T["step_titles"][sid], svg))
         first = rows[0]
         summary_items.append({
             "step": T["step_titles"][sid].split("：", 1)[-1].split(": ", 1)[-1],
@@ -917,34 +935,15 @@ def run_summary(
             "tone": "good" if badge in (T["delta_improved"], T["delta_ready"]) else "neutral",
         })
 
-    sum_svg = render_summary_svg(
-        title=T["summary_title"],
-        subtitle=T["summary_sub"],
-        items=summary_items,
-        footer_note=T["summary_footer"],
-        lang=lang,
-    )
-    sum_svg_path = write_svg(out_dir / "summary_compare.svg", sum_svg)
-    html_report = render_minimal_html_summary(
-        summary_svg=sum_svg,
-        step_svgs=step_svgs,
-        generated_at=current["captured_at_utc"],
-        lang=lang,
-    )
-    html_path = out_dir / "summary_report.html"
-    html_path.write_text(html_report, encoding="utf-8")
-
     print(f"## {T['summary_title']}\n")
     print(f"| {T['col_item']} | {T['col_before']} | {T['col_after']} | {T['col_result']} |")
     print("|---|---|---|---|")
     for it in summary_items:
         print(f"| {it['step']} | {it['before']} | **{it['after']}** | **{it['delta']}** |")
-    print(f"\n- **{T['summary_svg_saved']}**: `{_sanitize(str(sum_svg_path))}`")
-    print(f"- **{T['summary_html_saved']}**: `{_sanitize(str(html_path))}`")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Windows + WSL2 AI Agent read-only auditor & Before/After visualizer")
+    parser = argparse.ArgumentParser(description="Windows + WSL2 AI Agent read-only auditor & Before/After CLI reporter")
     parser.add_argument("--phase", choices=["baseline", "step", "summary"], required=True)
     parser.add_argument("--step", default="", help="Step ID for --phase step")
     parser.add_argument("--lang", choices=["zh", "en"], default="zh")

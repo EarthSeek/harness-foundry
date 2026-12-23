@@ -24,6 +24,8 @@ Welcome! We welcome zero-PII bug reports, multi-machine Tier 0 benchmarks, OS-sa
 # PowerShell 5.1 兼容：请分条运行，勿用 &&
 python -B -X utf8 bench/validate_repo.py
 python -B -X utf8 -m unittest discover -s tests -v
+python -B -X utf8 -m unittest discover -s extras/hyperv-home/tests -v
+python -B -X utf8 -m unittest discover -s extras/wsl-agy/tests -v
 ```
 
 1. **严格对比原则（禁止无关数据陈列）**：所有图表与数据必须清晰给出同一机器/同一任务下的 **优化前 (Before) vs 优化后 (After)** 对比，不接受无对照基准的孤立历史统计。
@@ -31,7 +33,7 @@ python -B -X utf8 -m unittest discover -s tests -v
 3. **真实计费口径与 OS 沙箱门禁**：
    - 真机 A/B Token 实验（v2 Schema）必须在真实 OS 沙箱（`windows_appcontainer` 或 `linux_bwrap`）中完成黄金评测，并分别列出 `fresh_input_tokens`、`cached_input_tokens`、`output_tokens`、`tool_calls`、`wall_clock_s`；
    - 绝不得以降低模型等级、思考强度或关闭 OS 沙箱 / Windows Defender 作为优化前提。
-4. **纯双语一致性**：中文图表与中文文档中不得残留未翻译的英文 UI 字段（CI 自动校验 `zh_leak_hits=0`、`broken_links=0` 与 `assets/charts/zh/`、`assets/charts/en/` 确定性一致）。
+4. **纯双语一致性**：中文图表与中文文档中不得残留未翻译的英文 UI 字段（CI 自动校验 `zh_leak_hits=0`、`broken_links=0` 以及保留的 2×2 张静态 SVG 在 `assets/charts/{zh,en}/` 存在、XML 有效且数值与 `data/` 一致）。
 5. **不可变原档保护**：严禁修改 `research/raw/` 下任何文件；任何新增结论须同步维护 `research/EVIDENCE_LEDGER.md`。
 
 ---
@@ -42,12 +44,11 @@ python -B -X utf8 -m unittest discover -s tests -v
 # 1. 运行零依赖标准合成语料基准（默认 4,000 文件；若装有 WSL2 可附加 --wsl-distro 与 --wsl-user）
 python -B -X utf8 bench/run_tier0_env_bench.py --wsl-distro Ubuntu --wsl-user dev
 
-# 2. 若更新了 data/comparisons/，重新生成纯中文与纯英文步骤对比 SVG 图
-python -B -X utf8 scripts/generate_repo_charts.py
-
-# 3. 本地运行完整 CI 门禁与单测
+# 2. 本地运行完整 CI 门禁与核心/extras 单测
 python -B -X utf8 bench/validate_repo.py
 python -B -X utf8 -m unittest discover -s tests -v
+python -B -X utf8 -m unittest discover -s extras/hyperv-home/tests -v
+python -B -X utf8 -m unittest discover -s extras/wsl-agy/tests -v
 ```
 
 ## 4. 复现或提交真机受控 Codex A/B Token 对比实验

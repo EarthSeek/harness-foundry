@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   validate-linux:
-    name: Linux (Python ${{ matrix.python-version }}) — Schema, Provenance, SVG Parity, Zero-PII & Tests
+    name: Linux (Python ${{ matrix.python-version }}) — Schema, Provenance, Static SVG, Zero-PII & Tests
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -25,11 +25,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Compile-check all Python scripts
-        run: python3 -X utf8 -m py_compile scripts/*.py bench/*.py tests/*.py
+      - name: Compile-check all Python scripts (core + extras)
+        run: python3 -B -X utf8 -m py_compile scripts/*.py bench/*.py tests/*.py extras/hyperv-home/*.py extras/hyperv-home/tests/*.py extras/wsl-agy/*.py extras/wsl-agy/tests/*.py
 
-      - name: Run unified stdlib-only repo validator (incl. provenance & SVG byte-for-byte parity)
-        run: python3 -X utf8 bench/validate_repo.py
+      - name: Run unified stdlib-only repo validator (incl. provenance & static SVG data check)
+        run: python3 -B -X utf8 bench/validate_repo.py
 
       - name: Run strict Draft 2020-12 JSON Schema validation across all 7 schemas
         run: |
@@ -59,6 +59,11 @@ jobs:
         env:
           HF_REQUIRE_OS_SANDBOX: "1"
         run: python3 -B -X utf8 -m unittest discover -s tests -v
+
+      - name: Run extras/ unit tests separately (hyperv-home & wsl-agy)
+        run: |
+          python3 -B -X utf8 -m unittest discover -s extras/hyperv-home/tests -v
+          python3 -B -X utf8 -m unittest discover -s extras/wsl-agy/tests -v
 
   validate-windows:
     name: Windows (Python ${{ matrix.python-version }}) — Schema, Zero-Write AuditHook, Tests & ConstrainedLanguage
@@ -117,6 +122,15 @@ jobs:
           HF_REQUIRE_OS_SANDBOX: "1"
         run: python -B -X utf8 -m unittest discover -s tests -v
 
+      - name: Run extras/ unit tests separately on Windows (hyperv-home & wsl-agy)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -B -X utf8 -m unittest discover -s extras/hyperv-home/tests -v
+          if ($LASTEXITCODE -ne 0) { throw "extras/hyperv-home tests failed: $LASTEXITCODE" }
+          python -B -X utf8 -m unittest discover -s extras/wsl-agy/tests -v
+          if ($LASTEXITCODE -ne 0) { throw "extras/wsl-agy tests failed: $LASTEXITCODE" }
+
       - name: Smoke-test all 3 README read-only quickstart commands with sys.addaudithook zero-write enforcement (incl. cold pycache)
         shell: pwsh
         run: |
@@ -151,9 +165,10 @@ jobs:
           for argv in (
               ['scripts/hf.py', 'diagnose', '--lang', 'en'],
               ['scripts/hf.py', 'plan', '--tier', 'user', '--lang', 'en'],
-              ['scripts/hf.py', 'verify', '--backend', 'hyperv-vm', '--lang', 'en'],
+              ['extras/hyperv-home/enable_hyperv_home.py', '--lang', 'en'],
               ['scripts/audit.py', '--phase', 'baseline', '--lang', 'en', '--stdout-only'],
               ['scripts/reconcile.py', '--mode', 'plan'],
+              ['extras/wsl-agy/sentinel.py', '--once'],
               ['scripts/sentinel.py', '--once'],
           ):
               sys.argv = argv
@@ -164,7 +179,7 @@ jobs:
                       raise SystemExit(f'{argv} exited {e.code}')
           if blocked:
               raise SystemExit(f'ZERO_WRITE_VIOLATION: {blocked}')
-          print('ZERO_WRITE_AUDITHOOK_PASSED commands=6 cold_pycache=true blocked=0')
+          print('ZERO_WRITE_AUDITHOOK_PASSED commands=7 cold_pycache=true blocked=0')
           '@ | python -B -X utf8 -
           if ($LASTEXITCODE -ne 0) { throw "Zero-write audithook smoke failed: $LASTEXITCODE" }
           if (Test-Path './local-audit') { throw "audit.py --stdout-only unexpectedly created ./local-audit" }

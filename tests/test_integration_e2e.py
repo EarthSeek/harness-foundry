@@ -242,10 +242,10 @@ class TestZeroWriteAuditHook(unittest.TestCase):
             "for argv in (\n"
             "    ['scripts/hf.py', 'diagnose', '--lang', 'en'],\n"
             "    ['scripts/hf.py', 'plan', '--tier', 'user', '--lang', 'en'],\n"
-            "    ['scripts/hf.py', 'verify', '--backend', 'windows-sandbox', '--lang', 'en'],\n"
-            "    ['scripts/hf.py', 'verify', '--backend', 'hyperv-vm', '--lang', 'en'],\n"
+            "    ['extras/hyperv-home/enable_hyperv_home.py', '--lang', 'en'],\n"
             "    ['scripts/audit.py', '--phase', 'baseline', '--lang', 'en', '--stdout-only'],\n"
             "    ['scripts/reconcile.py', '--mode', 'plan'],\n"
+            "    ['extras/wsl-agy/sentinel.py', '--once'],\n"
             "    ['scripts/sentinel.py', '--once'],\n"
             "):\n"
             "    sys.argv = argv\n"
@@ -921,6 +921,146 @@ class TestPlanConvergenceAndRollback(unittest.TestCase):
             self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", res["s2_err"])
             self.assertTrue(rg_file.exists(), "Newly created .ripgreprc edited by user MUST NOT be deleted on rollback")
             self.assertIn("--no-ignore", rg_file.read_text(encoding="utf-8"))
+
+    def test_reconcile_user_drifts_per_file_sha256_rollback_guard(self) -> None:
+        """Batch B1 Item 5: .wslconfig & WorkBuddy settings.json per-file SHA-256 rollback across all 4 cases:
+        (a) neither modified, (b) only 1 modified, (c) both modified, (d) applied twice in a row then rolled back.
+        """
+        ps_exe = self._find_ps_exe()
+        if not ps_exe:
+            self.skipTest("No pwsh/powershell executable available")
+
+        def run_case(case_name: str, *, edit_wsl: bool, edit_wb: bool, double_apply: bool) -> dict[str, object]:
+            with tempfile.TemporaryDirectory(prefix=f"hf_rec_rb_{case_name}_") as td:
+                root = Path(td)
+                fake_home, stub_dir, target_repo = root / "home", root / "bin", root / "proj"
+                fake_home.mkdir()
+                target_repo.mkdir()
+                git_cfg = root / "gitconfig"
+                git_cfg.write_text("", encoding="utf-8")
+                self._make_stub_bin(stub_dir, ["rg", "fd", "uv"])
+
+                wsl_orig = "[wsl2]\nmemory=6GB\nlocalhostForwarding=true\n"
+                wsl_file = fake_home / ".wslconfig"
+                wsl_file.write_bytes(wsl_orig.encode("utf-8"))
+
+                wb_dir = fake_home / ".workbuddy"
+                wb_dir.mkdir()
+                wb_orig = (
+                    json.dumps(
+                        {"skillOverrides": {"windows-agent-preflight": {"enabled": False}}, "theme": "dark"},
+                        indent=2,
+                    )
+                    + "\n"
+                )
+                wb_file = wb_dir / "settings.json"
+                wb_file.write_bytes(wb_orig.encode("utf-8"))
+
+                env = self._build_isolated_ps_env(ps_exe=ps_exe, fake_home=fake_home, stub_dir=stub_dir, git_cfg=git_cfg)
+                py_exe = str(Path(sys.executable).resolve()).replace("'", "''")
+                tr_str = str(target_repo).replace("'", "''")
+                wsl_str = str(wsl_file).replace("'", "''")
+                wb_str = str(wb_file).replace("'", "''")
+                res_file = root / "case_res.json"
+                ps1 = root / "case_driver.ps1"
+
+                lines = [
+                    "$ErrorActionPreference = 'Stop'",
+                    f"$py = '{py_exe}'",
+                    f"$tr = '{tr_str}'",
+                    "$plan = (& $py -B -X utf8 scripts/hf.py plan --tier user --target-repo $tr --lang en --json) | ConvertFrom-Json",
+                    "$rec = $plan.items | Where-Object { $_.id -eq 'reconcile_user_drifts' }",
+                    "if ($null -eq $rec) { throw 'Expected reconcile_user_drifts item in plan' }",
+                    "Invoke-Expression $rec.apply_cmd",
+                ]
+                if double_apply:
+                    lines.append("Invoke-Expression $rec.apply_cmd")
+                if edit_wsl:
+                    lines.append(
+                        f"[System.IO.File]::AppendAllText('{wsl_str}', \"# user post-apply wsl edit`n\", (New-Object System.Text.UTF8Encoding($false)))"
+                    )
+                if edit_wb:
+                    lines.append(
+                        f"[System.IO.File]::AppendAllText('{wb_str}', \" \", (New-Object System.Text.UTF8Encoding($false)))"
+                    )
+                lines.extend([
+                    "$rbErr = ''",
+                    "try { Invoke-Expression $rec.rollback } catch { $rbErr = $_.Exception.Message }",
+                    "$out = @{ rb_err = $rbErr }",
+                    f"[System.IO.File]::WriteAllText('{str(res_file).replace(chr(39), chr(39)*2)}', ($out | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))",
+                ])
+                ps1.write_text("\n".join(lines), encoding="utf-8")
+
+                p = subprocess.run(
+                    [ps_exe, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
+                    cwd=REPO_ROOT,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=90,
+                )
+                self.assertEqual(p.returncode, 0, f"Case {case_name} driver failed:\nSTDOUT:\n{p.stdout}\nSTDERR:\n{p.stderr}")
+                out = json.loads(res_file.read_text(encoding="utf-8"))
+                st_path = fake_home / ".hf-state-reconcile_user_drifts.json"
+                st_doc = json.loads(st_path.read_text(encoding="utf-8")) if st_path.is_file() else None
+                return {
+                    "rb_err": out["rb_err"],
+                    "wsl_bytes": wsl_file.read_bytes(),
+                    "wb_bytes": wb_file.read_bytes(),
+                    "wsl_orig": wsl_orig.encode("utf-8"),
+                    "wb_orig": wb_orig.encode("utf-8"),
+                    "wsl_bak_exists": (fake_home / ".wslconfig.hf-bak").exists(),
+                    "wb_bak_exists": (wb_dir / "settings.json.hf-bak").exists(),
+                    "state_exists": st_path.is_file(),
+                    "state_doc": st_doc,
+                    "leftover_hf": [x.name for x in fake_home.glob(".hf-*")],
+                }
+
+        # (a) Neither file modified -> both restored byte-for-byte, zero .hf-* leftovers, zero error
+        r_none = run_case("neither", edit_wsl=False, edit_wb=False, double_apply=False)
+        self.assertEqual(r_none["rb_err"], "")
+        self.assertEqual(r_none["wsl_bytes"], r_none["wsl_orig"])
+        self.assertEqual(r_none["wb_bytes"], r_none["wb_orig"])
+        self.assertFalse(r_none["wsl_bak_exists"])
+        self.assertFalse(r_none["wb_bak_exists"])
+        self.assertEqual(r_none["leftover_hf"], [])
+
+        # (b) Only 1 file modified (.wslconfig edited, WorkBuddy settings.json untouched):
+        #     WorkBuddy MUST be restored & its .hf-bak removed; .wslconfig MUST stay untouched with .hf-bak & state kept, and error MUST name .wslconfig!
+        r_one = run_case("only_wsl", edit_wsl=True, edit_wb=False, double_apply=False)
+        self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", str(r_one["rb_err"]))
+        self.assertIn(".wslconfig", str(r_one["rb_err"]))
+        self.assertNotIn("settings.json", str(r_one["rb_err"]))
+        self.assertEqual(r_one["wb_bytes"], r_one["wb_orig"], "Unmodified settings.json MUST still be restored")
+        self.assertFalse(r_one["wb_bak_exists"], "Unmodified settings.json .hf-bak MUST be cleaned up")
+        self.assertIn(b"# user post-apply wsl edit", r_one["wsl_bytes"])
+        self.assertTrue(r_one["wsl_bak_exists"], "Modified .wslconfig .hf-bak MUST be preserved")
+        self.assertTrue(r_one["state_exists"], "State file MUST be preserved when a modified file was skipped")
+        self.assertEqual(len(r_one["state_doc"]["tracked"]), 1)
+        self.assertTrue(str(r_one["state_doc"]["tracked"][0]["path"]).endswith(".wslconfig"))
+
+        # (c) Both files modified -> neither overwritten, both .hf-bak & state kept, error names BOTH files!
+        r_both = run_case("both", edit_wsl=True, edit_wb=True, double_apply=False)
+        self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", str(r_both["rb_err"]))
+        self.assertIn(".wslconfig", str(r_both["rb_err"]))
+        self.assertIn("settings.json", str(r_both["rb_err"]))
+        self.assertIn(b"# user post-apply wsl edit", r_both["wsl_bytes"])
+        self.assertNotEqual(r_both["wb_bytes"], r_both["wb_orig"])
+        self.assertTrue(r_both["wsl_bak_exists"])
+        self.assertTrue(r_both["wb_bak_exists"])
+        self.assertTrue(r_both["state_exists"])
+        self.assertEqual(len(r_both["state_doc"]["tracked"]), 2)
+
+        # (d) Applied twice in a row then rolled back -> preserves first original values & restores both cleanly!
+        r_twice = run_case("twice", edit_wsl=False, edit_wb=False, double_apply=True)
+        self.assertEqual(r_twice["rb_err"], "")
+        self.assertEqual(r_twice["wsl_bytes"], r_twice["wsl_orig"])
+        self.assertEqual(r_twice["wb_bytes"], r_twice["wb_orig"])
+        self.assertFalse(r_twice["wsl_bak_exists"])
+        self.assertFalse(r_twice["wb_bak_exists"])
+        self.assertEqual(r_twice["leftover_hf"], [])
 
 
 class TestUsageBaselineE2E(unittest.TestCase):

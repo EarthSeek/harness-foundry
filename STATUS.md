@@ -1,10 +1,10 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
-- **最后更新**：2026-12-22
-- **当前分支 / 阶段**：PR 分支 `exp-02/codex-tool-output-token-limit`（基于最新 `main` `a07e59e`）— **EXP-02 结项（全部历史上限 `14.66%` 达门槛，`2026-12-07` 之后仅 `3.97%` / 约 `$9/月`；不启动第二步付费实验，保持默认配置，待 Tyler 合并 PR #2）**
+- **最后更新**：2026-12-23
+- **当前分支 / 阶段**：PR 分支 `batch-b1/repo-pruning`（基于最新 `main` `7cc304b`）— **批次 B1 仓库删减与 `extras/` 拆分（待复核与合并，不改 `check/fix/undo` 与不重写 README）**
 - **当前负责人**：Antigravity（Project Lead）
 - **历史归档**：`v2.5.0` 旧 `STATUS.md` 全文（含旧本机状态、完整里程碑表、待办与 Session 01–29）已完整无损归档至 [`docs/archive/STATUS_HISTORY.md`](docs/archive/STATUS_HISTORY.md)（本文件保持约 1 页以降低冷启动新输入 Token 开销）
-- **公开仓库**：[`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)（`main` 当前 `v2.5.0`；`research/raw/` 4 份原档 SHA-256 锁定未动）
+- **公开仓库**：[`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)（`main` 当前 `7cc304b`；`research/raw/` 4 份原档 SHA-256 锁定未动）
 
 ---
 
@@ -16,20 +16,27 @@
 | **Phase 4–6** | WSL2 `ext4` 公共底座、7 端优化与双轨后端、4 项 AAIF Skills、CC Switch 实库入账 | `Done` | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) · [`docs/SKILLS.md`](docs/SKILLS.md) |
 | **v1.0–v2.5** | 声明式收敛器 `reconcile.py`、零跳过双 OS OS-沙箱 CI、`hf.py` 三阶段接口与三大分层中枢 | `Done` | [`docs/AUTOMATION_AND_STANDARDS.md`](docs/AUTOMATION_AND_STANDARDS.md) · [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) |
 | **Batch A PR (#1)** | 只读 CC Switch 用量基线、`hf.py`/`audit.py` Plan 0 收敛闭环、A/B & RTK 纠偏、文档减负 | `Merged (a07e59e)` | [`scripts/usage_baseline.py`](scripts/usage_baseline.py) · [`scripts/hf.py`](scripts/hf.py) |
-| **EXP-02 PR (#2)** | Codex `tool_output_token_limit` 离线回放与决策（全部历史 `14.66%` 达门槛，`2026-12-07` 之后 `3.97%` / 约 `$9/月`，不启动第二步并保持默认） | `Ready to Merge` | [`bench/replay_codex_tool_limit.py`](bench/replay_codex_tool_limit.py) · [`ADR-010`](docs/decisions/ADR-010-exp02-codex-tool-output-token-limit.md) |
+| **EXP-02 PR (#2)** | Codex `tool_output_token_limit` 离线回放与决策（全部历史 `14.66%` 达门槛，`2026-12-07` 之后 `3.97%` / 约 `$9/月`，不启动第二步并保持默认） | `Merged (7cc304b)` | [`bench/replay_codex_tool_limit.py`](bench/replay_codex_tool_limit.py) · [`ADR-010`](docs/decisions/ADR-010-exp02-codex-tool-output-token-limit.md) |
+| **Batch B1 PR (#3)** | 仓库删减：Hyper-V Home 与 Sentinel/Prewarmer 迁入 `extras/`、删除文本后端与多余可视化/10 张 SVG、明晰 `C:\Tools\bin` 按需定位、修复 `reconcile_user_drifts` 逐文件 SHA-256 回滚 | `In Review` | [`ADR-011`](docs/decisions/ADR-011-batch-b1-repository-pruning-and-extras-split.md) · [`extras/hyperv-home/`](extras/hyperv-home/README.md) · [`extras/wsl-agy/`](extras/wsl-agy/README.md) |
 
 ---
 
 ## 2. 当前开放议题（Open Items）
 
-1. **[PR Merge]** 待 Tyler 合并 PR #2（EXP-02 已定案：不启动第二步付费实验，保持默认配置；主力模型更换或长日志任务明显增多时重跑离线回放，近 30 天上限达 `10%` 再考虑付费对比）。
-2. **[Batch B 待定]** 是否将 `Hyper-V` 生成器 / `sentinel.py` / `render_visuals.py` 移出核心或迁入 `extras/`，并将主 CLI 精简为 `check / fix / undo`。
+1. **[Batch B1 PR Review]** 待复核并合并 Batch B1 PR #3；同时待 Tyler 决定是否手动将本机计划任务 `HarnessFoundry-Sentinel` 改指 `extras/wsl-agy/sentinel.py`（当前已保留 `scripts/sentinel.py` 零写转发脚本）。
+2. **[Batch B2 待立项]** 主 CLI 动词精简（`check / fix / undo`）与 README 重写。
 3. **[Batch C 可选实证]** Win11 `26100.9711` 下 Codex `MXC` vs `elevated` 5 次对照。
 4. **[User-Observed]** WorkBuddy / DSH Desktop 重启后交互验收；Claude Code 与 ZCode 运行态继续按被动审计原则保持由用户日常观察。
 
 ---
 
 ## 3. 最近会话日志（完整历史见 [`docs/archive/STATUS_HISTORY.md`](docs/archive/STATUS_HISTORY.md)）
+
+### 2026-12-23 — Session 32（Batch B1：仓库删减、`extras/` 拆分与 `reconcile_user_drifts` 回滚加固）
+- **Hyper-V Home 与 `hf.py verify` 瘦身**：Windows 家庭版 Hyper-V 探测与 `.bat` 生成器迁至独立 [`extras/hyperv-home/enable_hyperv_home.py`](extras/hyperv-home/enable_hyperv_home.py) + [`extras/hyperv-home/README.md`](extras/hyperv-home/README.md)（测试迁至 `extras/hyperv-home/tests/`）；删除只输出文本的 `windows-sandbox` 与 `wsl2-clone` 后端，`scripts/hf.py verify` 仅保留本地验证（传入已移除后端名时退出码 `2` 并指明去向）。
+- **Sentinel & Prewarmer 迁入 `extras/wsl-agy/`**：只读核查确认本机存在计划任务 `HarnessFoundry-Sentinel`（指向旧路径，未修改）；`sentinel.py` 与 `wsl_agy_prewarm.py` 迁至 `extras/wsl-agy/`（测试迁至 `extras/wsl-agy/tests/`），在 `scripts/sentinel.py` 保留极薄零写入转发脚本并在 PR 与 `extras/wsl-agy/README.md` 提供手动更新计划任务命令。
+- **图表与可视化收敛**：保留 `assets/charts/{zh,en}/{step1_shell,step5_wsl2}.svg`（2×2），删除其余 10 张 SVG、`scripts/generate_repo_charts.py`、`scripts/render_visuals.py` 及 `scripts/audit.py` 的 SVG/HTML 生成代码（保留 CLI Markdown 表格与 `data/` 全量数据）；`bench/validate_repo.py` 升级为校验保留图存在、XML 有效、中文零漏译及数值与 `data/comparisons/step-before-after.json` 对应。
+- **按需安全定位与逐文件 SHA-256 回滚修复**：明晰 `C:\Tools\bin` 镜像与 ACL 加固仅在 Codex 沙箱读不到工具时按需启用（非默认）；修复 `reconcile_user_drifts` 为 `.wslconfig` 与 `.workbuddy/settings.json` 分别记录 `post_sha256`，回滚时逐文件比对（未改恢复、被改不动并保留备份/记录且抛错点名、重复执行保留首次原值），并新增 4 场景端到端测试；新增 [`ADR-011`](docs/decisions/ADR-011-batch-b1-repository-pruning-and-extras-split.md) 并标注 `ADR-007/008/009` 取代项，双 OS CI 独立运行 `extras/` 测试。
 
 ### 2026-12-22 — Session 31（EXP-02：`tool_output_token_limit` 离线回放与本机定案）
 - **修正计价与全量扫描（[`PR #2 复核归档`](handoffs/reviews/2026-12-22_pr2-exp02-review.md)）**：[`bench/replay_codex_tool_limit.py`](bench/replay_codex_tool_limit.py) 升级为同时扫描 `~/.codex/sessions` 与 `~/.codex/archived_sessions` 的 `.jsonl` 与 `.jsonl.zst`（同会话去重、`.zst` 解压失败显式报数），按 Codex `0.174.0` 真实顺序锚定 `pos = 紧随 token_count.input_tokens` 并在后续请求按 `cached_input_tokens > pos` 计缓存读/否则计新输入或缓存写，新增 `3 B/tok` 敏感性、CC Switch 同窗口覆盖率核对与合成测试（含 `cached=0` 缓存未命中、重复会话与损坏 `.zst` 报数）。

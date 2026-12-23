@@ -585,7 +585,7 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
             wsl_reg_state = "unknown"
     req_sections = wa_spec.get("wslconfig_required", {})
     wsl_missing: list[str] = []
-    if has_wsl_reg or not wsl_opt:
+    if has_wsl_reg or wsl_cfg.is_file() or not wsl_opt:
         parsed_ini = parse_ini_sections(wsl_cfg.read_text(encoding="utf-8", errors="replace")) if wsl_cfg.is_file() else {}
         for sec, kv in req_sections.items():
             sec_map = parsed_ini.get(sec.lower(), {})
@@ -601,7 +601,7 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
         "wslconfig_missing_or_mismatched": wsl_missing,
         "local_antigravity_version": agy_ver or "not_detected",
     }
-    if (has_wsl_reg or not wsl_opt) and wsl_missing:
+    if (has_wsl_reg or wsl_cfg.is_file() or not wsl_opt) and wsl_missing:
         drifts.append({"domain": "wslconfig", "id": "wslconfig_keys", "scope": "user", "category": "host_defect", "detail": f"missing_or_wrong={wsl_missing}"})
 
     checks["verification_gaps"] = {

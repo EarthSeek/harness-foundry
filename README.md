@@ -20,7 +20,7 @@ python -B -X utf8 scripts/hf.py diagnose --lang zh --target-repo <你的项目�
 # 2. Plan / Dry-Run — 输出精确命令与回滚（推荐先跑免 UAC 的 --tier user；自动项收敛归 0，需人工合并/确认的规则文件保留为待办）
 python -B -X utf8 scripts/hf.py plan --tier user --lang zh --target-repo <你的项目目录>
 
-# 3. Verify — 非破坏性本地实测（或传 --backend wsl2-clone | windows-sandbox | hyperv-vm 生成隔离工作流/脚本）
+# 3. Verify — 非破坏性本地实测（Windows 家庭版 Hyper-V 脚本见 extras/hyperv-home/）
 python -B -X utf8 scripts/hf.py verify --backend local --lang zh
 
 # 可选：只读 CC Switch 用量基线（mode=ro 零提示词导出，明确标注按公开价折算估算）
@@ -54,8 +54,6 @@ python -B -X utf8 scripts/usage_baseline.py --lang zh
 
 ## 实证摘要与严格口径声明
 
-![全流程优化前后效果全景总结](assets/charts/zh/summary.svg)
-
 | 维度 | 优化前（本机实测） | 优化后（本机实测） | 定位与复现数据 |
 |---|---|---|---|
 | **步骤 1（P0）Shell 沙箱止血** | Codex `elevated` 每用户 MSIX `0 / 2`（`Error 5`） | 系统级 `PS 7.6.10 MSI` `5 / 5`；Bash `-lc→-c` `5.75×` | 消除阻断 · [`step-before-after.json`](data/comparisons/step-before-after.json) |
@@ -85,24 +83,16 @@ python -B -X utf8 scripts/usage_baseline.py --lang zh
 ### 步骤 2（L1）：`rg` / `fd` + `.ripgreprc` 长行截断（含 Codex 沙箱边界）
 
 - **做法**：安装 `rg`/`fd` 并写入 `%USERPROFILE%\.ripgreprc`（`--max-columns=150`、`--max-columns-preview`、`--smart-case`）及 `RIPGREP_CONFIG_PATH`。
-- **Codex `elevated` 沙箱注意**：每用户 `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` 在 Codex 沙箱不可读且可能遮蔽内置 `rg`；如需在 Codex 沙箱内稳定调用，执行 `--tier admin` 镜像至 `C:\Tools\bin` 并用 `icacls /inheritance:r` 剥离继承写权（详见 [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md)）。
-
-![步骤 2 检索微基准前后对比](assets/charts/zh/step2_search.svg)
-
-![真机 A/B 1 对比](assets/charts/zh/ab01_toolchain_token.svg)
+- **Codex `elevated` 沙箱注意（按需可选，非默认步骤）**：每用户 `%LOCALAPPDATA%\Microsoft\WinGet\Packages\` 在 Codex 沙箱不可读且可能遮蔽内置 `rg`；**仅在 Codex 沙箱读不到工具时按需启用** `--tier admin` 镜像至 `C:\Tools\bin` 并用 `icacls /inheritance:r` 剥离继承写权（详见 [`ADR-008`](docs/decisions/ADR-008-declarative-reconciler-and-wsl-architecture.md) 与 [`ADR-011`](docs/decisions/ADR-011-batch-b1-repository-pruning-and-extras-split.md)）。
 
 ### 步骤 3（L1）：UTF-8、Git 缓存与 `uv` 同卷缓存
 
 - **做法**：持久化 `PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8`、同卷 `UV_CACHE_DIR`；设置 `git config --global core.fscache true`、`core.untrackedCache true`、`core.longpaths true`、`core.quotepath false`。
 - **防踩坑（`EV-CX01`）**：**不要默认全局开启 `core.fsmonitor true`**——桌面端启动的 `fsmonitor--daemon` 会在 Codex Windows 沙箱内稳定报跨身份命名管道错误；仅对非 Codex 仓库用 `git config --local core.fsmonitor true`。
 
-![步骤 3 Python 依赖与缓存前后对比](assets/charts/zh/step3_uv_cache.svg)
-
 ### 步骤 4（L1）：目标仓库精简 `<100` 行 `AGENTS.md`
 
 - **做法**：在**你自己的业务仓库**根目录只维护一份 `<100` 行 `AGENTS.md`（加 1 行 `CLAUDE.md` 写 `@AGENTS.md`，勿建 `GEMINI.md`/`CODEBUDDY.md`），首条写明「代码与实测优先于过时文档」，通过 `hf.py diagnose --target-repo <你的项目>` 核查；若目标项目已存在 `GEMINI.md` 或 `CODEBUDDY.md`，`hf.py` 不会自动移走旧文件，也不会在无 `AGENTS.md` 时生成通用模板，而是保留为需人工确认的待办，提示你比对并手动合并。
-
-![真机 A/B 2 对比](assets/charts/zh/ab02_context_token.svg)
 
 ### 步骤 5（L3 可选）：WSL2 `ext4` 边界与 PATH 净化
 
