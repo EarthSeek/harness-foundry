@@ -442,7 +442,7 @@ def replay_codex_sessions(
     date_max: str | None = None
     scanned_requests_by_epoch: list[tuple[int | None, str, float]] = []
 
-    # Optional pre/post 2026-12-07 diagnostic split (when this workstation deployed .ripgreprc / rg / fd)
+    # Optional before/after 2026-12-07 time-window split (note: primary model mix also shifted concurrently)
     dec7_ep = int(datetime(2026, 12, 7, 0, 0, 0, tzinfo=timezone.utc).timestamp())
     period_split = {
         "pre_2026_12_07": {"requests": 0, "cost_usd": 0.0, "save_2000_4b_usd": 0.0, "save_2000_3b_usd": 0.0},
@@ -938,13 +938,13 @@ def render_markdown(report: dict[str, Any], *, lang: str = "zh") -> str:
 
     if ps.get("pre_2026_12_07", {}).get("requests") or ps.get("post_2026_12_07", {}).get("requests"):
         pre, post = ps["pre_2026_12_07"], ps["post_2026_12_07"]
-        lines.append("\n### 3. 本机 `.ripgreprc`/`rg`/`fd` 优化前后时段拆解（2026-12-07 分界）\n" if zh else "\n### 3. Pre- vs Post-2026-12-07 Optimization Split\n")
+        lines.append("\n### 3. `2026-12-07` 之前 / 之后时段拆解（注：同期主力模型亦发生切换，差距不可单归因于 `.ripgreprc`/`rg`/`fd`）\n" if zh else "\n### 3. Before vs After `2026-12-07` Split (Note: primary model mix also shifted; gap cannot be attributed to `.ripgreprc`/`rg`/`fd`)\n")
         if zh:
-            lines.append(f"- **`< 2026-12-07`（优化前历史）**：`{pre['requests']}` 次请求，总费 `${pre['cost_usd']:.4f}`，`2000` 上限 `${pre['save_2000_4b_usd']:.4f}`（**`{pre['save_2000_4b_pct']:.2f}%`**，3 B/tok `{pre['save_2000_3b_pct']:.2f}%`）。")
-            lines.append(f"- **`>= 2026-12-07`（优化后现状）**：`{post['requests']}` 次请求，总费 `${post['cost_usd']:.4f}`，`2000` 上限 `${post['save_2000_4b_usd']:.4f}`（**`{post['save_2000_4b_pct']:.2f}%`**，3 B/tok `{post['save_2000_3b_pct']:.2f}%`）。")
+            lines.append(f"- **`2026-12-07` 之前**：`{pre['requests']}` 次请求，总费 `${pre['cost_usd']:.4f}`，`2000` 上限 `${pre['save_2000_4b_usd']:.4f}`（**`{pre['save_2000_4b_pct']:.2f}%`**，3 B/tok `{pre['save_2000_3b_pct']:.2f}%`）。")
+            lines.append(f"- **`2026-12-07` 之后**：`{post['requests']}` 次请求，总费 `${post['cost_usd']:.4f}`，`2000` 上限 `${post['save_2000_4b_usd']:.4f}`（**`{post['save_2000_4b_pct']:.2f}%`**，3 B/tok `{post['save_2000_3b_pct']:.2f}%`）。")
         else:
-            lines.append(f"- **`< 2026-12-07` (Pre-optimization)**: `{pre['requests']}` reqs, `${pre['cost_usd']:.4f}`, `2000` cap `${pre['save_2000_4b_usd']:.4f}` (**`{pre['save_2000_4b_pct']:.2f}%`**, 3 B/tok `{pre['save_2000_3b_pct']:.2f}%`).")
-            lines.append(f"- **`>= 2026-12-07` (Post-optimization)**: `{post['requests']}` reqs, `${post['cost_usd']:.4f}`, `2000` cap `${post['save_2000_4b_usd']:.4f}` (**`{post['save_2000_4b_pct']:.2f}%`**, 3 B/tok `{post['save_2000_3b_pct']:.2f}%`).")
+            lines.append(f"- **Before `2026-12-07`**: `{pre['requests']}` reqs, `${pre['cost_usd']:.4f}`, `2000` cap `${pre['save_2000_4b_usd']:.4f}` (**`{pre['save_2000_4b_pct']:.2f}%`**, 3 B/tok `{pre['save_2000_3b_pct']:.2f}%`).")
+            lines.append(f"- **On/After `2026-12-07`**: `{post['requests']}` reqs, `${post['cost_usd']:.4f}`, `2000` cap `${post['save_2000_4b_usd']:.4f}` (**`{post['save_2000_4b_pct']:.2f}%`**, 3 B/tok `{post['save_2000_3b_pct']:.2f}%`).")
 
     lines.append("\n### 4. 按模型拆分（公开单价折算）\n" if zh else "\n### 4. Per-Model Breakdown (Public-Rate Estimates)\n")
     if zh:

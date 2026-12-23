@@ -1,7 +1,7 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-22
-- **当前分支 / 阶段**：PR 分支 `exp-02/codex-tool-output-token-limit`（基于最新 `main` `a07e59e`）— **EXP-02 第一步全量离线回放（557 独立会话 `14.66%`/`19.55%` 达 10% 门槛；优化后 `>=2026-12-07` 仅 `3.97%`；已停下报告待决策，未跑付费实验、未改 `~/.codex/config.toml`）**
+- **当前分支 / 阶段**：PR 分支 `exp-02/codex-tool-output-token-limit`（基于最新 `main` `a07e59e`）— **EXP-02 结项（全部历史上限 `14.66%` 达门槛，`2026-12-07` 之后仅 `3.97%` / 约 `$9/月`；不启动第二步付费实验，保持默认配置，待 Tyler 合并 PR #2）**
 - **当前负责人**：Antigravity（Project Lead）
 - **历史归档**：`v2.5.0` 旧 `STATUS.md` 全文（含旧本机状态、完整里程碑表、待办与 Session 01–29）已完整无损归档至 [`docs/archive/STATUS_HISTORY.md`](docs/archive/STATUS_HISTORY.md)（本文件保持约 1 页以降低冷启动新输入 Token 开销）
 - **公开仓库**：[`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)（`main` 当前 `v2.5.0`；`research/raw/` 4 份原档 SHA-256 锁定未动）
@@ -16,13 +16,13 @@
 | **Phase 4–6** | WSL2 `ext4` 公共底座、7 端优化与双轨后端、4 项 AAIF Skills、CC Switch 实库入账 | `Done` | [`docs/wsl2-foundation/README.md`](docs/wsl2-foundation/README.md) · [`docs/SKILLS.md`](docs/SKILLS.md) |
 | **v1.0–v2.5** | 声明式收敛器 `reconcile.py`、零跳过双 OS OS-沙箱 CI、`hf.py` 三阶段接口与三大分层中枢 | `Done` | [`docs/AUTOMATION_AND_STANDARDS.md`](docs/AUTOMATION_AND_STANDARDS.md) · [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) |
 | **Batch A PR (#1)** | 只读 CC Switch 用量基线、`hf.py`/`audit.py` Plan 0 收敛闭环、A/B & RTK 纠偏、文档减负 | `Merged (a07e59e)` | [`scripts/usage_baseline.py`](scripts/usage_baseline.py) · [`scripts/hf.py`](scripts/hf.py) |
-| **EXP-02 PR (#2)** | Codex `tool_output_token_limit` 修正锚点计价 + 全量 `.jsonl`/`.jsonl.zst` 回放（`14.66%`/`19.55%` 达门槛，暂停报告待审批） | `In Review` | [`bench/replay_codex_tool_limit.py`](bench/replay_codex_tool_limit.py) · [`ADR-010`](docs/decisions/ADR-010-exp02-codex-tool-output-token-limit.md) |
+| **EXP-02 PR (#2)** | Codex `tool_output_token_limit` 离线回放与决策（全部历史 `14.66%` 达门槛，`2026-12-07` 之后 `3.97%` / 约 `$9/月`，不启动第二步并保持默认） | `Ready to Merge` | [`bench/replay_codex_tool_limit.py`](bench/replay_codex_tool_limit.py) · [`ADR-010`](docs/decisions/ADR-010-exp02-codex-tool-output-token-limit.md) |
 
 ---
 
 ## 2. 当前开放议题（Open Items）
 
-1. **[PR Review & EXP-02 决策]** 复核 PR #2；结合“历史全量 557 会话 `14.66%`/`19.55%` vs `>=2026-12-07` 优化后现状 `3.97%`（`gpt-6.3-astra` `3.33%`）+ `472` 条中间报错丢失风险”，由 Tyler 决定是否授权启动 EXP-02 第二步付费实测（未改本机 `~/.codex/config.toml`）。
+1. **[PR Merge]** 待 Tyler 合并 PR #2（EXP-02 已定案：不启动第二步付费实验，保持默认配置；主力模型更换或长日志任务明显增多时重跑离线回放，近 30 天上限达 `10%` 再考虑付费对比）。
 2. **[Batch B 待定]** 是否将 `Hyper-V` 生成器 / `sentinel.py` / `render_visuals.py` 移出核心或迁入 `extras/`，并将主 CLI 精简为 `check / fix / undo`。
 3. **[Batch C 可选实证]** Win11 `26100.9711` 下 Codex `MXC` vs `elevated` 5 次对照。
 4. **[User-Observed]** WorkBuddy / DSH Desktop 重启后交互验收；Claude Code 与 ZCode 运行态继续按被动审计原则保持由用户日常观察。
@@ -31,10 +31,10 @@
 
 ## 3. 最近会话日志（完整历史见 [`docs/archive/STATUS_HISTORY.md`](docs/archive/STATUS_HISTORY.md)）
 
-### 2026-12-22 — Session 31（EXP-02：`tool_output_token_limit` 全量离线回放、PR #2 复核修正与暂停报告）
+### 2026-12-22 — Session 31（EXP-02：`tool_output_token_limit` 离线回放与本机定案）
 - **修正计价与全量扫描（[`PR #2 复核归档`](handoffs/reviews/2026-12-22_pr2-exp02-review.md)）**：[`bench/replay_codex_tool_limit.py`](bench/replay_codex_tool_limit.py) 升级为同时扫描 `~/.codex/sessions` 与 `~/.codex/archived_sessions` 的 `.jsonl` 与 `.jsonl.zst`（同会话去重、`.zst` 解压失败显式报数），按 Codex `0.174.0` 真实顺序锚定 `pos = 紧随 token_count.input_tokens` 并在后续请求按 `cached_input_tokens > pos` 计缓存读/否则计新输入或缓存写，新增 `3 B/tok` 敏感性、CC Switch 同窗口覆盖率核对与合成测试（含 `cached=0` 缓存未命中、重复会话与损坏 `.zst` 报数）。
-- **本机全量实测结果（`564` 文件 / `557` 独立会话，`2026-06-09 .. 2026-12-21`，零模型调用）**：`12,076` 次去重请求、总估算 `$729.2621`（CC Switch `130/130` 会话覆盖率 `100%`，同窗口时间戳对齐 `91.15%` 请求 / `92.64%` 费用）；`limit=2000`（`9,600 B`）理论上限 **`$106.9103`（`14.66%` @ 4 B/tok）/ `$142.5470`（`19.55%` @ 3 B/tok 同字节上限；缩上限 `22.81%`）**，仅中间含报错 `472/3,464`（词边界；子串 `373`）；`limit=4000` 为 `6.46%` / `8.62%`。分时段看：`<2026-12-07` 优化前 `$614.97` 占 `16.65%`，而 `>=2026-12-07` 优化后 `$114.29` 仅 **`3.97%`**（`gpt-6.3-astra` `$104.48` 仅 `3.33%`）。
-- **门控与止损**：因全量实扫两种估算均达到 `>=10%` 门槛，按复核第 5 条**先停下报告，未自动执行第二步付费实验，未改动 `~/.codex/config.toml`**；同步更新 [`ADR-010`](docs/decisions/ADR-010-exp02-codex-tool-output-token-limit.md)、[`VALIDATION_PLAN.md`](docs/VALIDATION_PLAN.md)、[`EV-T09`](research/EVIDENCE_LEDGER.md) 与 [`docs/harnesses/codex.md`](docs/harnesses/codex.md)。
+- **本机全量实测结果（`564` 文件 / `557` 独立会话，`2026-06-09 .. 2026-12-21`，零模型调用）**：`12,076` 次去重请求、总估算 `$729.2621`（CC Switch `130/130` 会话覆盖率 `100%`，同窗口时间戳对齐 `91.15%` 请求 / `92.64%` 费用）；全部历史 `limit=2000`（`9,600 B`）理论上限 **`$106.9103`（`14.66%` @ 4 B/tok）/ `$142.5470`（`19.55%` @ 3 B/tok 同字节上限；缩上限 `22.81%`）**，仅中间含报错 `472/3,464`（词边界；子串 `373`）；`limit=4000` 为 `6.46%` / `8.62%`。按 `2026-12-07` 分界拆解：`2026-12-07` 之前 `$614.97` 为 `16.65%`，**`2026-12-07` 之后 `$114.29` 仅 `3.97%`（`$4.54`，约 `$9/月`）**——注：同期主力模型换为 `gpt-6.3-astra`（占之后费用 `91.4%`），该差距不能归因于 `.ripgreprc`/`rg`/`fd`。
+- **定案与重跑触发**：Tyler 选 A——因 `2026-12-07` 之后仅约 `$9/月` 低于试验价值，**不启动第二步付费实验并保持默认配置**（不改 `~/.codex/config.toml`，且不写成“2000 对所有人都不值得”）；主力模型更换或长日志任务明显增多时重跑离线回放，近 30 天上限达 `10%` 再考虑付费对比。已同步 [`ADR-010`](docs/decisions/ADR-010-exp02-codex-tool-output-token-limit.md)（`Accepted`）、[`VALIDATION_PLAN.md`](docs/VALIDATION_PLAN.md)、[`EV-T09`](research/EVIDENCE_LEDGER.md) 与 [`docs/harnesses/codex.md`](docs/harnesses/codex.md)。
 
 ### 2026-12-21 — Session 30（Batch A PR：用量基线、Plan 零待办收敛与口径纠偏）
 - **WinGet `wix` 实测确认（`EV-PS01`）**：本机实跑 `winget show --id Microsoft.PowerShell --version 7.6.10.0 --source winget --installer-type wix --scope machine` 返回 `RC=0`（指向 `PowerShell-7.6.10-win-x64.msi`，SHA-256 `7d8daea4...`）；`hf.py` 与 Playbook 改用该锁定命令，不自建下载器。
