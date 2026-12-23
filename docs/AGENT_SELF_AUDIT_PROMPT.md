@@ -6,36 +6,36 @@
 
 ---
 
-## 场景 1（推荐首选）：三阶段递进优化（`Diagnose → Plan → Verify`）
+## 场景 1（推荐首选）：三步递进优化（`check → fix → undo`）
 
-适合首次使用本仓库、希望 AI 先做零写入诊断、把递进层级选择权交给你并在每步后给出命令行前后对比表的用户（轻量级模型同样胜任）。
+适合首次使用本仓库、希望 AI 先做零写入检查、列出简明待办清单并仅在你明确同意具体 `<id>` 后才逐项执行的用户（轻量级模型同样胜任）。
 
 ### 简体中文
 
 ```text
-请使用 https://github.com/EarthSeek/harness-foundry 按「Diagnose → Plan → Verify」递进式优化我这台电脑的 AI Agent 环境：
+请使用 https://github.com/EarthSeek/harness-foundry 按「check → fix → undo」递进式优化我这台电脑的 AI Agent 环境：
 1. 若本机尚无该仓库，请分两条命令执行（兼容 PowerShell 5.1，勿用 &&）：
    git clone https://github.com/EarthSeek/harness-foundry.git
    cd harness-foundry
    随后先读根目录 `llms.txt`。
-2. 阶段 1（Diagnose · 严格零写入）：运行 `python -B -X utf8 scripts/hf.py diagnose --lang zh`，向我汇报本机现状与递进层级，然后**暂停让我决定从哪一层开始（如先跑免 UAC 的 `--tier user`；`C:\Tools\bin` 镜像与 ACL 加固仅在 Codex 沙箱读不到工具时按需启用）**。
-   硬红线：未经我明确批准严禁改宿主机配置/PATH/注册表；不降模型、不降思考强度、不关沙箱/Defender；不打印密钥、Token 或个人用户名。
-3. 阶段 2（Plan / Dry-Run · 严格零改动）：按我选的层级运行 `python -B -X utf8 scripts/hf.py plan --tier <层级> --lang zh`，展示精确命令与回滚方案；经我批准后再逐项落地（如需每步命令行对比表，落地前先存基线 `scripts/audit.py --phase baseline --out ./local-audit/baseline.json`，每步后跑 `scripts/audit.py --phase step`）。
-4. 阶段 3（Verify）：运行 `python -B -X utf8 scripts/hf.py verify --backend local --lang zh` 做非破坏性本地验证（如需 Windows 家庭版 Hyper-V 离线解锁脚本，请另见 `extras/hyperv-home/`）。
+2. 第 1 步（只读检查 · 严格零写入）：依次运行 `python -B -X utf8 scripts/hf.py check --lang zh` 与 `python -B -X utf8 scripts/hf.py fix --lang zh`，向我汇报本机现状与待办清单，然后**暂停让我勾选要执行的具体 `<id>`**。
+   硬红线：未经我明确同意具体 `<id>` 严禁加 `--apply` 或改宿主机配置；不降模型、不降思考强度、不关沙箱/Defender；不打印密钥、Token 或个人用户名。
+3. 第 2 步（预览与单项执行）：对我同意的单个 `<id>` 先运行 `python -B -X utf8 scripts/hf.py fix <id> --lang zh`（加 `--show` 看脚本），确认后再跑 `python -B -X utf8 scripts/hf.py fix <id> --apply --lang zh` 并汇报自动复查结果；如需局部核验跑 `python -B -X utf8 scripts/hf.py check --live --lang zh`。
+4. 第 3 步（随时回滚）：如需撤销任意已执行项，运行 `python -B -X utf8 scripts/hf.py undo --lang zh` 与 `python -B -X utf8 scripts/hf.py undo <id> --apply --lang zh`。
 ```
 
 ### English
 
 ```text
-Please optimize my Windows / WSL2 AI coding agent environment progressively using https://github.com/EarthSeek/harness-foundry (Diagnose -> Plan -> Verify):
+Please optimize my Windows / WSL2 AI coding agent environment progressively using https://github.com/EarthSeek/harness-foundry (check -> fix -> undo):
 1. If the repo is not yet on disk, run these as two separate commands (for PowerShell 5.1 compatibility, do NOT use &&):
    git clone https://github.com/EarthSeek/harness-foundry.git
    cd harness-foundry
    Then read `llms.txt` first.
-2. Stage 1 (Diagnose, strictly zero-write): run `python -B -X utf8 scripts/hf.py diagnose --lang en`. Report machine status and progressive tiers, then STOP and let me pick which tier to start with (e.g. zero-UAC `--tier user`; note `C:\Tools\bin` mirroring + ACL hardening is opt-in only when Codex sandbox cannot read tools).
-   Hard guardrails: never modify host configs/PATH/registry without explicit approval; never downgrade model tier, reasoning effort, OS sandboxes, or Defender; never print secrets, tokens, or usernames.
-3. Stage 2 (Plan / Dry-Run, strictly zero-write): run `python -B -X utf8 scripts/hf.py plan --tier <TIER> --lang en` to show exact commands and rollbacks; after I approve, apply ONE step at a time (optionally saving `./local-audit/baseline.json` first so `scripts/audit.py --phase step` prints Before/After CLI tables).
-4. Stage 3 (Verify): run `python -B -X utf8 scripts/hf.py verify --backend local --lang en` to verify cleanly (for Windows Home offline Hyper-V VM setup, see `extras/hyperv-home/`).
+2. Step 1 (Read-Only Check, strictly zero-write): run `python -B -X utf8 scripts/hf.py check --lang en` and `python -B -X utf8 scripts/hf.py fix --lang en`. Report machine status and the pending list, then STOP so I can pick which exact `<id>` to run.
+   Hard guardrails: NEVER pass `--apply` without my explicit approval for that exact `<id>`; never downgrade model tier, reasoning effort, OS sandboxes, or Defender; never print secrets, tokens, or usernames.
+3. Step 2 (Preview & Single-Item Apply): for an approved `<id>`, preview with `python -B -X utf8 scripts/hf.py fix <id> --lang en` (add `--show` for full script), then run `python -B -X utf8 scripts/hf.py fix <id> --apply --lang en` and report the automatic re-check result; use `python -B -X utf8 scripts/hf.py check --live --lang en` for live local verification.
+4. Step 3 (Rollback anytime): list with `python -B -X utf8 scripts/hf.py undo --lang en` and revert a specific item with `python -B -X utf8 scripts/hf.py undo <id> --apply --lang en`.
 ```
 
 ---

@@ -296,7 +296,7 @@ def probe_step2_search(repo_root: Path) -> dict[str, Any]:
     fd_path = shutil.which("fd")
     rg_per_user_winget = bool(rg_path and "AppData\\Local\\Microsoft\\WinGet" in rg_path)
     fd_per_user_winget = bool(fd_path and "AppData\\Local\\Microsoft\\WinGet" in fd_path)
-    rg_cfg_env = os.environ.get("RIPGREP_CONFIG_PATH", "")
+    rg_cfg_env = hf_common.read_effective_env("RIPGREP_CONFIG_PATH").strip()
     rg_cfg_file = Path(rg_cfg_env) if rg_cfg_env else (Path.home() / ".ripgreprc")
     has_max_col = False
     if rg_cfg_file.exists():
@@ -345,7 +345,7 @@ def probe_step2_search(repo_root: Path) -> dict[str, Any]:
 
 
 def probe_step3_encoding_git() -> dict[str, Any]:
-    py_utf8 = os.environ.get("PYTHONUTF8") == "1"
+    py_utf8 = hf_common.read_effective_env("PYTHONUTF8").strip() == "1"
     git = shutil.which("git")
     git_vals: dict[str, str] = {}
     if git:
@@ -373,7 +373,7 @@ def probe_step4_uv_rules(target_repo: Path | None = None) -> dict[str, Any]:
         rc, out, _ = _run([uv, "--version"])
         if rc == 0:
             uv_ver = out.splitlines()[0].strip()
-    uv_cache_env = os.environ.get("UV_CACHE_DIR", "").strip()
+    uv_cache_env = hf_common.read_effective_env("UV_CACHE_DIR").strip()
     uv_cache_set = bool(uv_cache_env)
 
     if target_repo is not None:
@@ -551,7 +551,7 @@ def probe_step6_harnesses() -> dict[str, Any]:
     ]
     pwsh = shutil.which("pwsh") or ""
     pwsh_msi_ok = "Program Files\\PowerShell" in pwsh
-    py_utf8 = os.environ.get("PYTHONUTF8") == "1"
+    py_utf8 = hf_common.read_effective_env("PYTHONUTF8").strip() == "1"
 
     ready_count = 0
     verifiable_count = 0
@@ -584,7 +584,7 @@ def probe_step6_harnesses() -> dict[str, Any]:
             no_dup_gemini = not (home / ".gemini" / "GEMINI.md").is_file()
             ok = pwsh_msi_ok and no_dup_gemini and (not acp.exists() or not acp.is_symlink())
         elif hid == "dsh":
-            dsh_perm = hf_common.sanitize_dsh_permission_mode(os.environ.get("DSH_PERMISSION_MODE", ""))
+            dsh_perm = hf_common.sanitize_dsh_permission_mode(hf_common.read_effective_env("DSH_PERMISSION_MODE"))
             ok = dsh_perm not in ("unset", "danger-full-access")
         elif hid == "workbuddy":
             wb_s = home / ".workbuddy" / "settings.json"

@@ -163,6 +163,10 @@ jobs:
           import pkgutil  # noqa: F401
           sys.addaudithook(hook)
           for argv in (
+              ['scripts/hf.py', 'check', '--lang', 'en'],
+              ['scripts/hf.py', 'fix', '--lang', 'en'],
+              ['scripts/hf.py', 'fix', 'step3_encoding_git', '--lang', 'en'],
+              ['scripts/hf.py', 'undo', '--lang', 'en'],
               ['scripts/hf.py', 'diagnose', '--lang', 'en'],
               ['scripts/hf.py', 'plan', '--tier', 'user', '--lang', 'en'],
               ['extras/hyperv-home/enable_hyperv_home.py', '--lang', 'en'],
@@ -179,7 +183,7 @@ jobs:
                       raise SystemExit(f'{argv} exited {e.code}')
           if blocked:
               raise SystemExit(f'ZERO_WRITE_VIOLATION: {blocked}')
-          print('ZERO_WRITE_AUDITHOOK_PASSED commands=7 cold_pycache=true blocked=0')
+          print('ZERO_WRITE_AUDITHOOK_PASSED commands=11 cold_pycache=true blocked=0')
           '@ | python -B -X utf8 -
           if ($LASTEXITCODE -ne 0) { throw "Zero-write audithook smoke failed: $LASTEXITCODE" }
           if (Test-Path './local-audit') { throw "audit.py --stdout-only unexpectedly created ./local-audit" }
@@ -345,4 +349,101 @@ jobs:
             $env:UV_CACHE_DIR = $origUvCache
             $env:DSH_PERMISSION_MODE = $origDshMode
             $env:HF_PROCESS_ENV_ONLY = $origProcOnly
+          }
+
+      - name: Dual-shell (powershell.exe 5.1 & pwsh 7) check -> fix --apply -> check -> undo --apply with real HKCU\Environment & CJK/spaces path
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $trackedVars = @('PYTHONUTF8', 'PYTHONIOENCODING', 'RIPGREP_CONFIG_PATH', 'UV_CACHE_DIR', 'DSH_PERMISSION_MODE')
+          $origPath = $env:PATH
+          $origHome = $env:USERPROFILE
+          $origPosixHome = $env:HOME
+          $origAppData = $env:APPDATA
+          $origLocalApp = $env:LOCALAPPDATA
+          $origGitGlobal = $env:GIT_CONFIG_GLOBAL
+          $origGitNoSys = $env:GIT_CONFIG_NOSYSTEM
+          $origProcOnly = $env:HF_PROCESS_ENV_ONLY
+          $origShell = $env:HF_POWERSHELL_EXE
+
+          foreach ($shellName in @('powershell.exe', 'pwsh')) {
+            Write-Output "=== DUAL_SHELL_CHECK_FIX_UNDO shell=$shellName ==="
+            $tmpRoot = Join-Path $env:RUNNER_TEMP ('hf-b2-' + ($shellName -replace '\.exe$','') + '-' + [guid]::NewGuid().ToString('N').Substring(0,6))
+            $fakeHome = Join-Path $tmpRoot '测试 用户 Home'
+            $targetRepo = Join-Path $tmpRoot '中文 项目 目录'
+            $stubBin = Join-Path $tmpRoot 'bin'
+            $gitCfg = Join-Path $tmpRoot 'gitconfig'
+            New-Item -ItemType Directory -Force -Path $fakeHome, (Join-Path $fakeHome '.dsh'), (Join-Path $fakeHome '.workbuddy'), (Join-Path $fakeHome 'AppData\Roaming'), (Join-Path $fakeHome 'AppData\Local'), $targetRepo, $stubBin | Out-Null
+            [System.IO.File]::WriteAllText($gitCfg, "[user]`n`tname = DualShell`n[core]`n`tquotepath = true`n", (New-Object System.Text.UTF8Encoding($false)))
+            $origRg = "# 中文注释`n--hidden`n"
+            [System.IO.File]::WriteAllText((Join-Path $fakeHome '.ripgreprc'), $origRg, (New-Object System.Text.UTF8Encoding($false)))
+            $origWsl = "[wsl2]`nlocalhostForwarding=true`n"
+            [System.IO.File]::WriteAllText((Join-Path $fakeHome '.wslconfig'), $origWsl, (New-Object System.Text.UTF8Encoding($false)))
+            $origWb = '{"skillOverrides": {"windows-agent-preflight": {"enabled": false}}}' + "`n"
+            [System.IO.File]::WriteAllText((Join-Path $fakeHome '.workbuddy\settings.json'), $origWb, (New-Object System.Text.UTF8Encoding($false)))
+            foreach ($t in @('rg', 'fd', 'uv')) {
+              Set-Content -Path (Join-Path $stubBin "$t.cmd") -Value "@echo $t 1.0.0" -Encoding ascii
+            }
+
+            try {
+              $env:PATH = "$stubBin;$origPath"
+              $env:USERPROFILE = $fakeHome
+              $env:HOME = $fakeHome
+              $env:APPDATA = Join-Path $fakeHome 'AppData\Roaming'
+              $env:LOCALAPPDATA = Join-Path $fakeHome 'AppData\Local'
+              $env:GIT_CONFIG_GLOBAL = $gitCfg
+              $env:GIT_CONFIG_NOSYSTEM = '1'
+              $env:HF_POWERSHELL_EXE = $shellName
+              Remove-Item Env:HF_PROCESS_ENV_ONLY, Env:PYTHONUTF8, Env:PYTHONIOENCODING, Env:RIPGREP_CONFIG_PATH, Env:UV_CACHE_DIR, Env:DSH_PERMISSION_MODE -ErrorAction SilentlyContinue
+
+              $hkcuBefore = @((Get-Item 'HKCU:\Environment').GetValueNames())
+              foreach ($v in $trackedVars) {
+                if ($hkcuBefore -contains $v) { throw "[$shellName] Precondition failed: $v already in HKCU\Environment" }
+              }
+              $origGit = (git config --global --list) -join "`n"
+
+              $steps = @('step3_encoding_git', 'step2_search', 'step4_uv_rules', 'reconcile_user_drifts', 'harness_dsh')
+              foreach ($sid in $steps) {
+                python -B -X utf8 scripts/hf.py fix $sid --apply --target-repo $targetRepo --lang en
+                if ($LASTEXITCODE -ne 0) { throw "[$shellName] fix $sid --apply failed with exit $LASTEXITCODE" }
+              }
+
+              # Verify fresh HKCU\Environment persistence AND check sees all 5 user vars immediately without reopening shell!
+              $hkcuAfter = @((Get-Item 'HKCU:\Environment').GetValueNames())
+              foreach ($v in $trackedVars) {
+                if ($hkcuAfter -notcontains $v) { throw "[$shellName] Missing $v in HKCU\Environment after fix --apply" }
+              }
+              $planAfter = python -B -X utf8 scripts/hf.py plan --tier user --target-repo $targetRepo --lang en --json | ConvertFrom-Json
+              if ($planAfter.item_count -ne 0) { throw "[$shellName] Expected 0 pending user items after fix --apply, got $($planAfter.item_count)" }
+
+              # Undo all 5 steps WITHOUT --target-repo
+              [array]::Reverse($steps)
+              foreach ($sid in $steps) {
+                python -B -X utf8 scripts/hf.py undo $sid --apply --lang en
+                if ($LASTEXITCODE -ne 0) { throw "[$shellName] undo $sid --apply failed with exit $LASTEXITCODE" }
+              }
+
+              # Verify real HKCU\Environment, files, and git config are 100% restored
+              $hkcuFinal = @((Get-Item 'HKCU:\Environment').GetValueNames())
+              foreach ($v in $trackedVars) {
+                if ($hkcuFinal -contains $v) { throw "[$shellName] HKCU\Environment leaked $v after undo --apply" }
+              }
+              if ([System.IO.File]::ReadAllText((Join-Path $fakeHome '.ripgreprc'), [System.Text.Encoding]::UTF8) -ne $origRg) { throw "[$shellName] .ripgreprc mismatch" }
+              if ([System.IO.File]::ReadAllText((Join-Path $fakeHome '.wslconfig'), [System.Text.Encoding]::UTF8) -ne $origWsl) { throw "[$shellName] .wslconfig mismatch" }
+              if ([System.IO.File]::ReadAllText((Join-Path $fakeHome '.workbuddy\settings.json'), [System.Text.Encoding]::UTF8) -ne $origWb) { throw "[$shellName] settings.json mismatch" }
+              if (Test-Path -LiteralPath (Join-Path $targetRepo 'AGENTS.md')) { throw "[$shellName] AGENTS.md not removed" }
+              if (((git config --global --list) -join "`n") -ne $origGit) { throw "[$shellName] git config not restored" }
+              if (@(Get-ChildItem -LiteralPath $fakeHome -Force -Filter '.hf-*' -ErrorAction SilentlyContinue).Count -gt 0) { throw "[$shellName] Leftover .hf-* files" }
+              Write-Output "DUAL_SHELL_PASS shell=$shellName hkcu_clean=true"
+            } finally {
+              $env:PATH = $origPath
+              $env:USERPROFILE = $origHome
+              $env:HOME = $origPosixHome
+              $env:APPDATA = $origAppData
+              $env:LOCALAPPDATA = $origLocalApp
+              $env:GIT_CONFIG_GLOBAL = $origGitGlobal
+              $env:GIT_CONFIG_NOSYSTEM = $origGitNoSys
+              $env:HF_PROCESS_ENV_ONLY = $origProcOnly
+              $env:HF_POWERSHELL_EXE = $origShell
+            }
           }

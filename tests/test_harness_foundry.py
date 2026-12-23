@@ -735,6 +735,108 @@ class TestUnifiedThreeStageCli(unittest.TestCase):
         self.assertEqual(usage_baseline._fresh_tokens(1000, 900, 0), 1000)  # exclusive (Anthropic)
         self.assertEqual(usage_baseline._fresh_tokens(500, 900, 1), 0)  # clamped non-negative
 
+    def test_fix_list_under_3kb_preview_show_refusals_and_shared_rollback(self) -> None:
+        import argparse
+
+        fake_snap = {
+            "steps": {
+                "step1_shell": {"checks_passed": 0, "checks_total": 2, "blocker": True, "pwsh_install_type": "MSIX", "version": "7.7.1"},
+                "step2_search": {"checks_passed": 0, "checks_total": 3, "rg_found": False, "fd_found": False, "ripgreprc_max_columns": False},
+                "step3_encoding_git": {"checks_passed": 0, "checks_total": 4, "pythonutf8": False, "git_quotepath_false": False, "git_longpaths_true": False, "git_fscache_true": False},
+                "step4_uv_rules": {"checks_passed": 0, "checks_total": 2, "uv_found": False, "uv_cache_dir_set": False, "target_repo_checked": False},
+                "step5_wsl2": {"installed": True, "probed": False, "distros": 1, "checks_passed": 0, "checks_total": 4},
+                "step6_harnesses": {
+                    "detected": [
+                        {"id": "dsh", "name": "DeepSeek Harness (DSH)", "status": "needs_fix", "ready": False},
+                        {"id": "codex", "name": "OpenAI Codex", "status": "needs_fix", "ready": False},
+                    ],
+                    "checks_passed": 0,
+                    "checks_total": 2,
+                },
+            }
+        }
+        fake_plan = {
+            "drift_count": 2,
+            "host_defect_count": 1,
+            "layout_not_adopted_count": 1,
+            "drifts": [
+                {"domain": "workbuddy", "id": "skill_overrides", "scope": "user", "category": "host_defect", "detail": "x"},
+                {"domain": "acl", "id": "tools_bin", "scope": "admin", "category": "layout_not_adopted", "detail": "y"},
+            ],
+        }
+        all_items = hf.build_progressive_plan(fake_snap, fake_plan, tier="all", lang="en")
+        by_id = {it["id"]: it for it in all_items}
+
+        # Shared rollback builder: plan and undo share the exact same script for all 5 state-backed steps
+        for sid in ("step2_search", "step3_encoding_git", "step4_uv_rules", "reconcile_user_drifts", "harness_dsh"):
+            self.assertEqual(by_id[sid]["rollback"], hf.build_rollback_script(sid))
+
+        def run_fix_capture(step_id: str = "", *, apply: bool = False, show: bool = False, lang: str = "zh") -> tuple[int, str, str]:
+            out_buf, err_buf = io.StringIO(), io.StringIO()
+            ns = argparse.Namespace(
+                step_id=step_id,
+                apply=apply,
+                show=show,
+                spec=reconcile.DEFAULT_SPEC,
+                tier="all",
+                lang=lang,
+                as_json=False,
+                target_repo=None,
+                wsl_distro="",
+                allow_wsl_wakeup=False,
+            )
+            with (
+                mock.patch.object(hf, "_collect_state", return_value=({}, fake_snap, fake_plan, None)),
+                mock.patch("sys.stdout", out_buf),
+                mock.patch("sys.stderr", err_buf),
+            ):
+                rc = hf.cmd_fix(ns)
+            return rc, out_buf.getvalue(), err_buf.getvalue()
+
+        # 1. `fix` list (zh & en): <= 3 KB and zero script body even with ALL items pending
+        for lang in ("zh", "en"):
+            rc, out, _ = run_fix_capture(lang=lang)
+            self.assertEqual(rc, hf.EXIT_OK)
+            self.assertLessEqual(len(out.encode("utf-8")), 3072, f"fix list ({lang}) exceeded 3 KB: {len(out.encode('utf-8'))} B")
+            for forbidden_body in ("$stFile", "ConvertFrom-Json", "SetEnvironmentVariable"):
+                self.assertNotIn(forbidden_body, out)
+            for sid in ("step1_shell", "step2_search", "step3_encoding_git", "step4_uv_rules", "reconcile_user_drifts"):
+                self.assertIn(sid, out)
+
+        # 2. `fix <id>` hides script unless `--show`
+        rc_p, out_p, _ = run_fix_capture("step3_encoding_git", show=False)
+        self.assertEqual(rc_p, hf.EXIT_OK)
+        self.assertNotIn("SetEnvironmentVariable", out_p)
+        rc_s, out_s, _ = run_fix_capture("step3_encoding_git", show=True)
+        self.assertEqual(rc_s, hf.EXIT_OK)
+        self.assertIn("SetEnvironmentVariable", out_s)
+
+        # 3. `fix --apply` without <id>, unknown <id>, admin items, and manual items MUST return EXIT_REFUSED (3)
+        rc_noid, _, _ = run_fix_capture("", apply=True)
+        self.assertEqual(rc_noid, hf.EXIT_REFUSED)
+        rc_unk, _, _ = run_fix_capture("no_such_step", apply=True)
+        self.assertEqual(rc_unk, hf.EXIT_REFUSED)
+        for refused_id in ("step1_shell", "admin_sandbox_acl_hardening", "step5_wsl2", "harness_codex"):
+            rc_r, _, err_r = run_fix_capture(refused_id, apply=True)
+            self.assertEqual(rc_r, hf.EXIT_REFUSED, f"Expected EXIT_REFUSED for {refused_id}")
+            self.assertTrue(err_r, f"Expected refusal explanation on stderr for {refused_id}")
+
+    def test_readme_llms_size_budgets_and_extracted_guide_integrity(self) -> None:
+        self.assertLessEqual(len((REPO_ROOT / "README.md").read_bytes()), 6144)
+        self.assertLessEqual(len((REPO_ROOT / "README.en.md").read_bytes()), 6144)
+        self.assertLessEqual(len((REPO_ROOT / "llms.txt").read_bytes()), 3584)
+        llms_txt = (REPO_ROOT / "llms.txt").read_text(encoding="utf-8")
+        self.assertIn("--apply", llms_txt)
+        self.assertIn("check", llms_txt)
+        self.assertIn("undo", llms_txt)
+        for guide, svg_ref in (
+            (REPO_ROOT / "docs" / "OPTIMIZATION_GUIDE.md", "../assets/charts/zh/step5_wsl2.svg"),
+            (REPO_ROOT / "docs" / "OPTIMIZATION_GUIDE.en.md", "../assets/charts/en/step5_wsl2.svg"),
+        ):
+            txt = guide.read_text(encoding="utf-8")
+            for must_have in ("758.9 KB", "10,000", "RTK-ML", "+6.8%", "+48.4%", "-2.7%", svg_ref):
+                self.assertIn(must_have, txt, f"Missing preserved data/caveat '{must_have}' in {guide.name}")
+
 
 if __name__ == "__main__":
     unittest.main()

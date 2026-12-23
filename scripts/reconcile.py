@@ -516,9 +516,13 @@ def evaluate_plan(spec: dict[str, Any]) -> dict[str, Any]:
     dsh_user_dir = Path.home() / ".dsh"
     dsh_installed = dsh_home.is_dir() or dsh_user_dir.is_dir() or bool(which_in_reg_path("dsh") or shutil.which("dsh"))
     dsh_perm_raw = (
-        read_reg_env("User", "DSH_PERMISSION_MODE")
-        or read_reg_env("Machine", "DSH_PERMISSION_MODE")
-        or os.environ.get("DSH_PERMISSION_MODE", "")
+        hf_common.read_effective_env("DSH_PERMISSION_MODE")
+        if os.environ.get("HF_PROCESS_ENV_ONLY") == "1"
+        else (
+            read_reg_env("User", "DSH_PERMISSION_MODE")
+            or read_reg_env("Machine", "DSH_PERMISSION_MODE")
+            or os.environ.get("DSH_PERMISSION_MODE", "")
+        )
     )
     dsh_perm_state = sanitize_dsh_permission_mode(dsh_perm_raw)
     checks["dsh_hygiene"] = {

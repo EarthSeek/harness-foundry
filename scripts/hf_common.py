@@ -15,9 +15,15 @@ import sys
 
 sys.dont_write_bytecode = True
 
+import json
 import os
 import re
 from pathlib import Path
+
+try:
+    import winreg
+except ImportError:
+    winreg = None  # type: ignore[assignment]
 
 # DENY ACE marker detector (must never be misclassified as Allow write or Allow RX)
 DENY_ACE_RX = re.compile(r"\(\s*(?:DENY|N)\s*\)", re.I)
@@ -435,3 +441,47 @@ def check_windows_write_dac(path: Path) -> bool | None:
         return None
     except Exception:
         return None
+
+
+def read_reg_env(scope: str, name: str) -> str:
+    """Read a persisted Machine or User environment variable directly from Windows registry (zero write)."""
+    if winreg is None:
+        return ""
+    hive = winreg.HKEY_LOCAL_MACHINE if scope == "Machine" else winreg.HKEY_CURRENT_USER
+    sub = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment" if scope == "Machine" else r"Environment"
+    try:
+        with winreg.OpenKey(hive, sub) as k:
+            val, _ = winreg.QueryValueEx(k, name)
+            return str(val)
+    except OSError:
+        return ""
+
+
+def read_effective_env(name: str) -> str:
+    """Read fresh User-scope environment variable rather than only stale process os.environ.
+
+    - Real Windows (HF_PROCESS_ENV_ONLY != '1'): checks HKCU\\Environment, then Machine registry,
+      then process os.environ.
+    - Isolated test mode (HF_PROCESS_ENV_ONLY == '1'): checks optional HF_USER_ENV_FILE JSON store
+      first, then process os.environ (never bleeds host HKCU\\Environment into tests).
+    """
+    if os.environ.get("HF_PROCESS_ENV_ONLY") == "1":
+        env_file = os.environ.get("HF_USER_ENV_FILE", "").strip()
+        if env_file:
+            try:
+                p = Path(env_file)
+                if p.is_file():
+                    data = json.loads(p.read_text(encoding="utf-8"))
+                    if isinstance(data, dict) and name in data:
+                        return "" if data[name] is None else str(data[name])
+            except Exception:
+                pass
+        return os.environ.get(name, "")
+    if os.name == "nt":
+        u_val = read_reg_env("User", name)
+        if u_val:
+            return u_val
+        m_val = read_reg_env("Machine", name)
+        if m_val:
+            return m_val
+    return os.environ.get(name, "")

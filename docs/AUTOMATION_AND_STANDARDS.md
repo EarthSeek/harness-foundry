@@ -4,13 +4,13 @@
 
 ---
 
-## 1. 三阶段统一产品引擎（[`ADR-009`](decisions/ADR-009-three-stage-diagnose-plan-sandbox-verify.md) · [`ADR-011`](decisions/ADR-011-batch-b1-repository-pruning-and-extras-split.md)）
+## 1. 精简三动词主入口（[`ADR-009`](decisions/ADR-009-three-stage-diagnose-plan-sandbox-verify.md) · [`ADR-011`](decisions/ADR-011-batch-b1-repository-pruning-and-extras-split.md) · [`ADR-012`](decisions/ADR-012-cli-check-fix-undo-and-slim-readme.md)）
 
-| 阶段 | 命令入口 | 默认副作用 | 作用 |
+| 动词 | 命令入口 | 默认副作用 | 作用 |
 |---|---|---|---|
-| **1. Diagnose** | `python -B -X utf8 scripts/hf.py diagnose --lang zh` | 严格零写入、零 WSL 唤醒、零 PII | 一次摸清 OS/内存、7 端 Harness 与递进层级欠缺 |
-| **2. Plan / Dry-Run** | `python -B -X utf8 scripts/hf.py plan --tier user --lang zh` | 严格零写入 | 按 `--tier all\|p0\|user\|admin\|wsl2\|harnesses` 给出精确命令、备份与逐文件 SHA-256 保护回滚（注：`--tier admin` 下的 `C:\Tools\bin` 镜像与 ACL 加固仅在 Codex 沙箱读不到工具时按需启用，非默认步骤） |
-| **3. Verify** | `python -B -X utf8 scripts/hf.py verify --backend local --lang zh` | 严格零写入 | 本地非破坏性实测验证（负向拒写、`WRITE_DAC` 与工具探测）；Windows 家庭版 Hyper-V 离线解锁已迁至 [`extras/hyperv-home/`](../extras/hyperv-home/README.md) |
+| **1. `check`** | `python -B -X utf8 scripts/hf.py check --lang zh`（`--live` 本地实测验证，支持 `--strict`） | 严格零写入、零 WSL 唤醒、零 PII | 摸清 OS/内存、7 端 Harness 与递进层级欠缺（`diagnose` / `verify` 保留为兼容别名） |
+| **2. `fix`** | `python -B -X utf8 scripts/hf.py fix --lang zh` / `fix <id>` / `fix <id> --apply` | 不带 `--apply` 严格零写入 | 列出 `<3 KB` 简明待办（不打脚本）；预览单项（`--show` 看完整脚本）；经用户批准后执行单个免 UAC 自动项并读取最新用户级环境变量复查（`0` 完成 / `2` 仍有待办 / `3` 拒绝 / `1` 失败；`plan` 保留为别名；`C:\Tools\bin` 加固仅 Codex 沙箱读不到工具时按需启用） |
+| **3. `undo`** | `python -B -X utf8 scripts/hf.py undo --lang zh` / `undo <id>` / `undo <id> --apply` | 不带 `--apply` 严格零写入 | 独立扫描 `~/.hf-state-*.json`（兼容旧状态文件，不依赖 `plan` 或 `--target-repo`），与 `plan` 共用 `build_rollback_script()` 逐文件 SHA-256 保护回滚 |
 
 ---
 
