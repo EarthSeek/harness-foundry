@@ -1749,7 +1749,7 @@ class TestCheckFixUndoEndToEnd(unittest.TestCase):
             r_prev = self._run_hf(["fix", "step4_uv_rules", "--target-repo", str(proj_empty), "--lang", "en", "--json"], env)
             self.assertEqual(r_prev.returncode, 0, r_prev.stderr)
             prev_doc = json.loads(r_prev.stdout)
-            self.assertIn(str(proj_empty / "AGENTS.md"), prev_doc["changes"])
+            self.assertIn(str((proj_empty / "AGENTS.md").resolve()), prev_doc["changes"])
             self.assertNotIn("install uv", prev_doc["changes"].lower())
             self.assertNotIn("UV_CACHE_DIR", prev_doc["changes"])
 
