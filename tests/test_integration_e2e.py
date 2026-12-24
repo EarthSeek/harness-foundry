@@ -1507,6 +1507,389 @@ class TestCheckFixUndoEndToEnd(unittest.TestCase):
                 self.assertFalse((target_repo / "AGENTS.md").exists())
                 self.assertEqual(list(fake_home.glob(".hf-*")), [])
 
+    @staticmethod
+    def _write_winget_ps1(stub_dir: Path, body: str) -> Path:
+        """Install a cross-platform `winget.ps1` stub (preserves full 32-bit signed exit codes on Windows & Linux pwsh)."""
+        for old in ("winget.cmd", "winget", "winget.ps1"):
+            p = stub_dir / old
+            if p.exists():
+                p.unlink()
+        wp = stub_dir / "winget.ps1"
+        wp.write_text(body, encoding="utf-8-sig")
+        return wp
+
+    def test_undo_retry_partial_failure_idempotent_unset_and_already_uninstalled(self) -> None:
+        """PR 5 Item 1: retryable undo after uninstall failure; user-uninstalled fd (-1978335212); user-deleted git key (exit 5); continue other parts on user-edited file."""
+        ps_exe = self._find_ps_exe()
+        if not ps_exe:
+            self.skipTest("No pwsh/powershell executable available")
+
+        # (1a) Uninstall fails 1st time, succeeds 2nd time -> 1st undo already restores .ripgreprc & env and updates state; 2nd undo finishes uninstall cleanly
+        with tempfile.TemporaryDirectory(prefix="hf_pr5_undo_retry_") as td:
+            root = Path(td)
+            fake_home, stub_dir = root / "home", root / "bin"
+            fake_home.mkdir()
+            git_cfg = root / "gitconfig"
+            git_cfg.write_text("", encoding="utf-8")
+            env_file = root / "user_env.json"
+            rg_orig = "# orig\n--hidden\n"
+            rg_file = fake_home / ".ripgreprc"
+            rg_file.write_bytes(rg_orig.encode("utf-8"))
+            TestPlanConvergenceAndRollback._make_stub_bin(stub_dir, ["rg", "uv"])  # fd missing
+            marker = root / "uninstall_fail_once.flag"
+            marker.write_text("1", encoding="utf-8")
+            bin_ps = str(stub_dir).replace("'", "''")
+            mk_ps = str(marker).replace("'", "''")
+            is_win_ps = "$true" if os.name == "nt" else "$false"
+            self._write_winget_ps1(
+                stub_dir,
+                "\n".join([
+                    "$action = if ($args.Count -gt 0) { [string]$args[0] } else { '' }",
+                    "$pkg = ''",
+                    "for ($i = 0; $i -lt $args.Count; $i++) { if ($args[$i] -eq '--id' -and $i + 1 -lt $args.Count) { $pkg = [string]$args[$i + 1] } }",
+                    "$tool = switch ($pkg) { 'sharkdp.fd' { 'fd' } 'BurntSushi.ripgrep.MSVC' { 'rg' } 'astral-sh.uv' { 'uv' } default { '' } }",
+                    f"$fdTarget = if ({is_win_ps}) {{ Join-Path '{bin_ps}' ($tool + '.cmd') }} else {{ Join-Path '{bin_ps}' $tool }}",
+                    "if ($action -eq 'install' -and $tool) {",
+                    f"  if ({is_win_ps}) {{ [System.IO.File]::WriteAllText($fdTarget, ('@echo ' + $tool + ' 1.0.0' + \"`r`n\"), [System.Text.Encoding]::ASCII) }}",
+                    "  else { [System.IO.File]::WriteAllText($fdTarget, (\"#!/bin/sh`necho '\" + $tool + \" 1.0.0'`n\"), (New-Object System.Text.UTF8Encoding($false))); chmod +x $fdTarget }",
+                    "  exit 0",
+                    "}",
+                    "if ($action -eq 'uninstall' -and $tool) {",
+                    f"  if (Test-Path -LiteralPath '{mk_ps}') {{ Remove-Item -LiteralPath '{mk_ps}' -Force; exit 17 }}",
+                    "  if (Test-Path -LiteralPath $fdTarget) { Remove-Item -LiteralPath $fdTarget -Force }",
+                    "  exit 0",
+                    "}",
+                    "exit 0",
+                ]),
+            )
+            env = self._build_cli_env(ps_exe=ps_exe, fake_home=fake_home, stub_dir=stub_dir, git_cfg=git_cfg, user_env_file=env_file)
+            r_app = self._run_hf(["fix", "step2_search", "--apply", "--lang", "en"], env)
+            self.assertEqual(r_app.returncode, hf.EXIT_OK, f"{r_app.stdout}\n{r_app.stderr}")
+
+            # 1st undo: .ripgreprc + env restored & saved in state; uninstall fails with exit 17 -> overall EXIT_FAILED
+            r_u1 = self._run_hf(["undo", "step2_search", "--apply", "--lang", "en"], env)
+            self.assertEqual(r_u1.returncode, hf.EXIT_FAILED, f"1st undo must fail: {r_u1.stdout}\n{r_u1.stderr}")
+            self.assertEqual(rg_file.read_bytes(), rg_orig.encode("utf-8"), ".ripgreprc must already be restored on 1st undo")
+            st_mid = json.loads((fake_home / ".hf-state-step2_search.json").read_text(encoding="utf-8"))
+            self.assertFalse(st_mid["rg_cfg_mod"], "State must mark rg_cfg_mod=False after restoring .ripgreprc")
+            self.assertEqual(st_mid["installed_pkgs"], ["sharkdp.fd"])
+
+            # 2nd undo retry: skips already-done .ripgreprc, uninstalls fd, deletes state -> EXIT_OK!
+            r_u2 = self._run_hf(["undo", "step2_search", "--apply", "--lang", "en"], env)
+            self.assertEqual(r_u2.returncode, hf.EXIT_OK, f"2nd undo retry must succeed: {r_u2.stdout}\n{r_u2.stderr}")
+            self.assertFalse((fake_home / ".hf-state-step2_search.json").exists())
+            self.assertFalse((stub_dir / ("fd.cmd" if os.name == "nt" else "fd")).exists())
+
+        # (1b) User already manually uninstalled fd (winget uninstall exits -1978335212 / 0x8A150014) -> undo succeeds!
+        #      AND when .ripgreprc IS user-edited, undo STILL restores RIPGREP_CONFIG_PATH & uninstalls fd before failing!
+        with tempfile.TemporaryDirectory(prefix="hf_pr5_already_uninst_") as td:
+            root = Path(td)
+            fake_home, stub_dir = root / "home", root / "bin"
+            fake_home.mkdir()
+            git_cfg = root / "gitconfig"
+            git_cfg.write_text("", encoding="utf-8")
+            env_file = root / "user_env.json"
+            rg_orig = "# user orig\n--hidden\n"
+            rg_file = fake_home / ".ripgreprc"
+            rg_file.write_bytes(rg_orig.encode("utf-8"))
+            TestPlanConvergenceAndRollback._make_stub_bin(stub_dir, ["rg", "uv"])
+            bin_ps = str(stub_dir).replace("'", "''")
+            is_win_ps = "$true" if os.name == "nt" else "$false"
+            self._write_winget_ps1(
+                stub_dir,
+                "\n".join([
+                    "$action = if ($args.Count -gt 0) { [string]$args[0] } else { '' }",
+                    f"$fdTarget = if ({is_win_ps}) {{ Join-Path '{bin_ps}' 'fd.cmd' }} else {{ Join-Path '{bin_ps}' 'fd' }}",
+                    "if ($action -eq 'install') {",
+                    f"  if ({is_win_ps}) {{ [System.IO.File]::WriteAllText($fdTarget, \"@echo fd 1.0.0`r`n\", [System.Text.Encoding]::ASCII) }}",
+                    "  else { [System.IO.File]::WriteAllText($fdTarget, \"#!/bin/sh`necho 'fd 1.0.0'`n\", (New-Object System.Text.UTF8Encoding($false))); chmod +x $fdTarget }",
+                    "  exit 0",
+                    "}",
+                    "if ($action -eq 'uninstall') { exit -1978335212 }",
+                    "exit 0",
+                ]),
+            )
+            env = self._build_cli_env(ps_exe=ps_exe, fake_home=fake_home, stub_dir=stub_dir, git_cfg=git_cfg, user_env_file=env_file)
+            self.assertEqual(self._run_hf(["fix", "step2_search", "--apply", "--lang", "en"], env).returncode, hf.EXIT_OK)
+            # Simulate user manually editing .ripgreprc AND manually uninstalling fd
+            rg_file.write_text(rg_file.read_text(encoding="utf-8") + "--follow\n", encoding="utf-8")
+            r_part = self._run_hf(["undo", "step2_search", "--apply", "--lang", "en"], env)
+            self.assertEqual(r_part.returncode, hf.EXIT_FAILED)
+            self.assertIn("ROLLBACK_ABORTED_MODIFIED_FILE", r_part.stderr)
+            # Even though .ripgreprc was skipped, env & already-uninstalled fd (-1978335212) MUST already be completed in state!
+            st_rem = json.loads((fake_home / ".hf-state-step2_search.json").read_text(encoding="utf-8"))
+            self.assertTrue(st_rem["rg_cfg_mod"])
+            self.assertFalse(st_rem["rg_env_proc_mod"])
+            self.assertEqual(st_rem["installed_pkgs"], [], "winget exit -1978335212 must clear installed_pkgs")
+            self.assertIsNone(json.loads(env_file.read_text(encoding="utf-8")).get("RIPGREP_CONFIG_PATH"))
+
+        # (1c) User already manually deleted a git key -> git config --unset returns 5 -> undo succeeds!
+        with tempfile.TemporaryDirectory(prefix="hf_pr5_git_unset5_") as td:
+            root = Path(td)
+            fake_home, stub_dir = root / "home", root / "bin"
+            fake_home.mkdir()
+            git_cfg = root / "gitconfig"
+            git_cfg.write_text("", encoding="utf-8")
+            env_file = root / "user_env.json"
+            TestPlanConvergenceAndRollback._make_stub_bin(stub_dir, ["rg", "fd", "uv"])
+            env = self._build_cli_env(ps_exe=ps_exe, fake_home=fake_home, stub_dir=stub_dir, git_cfg=git_cfg, user_env_file=env_file)
+            self.assertEqual(self._run_hf(["fix", "step3_encoding_git", "--apply", "--lang", "en"], env).returncode, hf.EXIT_OK)
+            # User manually unsets core.quotepath before undo
+            p_un = subprocess.run(["git", "config", "--global", "--unset", "core.quotepath"], env=env, capture_output=True)
+            self.assertEqual(p_un.returncode, 0)
+            r_u = self._run_hf(["undo", "step3_encoding_git", "--apply", "--lang", "en"], env)
+            self.assertEqual(r_u.returncode, hf.EXIT_OK, f"undo with already-unset git key failed:\n{r_u.stdout}\n{r_u.stderr}")
+            self.assertEqual(self._git_list(env), [])
+            self.assertFalse((fake_home / ".hf-state-step3_encoding_git.json").exists())
+
+    def test_winget_already_installed_codes_reg_path_lookup_and_env_expansion(self) -> None:
+        """PR 5 Item 2: winget -1978335189 / -1978335135 continue without adding installed_pkgs; %VAR% expansion; fresh registry PATH lookup in fix ONLY (check unchanged); >=15m timeout."""
+        ps_exe = self._find_ps_exe()
+        if not ps_exe:
+            self.skipTest("No pwsh/powershell executable available")
+        self.assertGreaterEqual(hf.INSTALL_TIMEOUT_SEC, 900)
+
+        with tempfile.TemporaryDirectory(prefix="hf_pr5_winget_installed_") as td:
+            root = Path(td)
+            fake_home, stub_dir, reg_bin, target_repo = root / "home", root / "bin", root / "home" / "reg_only_bin", root / "proj"
+            fake_home.mkdir()
+            reg_bin.mkdir()
+            target_repo.mkdir()
+            git_cfg = root / "gitconfig"
+            git_cfg.write_text("", encoding="utf-8")
+            env_file = root / "user_env.json"
+            TestPlanConvergenceAndRollback._make_stub_bin(stub_dir, ["rg"])  # fd & uv missing from process PATH
+            # Put fd ONLY inside %USERPROFILE%\reg_only_bin (NOT in process PATH)
+            if os.name == "nt":
+                (reg_bin / "fd.cmd").write_text("@echo fd 1.0.0\r\n", encoding="ascii")
+            else:
+                fp = reg_bin / "fd"
+                fp.write_text("#!/bin/sh\necho 'fd 1.0.0'\n", encoding="utf-8")
+                fp.chmod(0o755)
+            # winget.ps1 returns -1978335189 for fd and -1978335135 for uv (full 32-bit signed int on Windows & Linux pwsh!)
+            self._write_winget_ps1(
+                stub_dir,
+                "\n".join([
+                    "$action = if ($args.Count -gt 0) { [string]$args[0] } else { '' }",
+                    "$pkg = ''",
+                    "for ($i = 0; $i -lt $args.Count; $i++) { if ($args[$i] -eq '--id' -and $i + 1 -lt $args.Count) { $pkg = [string]$args[$i + 1] } }",
+                    "if ($action -eq 'install') {",
+                    "  if ($pkg -eq 'sharkdp.fd') { exit -1978335189 }",
+                    "  if ($pkg -eq 'astral-sh.uv') { exit -1978335135 }",
+                    "}",
+                    "if ($action -eq 'uninstall') { exit 99 }",
+                    "exit 0",
+                ]),
+            )
+            env = self._build_cli_env(ps_exe=ps_exe, fake_home=fake_home, stub_dir=stub_dir, git_cfg=git_cfg, user_env_file=env_file)
+
+            # (2a) Apply step2_search when winget returns -1978335189 -> must NOT fail, must write .ripgreprc, must NOT add fd to installed_pkgs!
+            r_s2 = self._run_hf(["fix", "step2_search", "--apply", "--lang", "en", "--json"], env)
+            self.assertIn(r_s2.returncode, (hf.EXIT_OK, hf.EXIT_APPLIED_PENDING), f"step2 failed on -1978335189:\n{r_s2.stdout}\n{r_s2.stderr}")
+            self.assertTrue((fake_home / ".ripgreprc").is_file(), ".ripgreprc must still be created when winget returns -1978335189")
+            st2 = json.loads((fake_home / ".hf-state-step2_search.json").read_text(encoding="utf-8"))
+            self.assertEqual(st2["installed_pkgs"], [], "-1978335189 must NOT record fd in installed_pkgs")
+            # Undo must NOT call winget uninstall (which would exit 99!)
+            r_u2 = self._run_hf(["undo", "step2_search", "--apply", "--lang", "en"], env)
+            self.assertEqual(r_u2.returncode, hf.EXIT_OK, f"undo must not uninstall pre-existing fd:\n{r_u2.stdout}\n{r_u2.stderr}")
+
+            # (2b) Apply step4_uv_rules when winget returns -1978335135 -> must NOT fail, must create AGENTS.md & UV_CACHE_DIR, installed_pkgs=[]
+            r_s4 = self._run_hf(["fix", "step4_uv_rules", "--apply", "--target-repo", str(target_repo), "--lang", "en", "--json"], env)
+            self.assertIn(r_s4.returncode, (hf.EXIT_OK, hf.EXIT_APPLIED_PENDING), f"step4 failed on -1978335135:\n{r_s4.stdout}\n{r_s4.stderr}")
+            self.assertTrue((target_repo / "AGENTS.md").is_file())
+            st4 = json.loads((fake_home / ".hf-state-step4_uv_rules.json").read_text(encoding="utf-8"))
+            self.assertEqual(st4["installed_pkgs"], [], "-1978335135 must NOT record uv in installed_pkgs")
+            r_u4 = self._run_hf(["undo", "step4_uv_rules", "--apply", "--lang", "en"], env)
+            self.assertEqual(r_u4.returncode, hf.EXIT_OK, f"undo must not uninstall pre-existing uv:\n{r_u4.stdout}\n{r_u4.stderr}")
+
+            # (2c) %USERPROFILE% expansion + fresh registry PATH lookup in `fix` ONLY (`check` stays False!)
+            (fake_home / ".ripgreprc").write_text("--max-columns=150\n", encoding="utf-8")
+            env_file.write_text(
+                json.dumps({
+                    "Path": "%USERPROFILE%/reg_only_bin" if os.name != "nt" else "%USERPROFILE%\\reg_only_bin",
+                    "RIPGREP_CONFIG_PATH": "%USERPROFILE%/.ripgreprc" if os.name != "nt" else "%USERPROFILE%\\.ripgreprc",
+                }),
+                encoding="utf-8",
+            )
+            r_chk = self._run_hf(["check", "--lang", "en", "--json"], env)
+            self.assertEqual(r_chk.returncode, 0, r_chk.stderr)
+            chk_s2 = json.loads(r_chk.stdout)["audit_snapshot"]["steps"]["step2_search"]
+            self.assertFalse(chk_s2["fd_found"], "`check` must NOT alter process-PATH fd_found result")
+            self.assertTrue(chk_s2["ripgreprc_max_columns"], "%USERPROFILE% in RIPGREP_CONFIG_PATH must expand cleanly")
+
+            r_fix = self._run_hf(["fix", "--lang", "en", "--json"], env)
+            self.assertEqual(r_fix.returncode, 0, r_fix.stderr)
+            fix_doc = json.loads(r_fix.stdout)
+            self.assertNotIn("step2_search", [it["id"] for it in fix_doc["items"]], "`fix` must treat fd found in fresh registry PATH as installed")
+            self.assertIn("fd", fix_doc.get("reopen_required_tools", []))
+            self.assertTrue(fix_doc.get("reopen_notice"))
+
+    def test_preview_exact_changes_tier_independent_id_target_repo_and_part2_ux(self) -> None:
+        """PR 5 Items 3, 4 & Part II (exit code 4, check --strict/--live --out warnings, pwsh fallback, step4 GEMINI split hint)."""
+        ps_exe = self._find_ps_exe()
+        if not ps_exe:
+            self.skipTest("No pwsh/powershell executable available")
+        self.assertEqual(hf.EXIT_APPLIED_PENDING, 4)
+
+        with tempfile.TemporaryDirectory(prefix="hf_pr5_ux_") as td:
+            root = Path(td)
+            fake_home, stub_dir, proj_empty, proj_gemini = root / "home", root / "bin", root / "proj_empty", root / "proj_gemini"
+            fake_home.mkdir()
+            proj_empty.mkdir()
+            proj_gemini.mkdir()
+            (proj_gemini / "GEMINI.md").write_text("# existing gemini rules\n", encoding="utf-8")
+            git_cfg = root / "gitconfig"
+            git_cfg.write_text("", encoding="utf-8")
+            env_file = root / "user_env.json"
+            env_file.write_text(json.dumps({"UV_CACHE_DIR": str(root / "uvc")}), encoding="utf-8")
+            TestPlanConvergenceAndRollback._make_stub_bin(stub_dir, ["rg", "fd", "uv"])
+            env = self._build_cli_env(ps_exe=ps_exe, fake_home=fake_home, stub_dir=stub_dir, git_cfg=git_cfg, user_env_file=env_file)
+
+            # Item 3: preview lists exact full path of new AGENTS.md and OMITS already-compliant uv & UV_CACHE_DIR
+            r_prev = self._run_hf(["fix", "step4_uv_rules", "--target-repo", str(proj_empty), "--lang", "en", "--json"], env)
+            self.assertEqual(r_prev.returncode, 0, r_prev.stderr)
+            prev_doc = json.loads(r_prev.stdout)
+            self.assertIn(str(proj_empty / "AGENTS.md"), prev_doc["changes"])
+            self.assertNotIn("install uv", prev_doc["changes"].lower())
+            self.assertNotIn("UV_CACHE_DIR", prev_doc["changes"])
+
+            # Item 4a: `fix <id> --tier <other>` MUST NOT falsely report already_compliant
+            r_tier = self._run_hf(["fix", "step3_encoding_git", "--tier", "admin", "--lang", "en", "--json"], env)
+            self.assertEqual(r_tier.returncode, 0, r_tier.stderr)
+            tier_doc = json.loads(r_tier.stdout)
+            self.assertEqual(tier_doc.get("mode"), "preview")
+            self.assertNotEqual(tier_doc.get("status"), "already_compliant")
+
+            # Item 4b: `fix --target-repo X` list table includes `--target-repo` in Next Command column;
+            #          `fix step4_uv_rules` WITHOUT `--target-repo` explicitly notes project rules were not checked
+            r_list_tr = self._run_hf(["fix", "--target-repo", str(proj_empty), "--lang", "en"], env)
+            self.assertEqual(r_list_tr.returncode, 0, r_list_tr.stderr)
+            self.assertIn("--target-repo", r_list_tr.stdout)
+            r_s4_no_tr = self._run_hf(["fix", "step4_uv_rules", "--lang", "en"], env)
+            self.assertEqual(r_s4_no_tr.returncode, 0, r_s4_no_tr.stderr)
+            self.assertIn("--target-repo", r_s4_no_tr.stdout)
+            self.assertIn("not checked", r_s4_no_tr.stdout.lower())
+
+            # Part II-2: check --strict without --live warns; check --live --out warns and does NOT write file
+            r_cs = self._run_hf(["check", "--strict", "--lang", "en"], env)
+            self.assertEqual(r_cs.returncode, 0)
+            self.assertIn("--strict", r_cs.stderr)
+            out_file = root / "should_not_exist.json"
+            r_clo = self._run_hf(["check", "--live", "--out", str(out_file), "--lang", "en"], env)
+            self.assertIn("--out", r_clo.stderr)
+            self.assertFalse(out_file.exists(), "check --live --out must not write file")
+
+            # Part II-4: GEMINI.md refusal prints concise split hint (<1500 B), NOT ~4 KB script dump
+            r_gem = self._run_hf(["fix", "step4_uv_rules", "--apply", "--target-repo", str(proj_gemini), "--lang", "en"], env)
+            self.assertEqual(r_gem.returncode, hf.EXIT_REFUSED)
+            self.assertIn("--target-repo", r_gem.stderr)
+            self.assertLess(len(r_gem.stderr.encode("utf-8")), 1500, "Refusal must NOT dump ~4 KB script body")
+
+            # Part II-3: broken `pwsh` launcher falls back automatically to `powershell.exe` on Windows
+            if os.name == "nt" and shutil.which("powershell.exe"):
+                broken_dir = root / "broken_pwsh"
+                broken_dir.mkdir()
+                (broken_dir / "pwsh.cmd").write_text("@echo broken pwsh launch 1>&2\r\n@exit /b 127\r\n", encoding="ascii")
+                ps5_dir = str(Path(shutil.which("powershell.exe")).resolve().parent)
+                fb_env = dict(env)
+                fb_env.pop("HF_POWERSHELL_EXE", None)
+                fb_env["PATH"] = os.pathsep.join([str(broken_dir), ps5_dir, env["PATH"]])
+                p_fb = subprocess.run(
+                    [sys.executable, "-B", "-X", "utf8", "-c", "import sys; sys.path.insert(0,'scripts'); import hf; rc,o,e = hf._run_ps_script(\"Write-Output 'FALLBACK_OK'\"); print(f'RC={rc} OUT={o}'); sys.exit(rc)"],
+                    cwd=REPO_ROOT, env=fb_env, capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(p_fb.returncode, 0, f"pwsh->powershell.exe fallback failed: {p_fb.stdout}\n{p_fb.stderr}")
+                self.assertIn("FALLBACK_OK", p_fb.stdout)
+
+    def test_legacy_reconcile_state_without_post_hashes_saves_pre_undo_copy(self) -> None:
+        """PR 5 Item 5: legacy reconcile state lacking post_* hashes MUST copy current file to .hf-pre-undo and tell user before restoring."""
+        ps_exe = self._find_ps_exe()
+        if not ps_exe:
+            self.skipTest("No pwsh/powershell executable available")
+
+        with tempfile.TemporaryDirectory(prefix="hf_pr5_legacy_rec_") as td:
+            root = Path(td)
+            fake_home, stub_dir = root / "home", root / "bin"
+            fake_home.mkdir()
+            git_cfg = root / "gitconfig"
+            git_cfg.write_text("", encoding="utf-8")
+            env_file = root / "user_env.json"
+            TestPlanConvergenceAndRollback._make_stub_bin(stub_dir, ["rg", "fd", "uv"])
+
+            wsl_file = fake_home / ".wslconfig"
+            wsl_bak = fake_home / ".wslconfig.hf-bak"
+            wsl_bak_bytes = b"[wsl2]\nmemory=4GB\nlocalhostForwarding=true\n"
+            wsl_user_edited = b"[wsl2]\nmemory=12GB\n# user custom after apply\nlocalhostForwarding=false\n"
+            wsl_bak.write_bytes(wsl_bak_bytes)
+            wsl_file.write_bytes(wsl_user_edited)
+            # Legacy state file WITHOUT post_existed or post_sha256
+            (fake_home / ".hf-state-reconcile_user_drifts.json").write_text(
+                json.dumps({"tracked": [{"path": str(wsl_file), "existed": True, "bak": str(wsl_bak)}], "bak_dir": ""}),
+                encoding="utf-8",
+            )
+            env = self._build_cli_env(ps_exe=ps_exe, fake_home=fake_home, stub_dir=stub_dir, git_cfg=git_cfg, user_env_file=env_file)
+            r_u = self._run_hf(["undo", "reconcile_user_drifts", "--apply", "--lang", "en"], env)
+            self.assertEqual(r_u.returncode, hf.EXIT_OK, f"{r_u.stdout}\n{r_u.stderr}")
+            self.assertEqual(wsl_file.read_bytes(), wsl_bak_bytes, ".wslconfig must be restored from backup")
+            pre_undo_file = fake_home / ".wslconfig.hf-pre-undo"
+            self.assertTrue(pre_undo_file.is_file(), "Current user-edited .wslconfig must be saved to .hf-pre-undo before restoring")
+            self.assertEqual(pre_undo_file.read_bytes(), wsl_user_edited)
+            self.assertIn(".wslconfig.hf-pre-undo", r_u.stdout, "Undo output must tell user where current file was saved")
+
+    def test_fix_midway_failure_persists_rollback_state_for_undo(self) -> None:
+        """PR 5 Item 6: when step3 fails on the 3rd git key, try/finally still saves the first 2 modified keys so undo reverts them cleanly."""
+        ps_exe = self._find_ps_exe()
+        if not ps_exe:
+            self.skipTest("No pwsh/powershell executable available")
+        real_git = shutil.which("git")
+        if not real_git:
+            self.skipTest("git not available")
+
+        with tempfile.TemporaryDirectory(prefix="hf_pr5_midfail_") as td:
+            root = Path(td)
+            fake_home, stub_dir, fail_bin = root / "home", root / "bin", root / "fail_bin"
+            fake_home.mkdir()
+            fail_bin.mkdir()
+            git_cfg = root / "gitconfig"
+            git_cfg.write_text("[user]\n\tname = Bob\n", encoding="utf-8")
+            env_file = root / "user_env.json"
+            TestPlanConvergenceAndRollback._make_stub_bin(stub_dir, ["rg", "fd", "uv"])
+
+            # Wrapper `git` that fails with exit 19 when writing `core.longpaths` (the 3rd key in step3_encoding_git)
+            if os.name == "nt":
+                (fail_bin / "git.cmd").write_text(
+                    f"@echo off\r\nif /I \"%3\"==\"core.longpaths\" (\r\n  echo simulated git write failure 1>&2\r\n  exit /b 19\r\n)\r\n\"{real_git}\" %*\r\n",
+                    encoding="ascii",
+                )
+            else:
+                gp = fail_bin / "git"
+                gp.write_text(
+                    f"#!/bin/sh\nif [ \"$3\" = \"core.longpaths\" ]; then echo 'simulated git write failure' >&2; exit 19; fi\nexec \"{real_git}\" \"$@\"\n",
+                    encoding="utf-8",
+                )
+                gp.chmod(0o755)
+
+            env_real = self._build_cli_env(ps_exe=ps_exe, fake_home=fake_home, stub_dir=stub_dir, git_cfg=git_cfg, user_env_file=env_file)
+            before_git = self._git_list(env_real)
+            env_fail = dict(env_real)
+            env_fail["PATH"] = str(fail_bin) + os.pathsep + env_real["PATH"]
+
+            r_fail = self._run_hf(["fix", "step3_encoding_git", "--apply", "--lang", "en"], env_fail)
+            self.assertEqual(r_fail.returncode, hf.EXIT_FAILED, f"step3 must fail on 3rd git key: {r_fail.stdout}\n{r_fail.stderr}")
+            st_file = fake_home / ".hf-state-step3_encoding_git.json"
+            self.assertTrue(st_file.is_file(), "Mid-way failure MUST persist .hf-state-step3_encoding_git.json via finally")
+            st_doc = json.loads(st_file.read_text(encoding="utf-8"))
+            saved_keys = {g["key"] for g in st_doc.get("changed_git", [])}
+            self.assertEqual(saved_keys, {"core.fscache", "core.untrackedCache"}, f"Expected first 2 keys saved, got {saved_keys}")
+
+            # `undo` must list step3_encoding_git and cleanly revert the 2 keys written before failure!
+            r_ulist = self._run_hf(["undo", "--lang", "en", "--json"], env_real)
+            self.assertIn("step3_encoding_git", [i["id"] for i in json.loads(r_ulist.stdout)["items"]])
+            r_u = self._run_hf(["undo", "step3_encoding_git", "--apply", "--lang", "en"], env_real)
+            self.assertEqual(r_u.returncode, hf.EXIT_OK, f"{r_u.stdout}\n{r_u.stderr}")
+            self.assertEqual(self._git_list(env_real), before_git)
+            self.assertFalse(st_file.exists())
+
 
 class TestUsageBaselineE2E(unittest.TestCase):
     """Verify read-only CC Switch telemetry aggregation, WAL zero-side-effect reads, date-split pricing, and Codex image exclusion."""

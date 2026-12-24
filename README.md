@@ -16,8 +16,8 @@ python -B -X utf8 scripts/hf.py check --lang zh --target-repo <你的项目目�
 
 # 2. 列出待办（<3 KB，不打脚本）→ 预览单项（加 --show 看完整脚本）→ 确认后再执行单项
 python -B -X utf8 scripts/hf.py fix --lang zh --target-repo <你的项目目录>
-python -B -X utf8 scripts/hf.py fix <id> --lang zh
-python -B -X utf8 scripts/hf.py fix <id> --apply --lang zh
+python -B -X utf8 scripts/hf.py fix <id> --lang zh --target-repo <你的项目目录>
+python -B -X utf8 scripts/hf.py fix <id> --apply --lang zh --target-repo <你的项目目录>
 
 # 3. 列出可回滚状态（不依赖 plan 或 --target-repo）→ 预览 → 执行回滚
 python -B -X utf8 scripts/hf.py undo --lang zh

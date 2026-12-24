@@ -16,8 +16,8 @@ python -B -X utf8 scripts/hf.py check --lang en --target-repo <YOUR_PROJECT_DIR>
 
 # 2. List pending items (<3 KB, no scripts) -> preview one (--show for full script) -> apply approved item
 python -B -X utf8 scripts/hf.py fix --lang en --target-repo <YOUR_PROJECT_DIR>
-python -B -X utf8 scripts/hf.py fix <id> --lang en
-python -B -X utf8 scripts/hf.py fix <id> --apply --lang en
+python -B -X utf8 scripts/hf.py fix <id> --lang en --target-repo <YOUR_PROJECT_DIR>
+python -B -X utf8 scripts/hf.py fix <id> --apply --lang en --target-repo <YOUR_PROJECT_DIR>
 
 # 3. List rollbackable states (works without plan or --target-repo) -> preview -> undo
 python -B -X utf8 scripts/hf.py undo --lang en

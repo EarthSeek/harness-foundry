@@ -652,7 +652,7 @@ class TestUnifiedThreeStageCli(unittest.TestCase):
         self.assertIn("k='core.fscache';v='true'", by_id["step3_encoding_git"]["apply_cmd"])
         self.assertIn("git config --global $p.k $p.v", by_id["step3_encoding_git"]["apply_cmd"])
         self.assertNotIn("core.fsmonitor", by_id["step3_encoding_git"]["apply_cmd"])
-        self.assertIn("Remove-Item ('Env:' + $e.key)", by_id["step3_encoding_git"]["rollback"])
+        self.assertIn("Remove-Item ('Env:' + $ek)", by_id["step3_encoding_git"]["rollback"])
 
         # 2b. Step 2 MUST back up & append to existing .ripgreprc without overwriting, and clear session $env: on rollback
         self.assertIn(".hf-bak", by_id["step2_search"]["apply_cmd"])

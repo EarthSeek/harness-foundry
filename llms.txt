@@ -15,10 +15,10 @@ Use separate commands (never `&&` in Windows PowerShell 5.1) and pass `-B -X utf
    - Add `--live` (and `--strict`) for non-mutating local verify (`diagnose` / `verify` remain aliases).
 3. **`fix` (List -> Preview -> Approved Single-Item Apply)**:
    - List pending (<3 KB, no scripts): `python -B -X utf8 scripts/hf.py fix --lang <zh|en> --target-repo <USER_PROJECT_DIR>`
-   - Preview one (zero writes; `--show` prints script): `python -B -X utf8 scripts/hf.py fix <id> --lang <zh|en>`
+   - Preview one (zero writes; `--show` prints script): `python -B -X utf8 scripts/hf.py fix <id> --lang <zh|en> --target-repo <USER_PROJECT_DIR>`
    - **STOP and ask first. ONLY pass `--apply` after the user explicitly approves that specific `<id>`**:
-     `python -B -X utf8 scripts/hf.py fix <id> --apply --lang <zh|en>`
-   - Exit codes: `0` done, `2` applied/still pending (reopen terminal/Agent), `3` refused (admin/manual or missing `<id>`), `1` failed. (`plan` remains an alias.)
+     `python -B -X utf8 scripts/hf.py fix <id> --apply --lang <zh|en> --target-repo <USER_PROJECT_DIR>`
+   - Exit codes: `0` done, `4` applied/still pending (reopen terminal/Agent), `3` refused (admin/manual or missing `<id>`), `1` failed (`2` reserved for CLI arg errors; `plan` remains an alias).
 4. **`undo` (Independent Rollback via `~/.hf-state-*.json`)**:
    - `undo --lang <zh|en>`, `undo <id>`, `undo <id> --apply` (no `plan` or `--target-repo` needed; SHA-256 edit guard).
 

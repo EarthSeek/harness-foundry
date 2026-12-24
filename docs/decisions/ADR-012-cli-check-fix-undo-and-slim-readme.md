@@ -18,8 +18,8 @@
    - **`fix`**：
      - `fix`（无 `<id>`）：仅输出精简待办清单（含 `id`、作用、会改什么、是否需管理员、下一条命令），**不打印脚本正文且总输出不超过 3 KB**；
      - `fix <id>`：零写入预览该项，加 `--show` 才打印完整脚本；
-     - `fix <id> --apply`：强制指定单个 `<id>`（不提供全部执行），对需管理员或需人工确认的项一律拒绝（退出码 `3`）；可执行项直接复用既有 `apply_cmd` 通过带 BOM 的 UTF-8 临时 `.ps1` 执行（兼容 Windows PowerShell 5.1 与中文路径，执行后删除），外部命令（如 `winget`/`git`/`reconcile.py`）非零必报失败（退出码 `1`）；执行后读取最新用户级环境变量复查并提示重开终端/Agent，用独立退出码区分「已完成 `0` / 已执行但仍有待办 `2` / 拒绝执行 `3` / 执行失败 `1`」。
-   - **`undo`**：直接扫描 `~/.hf-state-*.json` 列出可回滚项（兼容旧版状态文件，不依赖 `plan` 是否仍列出该项，也不要求再传 `--target-repo`）；支持 `undo <id>` 预览（`--show` 看脚本）与 `undo <id> --apply` 执行；将回滚脚本提取为独立函数 `build_rollback_script(step_id)` 供 `plan` 与 `undo` 共用。
+     - `fix <id> --apply`：强制指定单个 `<id>`（不提供全部执行），按 `<id>` 查找不受 `--tier` 限制；对需管理员或需人工确认的项一律拒绝（退出码 `3`；项目含 `GEMINI.md`/`CODEBUDDY.md` 时提示去掉 `--target-repo` 单独处理 `uv` 而不倾倒脚本）；可执行项直接复用既有 `apply_cmd`（`try/finally` 保证中途失败仍落盘可回滚状态；`winget install` 返回 `-1978335189`/`-1978335135` 按已安装继续且不加入 `installed_pkgs`；安装/卸载类超时放宽至 16 分钟；`pwsh` 启动失败自动回退 `powershell.exe`），通过带 BOM 的 UTF-8 临时 `.ps1` 执行并删除，复查读取展开 `%VAR%` 后的最新用户级环境变量与注册表 PATH，用独立退出码区分「已完成 `0` / 已执行但仍有待办 `4`（避开参数错误 `2`） / 拒绝执行 `3` / 执行失败 `1`」。
+   - **`undo`**：直接扫描 `~/.hf-state-*.json` 列出可回滚项（兼容旧版状态文件，不依赖 `plan` 是否仍列出该项，也不要求再传 `--target-repo`）；支持 `undo <id>` 预览（`--show` 看脚本）与 `undo <id> --apply` 执行；将回滚脚本提取为独立函数 `build_rollback_script(step_id)` 供 `plan` 与 `undo` 共用。回滚支持断点重试与幂等目标状态（`git config --unset` 退出 `5`、`winget uninstall` 退出 `-1978335212` 均算成功），每还原一项即更新状态文件，单项失败或因用户修改跳过时继续还原其余项并最后汇总报错；无 `post_*` 哈希的旧 `reconcile` 状态文件先将当前文件另存 `.hf-pre-undo` 并提示路径后再还原。
 2. **修复三项回滚边界细节**：
    - 无状态文件但磁盘已有 `.hf-bak` 时，为 `.ripgreprc` / `.wslconfig` / WorkBuddy `settings.json` 另选不冲突的新备份路径并写入状态文件，绝不复用或删除旧 `.hf-bak`；
    - 工具未实际改动过的文件，即使后续被用户编辑，回滚时静默跳过、不报错；
