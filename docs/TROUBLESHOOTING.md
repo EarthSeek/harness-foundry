@@ -1,7 +1,7 @@
 # Unified Symptom-First Troubleshooting Hub / 统一故障排查入口
 
 > **怎么用本页**：遇到报错、乱码、沙箱拒绝或性能突降时，直接按**报错关键词 / 症状**查表定位根因、最小修复与可逆回滚，无需通读长教程。
-> 想先一键体检？运行 `python -B -X utf8 scripts/hf.py diagnose --lang zh`（严格零写入）。
+> 想先一键体检？运行 `python -B -X utf8 scripts/hf.py check --lang zh`（严格零写入）。
 
 ---
 
@@ -31,6 +31,6 @@
 3. **沙箱拒绝访问优先判定为边界有效**：不要通过关闭 Defender、切换 `danger-full-access` 或扩大沙箱写权限来消除工具警告。
 4. **需要外部求助？** 运行两条严格零写入命令收集脱敏输出后，使用 [GitHub Issue 模板](https://github.com/EarthSeek/harness-foundry/issues/new/choose)：
    ```powershell
-   python -B -X utf8 scripts/hf.py diagnose --lang en
+   python -B -X utf8 scripts/hf.py check --lang en
    python -B -X utf8 scripts/reconcile.py --mode plan
    ```

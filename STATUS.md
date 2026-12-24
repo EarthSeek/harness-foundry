@@ -1,10 +1,10 @@
 # 项目当前状态与交接台账（Project Status & Handoff Log）
 
 - **最后更新**：2026-12-23
-- **当前分支 / 阶段**：PR 分支 `batch-b1/repo-pruning`（基于最新 `main` `7cc304b`）— **批次 B1 仓库删减与 `extras/` 拆分（待复核与合并，不改 `check/fix/undo` 与不重写 README）**
+- **当前分支 / 阶段**：PR 分支 `batch-b2/cli-and-readme`（基于最新 `main` `8150992`）— **批次 B2：精简主命令为 `check / fix / undo`、回滚边界修复与 README/`llms.txt` 瘦身（待复核与合并）**
 - **当前负责人**：Antigravity（Project Lead）
 - **历史归档**：`v2.5.0` 旧 `STATUS.md` 全文（含旧本机状态、完整里程碑表、待办与 Session 01–29）已完整无损归档至 [`docs/archive/STATUS_HISTORY.md`](docs/archive/STATUS_HISTORY.md)（本文件保持约 1 页以降低冷启动新输入 Token 开销）
-- **公开仓库**：[`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)（`main` 当前 `7cc304b`；`research/raw/` 4 份原档 SHA-256 锁定未动）
+- **公开仓库**：[`EarthSeek/harness-foundry`](https://github.com/EarthSeek/harness-foundry)（`main` 当前 `8150992`；`research/raw/` 4 份原档 SHA-256 锁定未动）
 
 ---
 
@@ -17,20 +17,25 @@
 | **v1.0–v2.5** | 声明式收敛器 `reconcile.py`、零跳过双 OS OS-沙箱 CI、`hf.py` 三阶段接口与三大分层中枢 | `Done` | [`docs/AUTOMATION_AND_STANDARDS.md`](docs/AUTOMATION_AND_STANDARDS.md) · [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) |
 | **Batch A PR (#1)** | 只读 CC Switch 用量基线、`hf.py`/`audit.py` Plan 0 收敛闭环、A/B & RTK 纠偏、文档减负 | `Merged (a07e59e)` | [`scripts/usage_baseline.py`](scripts/usage_baseline.py) · [`scripts/hf.py`](scripts/hf.py) |
 | **EXP-02 PR (#2)** | Codex `tool_output_token_limit` 离线回放与决策（全部历史 `14.66%` 达门槛，`2026-12-07` 之后 `3.97%` / 约 `$9/月`，不启动第二步并保持默认） | `Merged (7cc304b)` | [`bench/replay_codex_tool_limit.py`](bench/replay_codex_tool_limit.py) · [`ADR-010`](docs/decisions/ADR-010-exp02-codex-tool-output-token-limit.md) |
-| **Batch B1 PR (#3)** | 仓库删减：Hyper-V Home 与 Sentinel/Prewarmer 迁入 `extras/`、删除文本后端与多余可视化/10 张 SVG、明晰 `C:\Tools\bin` 按需定位、修复 `reconcile_user_drifts` 逐文件 SHA-256 回滚 | `In Review` | [`ADR-011`](docs/decisions/ADR-011-batch-b1-repository-pruning-and-extras-split.md) · [`extras/hyperv-home/`](extras/hyperv-home/README.md) · [`extras/wsl-agy/`](extras/wsl-agy/README.md) |
+| **Batch B1 PR (#4)** | 仓库删减：Hyper-V Home 与 Sentinel/Prewarmer 迁入 `extras/`、删除文本后端与多余可视化/10 张 SVG、明晰 `C:\Tools\bin` 按需定位、修复 `reconcile_user_drifts` 逐文件 SHA-256 回滚 | `Merged (8150992)` | [`ADR-011`](docs/decisions/ADR-011-batch-b1-repository-pruning-and-extras-split.md) · [`extras/hyperv-home/`](extras/hyperv-home/README.md) · [`extras/wsl-agy/`](extras/wsl-agy/README.md) |
+| **Batch B2 PR** | 主入口精简为 `check / fix / undo`（保留别名）、三项回滚边界修复、README（`<=6 KB`）与 `llms.txt`（`<=3.5 KB`）瘦身并外置中英文详细指南、PS 5.1 + pwsh 7 双 Shell CI 实跑 | `In Review` | [`ADR-012`](docs/decisions/ADR-012-cli-check-fix-undo-and-slim-readme.md) · [`docs/OPTIMIZATION_GUIDE.md`](docs/OPTIMIZATION_GUIDE.md) |
 
 ---
 
 ## 2. 当前开放议题（Open Items）
 
-1. **[Batch B1 PR Review]** 待复核并合并 Batch B1 PR #3；同时待 Tyler 决定是否手动将本机计划任务 `HarnessFoundry-Sentinel` 改指 `extras/wsl-agy/sentinel.py`（当前已保留 `scripts/sentinel.py` 零写转发脚本）。
-2. **[Batch B2 待立项]** 主 CLI 动词精简（`check / fix / undo`）与 README 重写。
-3. **[Batch C 可选实证]** Win11 `26100.9711` 下 Codex `MXC` vs `elevated` 5 次对照。
-4. **[User-Observed]** WorkBuddy / DSH Desktop 重启后交互验收；Claude Code 与 ZCode 运行态继续按被动审计原则保持由用户日常观察。
+1. **[Batch B2 PR Review]** 待复核并合并 Batch B2 PR；同时待 Tyler 决定是否手动将本机计划任务 `HarnessFoundry-Sentinel` 改指 `extras/wsl-agy/sentinel.py`（当前仍保留 `scripts/sentinel.py` 零写转发脚本）。
+2. **[Batch C 可选实证]** Win11 `26100.9711` 下 Codex `MXC` vs `elevated` 5 次对照。
+3. **[User-Observed]** WorkBuddy / DSH Desktop 重启后交互验收；Claude Code 与 ZCode 运行态继续按被动审计原则保持由用户日常观察。
 
 ---
 
 ## 3. 最近会话日志（完整历史见 [`docs/archive/STATUS_HISTORY.md`](docs/archive/STATUS_HISTORY.md)）
+
+### 2026-12-23 — Session 33（Batch B2：`check / fix / undo` 精简入口、回滚边界修复与首页瘦身）
+- **新三动词 CLI（保留 `diagnose / plan / verify` 兼容别名）**：[`scripts/hf.py`](scripts/hf.py) 新增 `check`（`--live` 等同本地验证，`--strict` 缺 `--live` 或 `--live --out` 均给提示）、`fix`（列表 `<=3 KB` 不打印脚本；`fix <id>` 按 ID 全局查找不受 `--tier` 限制并精确列出未达标变更与新建文件完整路径；`fix <id> --apply` 经 UTF-8-BOM 临时 `.ps1` 复用 `apply_cmd`、`try/finally` 落盘、`winget` 已安装码 `-1978335189`/`-1978335135` 按已安装继续且不记 `installed_pkgs`、安装超时 16 分钟、`pwsh` 启动失败回退 `powershell.exe`，复查展开 `%VAR%` 并额外核查注册表 PATH，退出码区分 `0` 已完成 / `4` 仍有待办 / `3` 拒绝 / `1` 失败；`GEMINI.md` 拒绝时给去 `--target-repo` 拆步提示）与 `undo`（独立扫 `~/.hf-state-*.json`，与 `plan` 共用 `build_rollback_script()`，支持增量落盘可重试回滚、`git --unset` 5 / `winget uninstall` `-1978335212` 幂等成功、单项失败/跳过继续还原其余部分、无 `post_*` 旧 `reconcile` 状态先另存 `.hf-pre-undo` 再还原）。
+- **三项回滚边界修复与二轮复核收口**：① 无状态文件但磁盘已有 `.hf-bak` 时（`.ripgreprc`/`.wslconfig`/WorkBuddy `settings.json`）另存新备份路径写进状态文件，旧 `.hf-bak` 不动；② 工具未改过的文件被用户后改时回滚静默跳过不报错；③ 先复现确认 `step4_uv_rules` 跨两项目只记首个 `AGENTS.md`，随后改为 `agents_created_list` 逐个记录并在 `undo` 时全部处理；④ PR #5 二轮复核收口 `step2_search` 回滚（不再在拒绝时永久写死 `rg_user_edited=true`，文件还原后清零 `rg_cfg_path`/`rg_cfg_existed` 防二次 `fix+undo` 误删用户自建 `.ripgreprc`），并同步修齐顶部退出码注释、`step3` 预览与 `--global` 同口径、家目录路径脱敏为 `%USERPROFILE%\...` 及不存在 `--target-repo` 前置报错。
+- **首页瘦身与详细指南外置**：[`README.md`](README.md) / [`README.en.md`](README.en.md) 均压至 `<=6 KB`、[`llms.txt`](llms.txt) 压至 `<=3.5 KB`（写明仅用户同意单项后才能加 `--apply`）；完整步骤说明、实证表、口径声明、七端表与步骤 5 对比图原样迁至 [`docs/OPTIMIZATION_GUIDE.md`](docs/OPTIMIZATION_GUIDE.md) / [`docs/OPTIMIZATION_GUIDE.en.md`](docs/OPTIMIZATION_GUIDE.en.md)；新增 [`ADR-012`](docs/decisions/ADR-012-cli-check-fix-undo-and-slim-readme.md) 并标注 `ADR-009` 取代项，CI 在 Windows 上用 `powershell.exe` 5.1 与 `pwsh` 7 各跑完整 `check → fix --apply → undo --apply` 并核验真实 `HKCU\Environment` 还原。
 
 ### 2026-12-23 — Session 32（Batch B1：仓库删减、`extras/` 拆分与 `reconcile_user_drifts` 回滚加固）
 - **Hyper-V Home 与 `hf.py verify` 瘦身**：Windows 家庭版 Hyper-V 探测与 `.bat` 生成器迁至独立 [`extras/hyperv-home/enable_hyperv_home.py`](extras/hyperv-home/enable_hyperv_home.py) + [`extras/hyperv-home/README.md`](extras/hyperv-home/README.md)（测试迁至 `extras/hyperv-home/tests/`）；删除只输出文本的 `windows-sandbox` 与 `wsl2-clone` 后端，`scripts/hf.py verify` 仅保留本地验证（传入已移除后端名时退出码 `2` 并指明去向）。

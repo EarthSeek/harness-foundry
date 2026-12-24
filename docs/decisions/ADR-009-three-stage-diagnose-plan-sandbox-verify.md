@@ -1,11 +1,13 @@
 # ADR-009: 统一三阶段产品形态（Diagnose → Plan / Dry-Run → Sandbox Verify）
 
-- **状态**：`Accepted`（**部分内容已于 2026-12-23 被 [`ADR-011`](./ADR-011-batch-b1-repository-pruning-and-extras-split.md) 取代**）
+- **状态**：`Accepted`（**部分内容已于 2026-12-23 分别被 [`ADR-011`](./ADR-011-batch-b1-repository-pruning-and-extras-split.md) 与 [`ADR-012`](./ADR-012-cli-check-fix-undo-and-slim-readme.md) 取代**）
 - **被 ADR-011 取代的部分**：
   - `verify` 中只输出文本/配置的 `wsl2-clone` 与 `windows-sandbox` 两个后端已删除；
   - Windows 家庭版 Hyper-V 动态预检与 `.bat` 生成器已自 `scripts/hf.py` 移至独立目录 [`extras/hyperv-home/`](../../extras/hyperv-home/README.md)；
   - `scripts/hf.py verify` 仅保留本地验证（`--backend local`），传入已移除后端名时报错并指明去向；
-  - `diagnose` 与 `plan` 三阶段入口、零写入门禁与 `reconcile_user_drifts`（已补充逐文件 SHA-256 回滚保护）继续有效。
+- **被 ADR-012 取代的部分**：
+  - 主命令入口由 `diagnose / plan / verify` 精简为 `check / fix / undo`（`check --live` 等同 `verify --backend local`，`fix` 列表 `<=3 KB` 且单步 `--apply` 复用既有脚本，`undo` 独立读 `~/.hf-state-*.json` 且与 `plan` 共用 `build_rollback_script()`）；旧 `diagnose / plan / verify` 保留为兼容别名（参数、JSON 字段与退出码不变）；
+  - 首页 `README.md` / `README.en.md`（`<=6 KB`）与 `llms.txt`（`<=3.5 KB`）改为 `check / fix / undo` 精简入口，完整分步说明、实证表、口径声明、七端表与步骤 5 对比图移至 [`docs/OPTIMIZATION_GUIDE.md`](../OPTIMIZATION_GUIDE.md) 与 [`docs/OPTIMIZATION_GUIDE.en.md`](../OPTIMIZATION_GUIDE.en.md)。
 - **日期**：2026-12-21
 - **关联**：[`ADR-001`](./ADR-001-project-positioning-thin-layer.md)、[`ADR-007`](./ADR-007-agent-first-step-embedded-comparisons.md)、[`ADR-008`](./ADR-008-declarative-reconciler-and-wsl-architecture.md)
 

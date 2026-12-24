@@ -15,9 +15,17 @@ import sys
 
 sys.dont_write_bytecode = True
 
+import json
 import os
 import re
+import shutil
 from pathlib import Path
+from typing import Any
+
+try:
+    import winreg
+except ImportError:
+    winreg = None  # type: ignore[assignment]
 
 # DENY ACE marker detector (must never be misclassified as Allow write or Allow RX)
 DENY_ACE_RX = re.compile(r"\(\s*(?:DENY|N)\s*\)", re.I)
@@ -435,3 +443,113 @@ def check_windows_write_dac(path: Path) -> bool | None:
         return None
     except Exception:
         return None
+
+
+def _load_isolated_user_env() -> dict[str, Any]:
+    """Load optional JSON env store used in isolated test mode (HF_PROCESS_ENV_ONLY=1)."""
+    env_file = os.environ.get("HF_USER_ENV_FILE", "").strip()
+    if not env_file:
+        return {}
+    try:
+        p = Path(env_file)
+        if p.is_file():
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        pass
+    return {}
+
+
+def expand_windows_env_vars(value: str) -> str:
+    """Expand %VAR% placeholders using isolated user env (if active) and process environment (case-insensitive)."""
+    raw = str(value or "")
+    if "%" not in raw:
+        return raw
+    lookup: dict[str, str] = {k.upper(): v for k, v in os.environ.items()}
+    if os.environ.get("HF_PROCESS_ENV_ONLY") == "1":
+        for k, v in _load_isolated_user_env().items():
+            if v is not None:
+                lookup[str(k).upper()] = str(v)
+
+    def _repl(match: re.Match[str]) -> str:
+        key = match.group(1).upper()
+        return lookup.get(key, match.group(0))
+
+    expanded = re.sub(r"%([^%]+)%", _repl, raw)
+    if os.name == "nt" and "%" in expanded:
+        expanded = os.path.expandvars(expanded)
+    return expanded
+
+
+def read_reg_env(scope: str, name: str, *, expand: bool = True) -> str:
+    """Read a persisted Machine or User environment variable directly from Windows registry (zero write)."""
+    if winreg is None:
+        return ""
+    hive = winreg.HKEY_LOCAL_MACHINE if scope == "Machine" else winreg.HKEY_CURRENT_USER
+    sub = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment" if scope == "Machine" else r"Environment"
+    try:
+        with winreg.OpenKey(hive, sub) as k:
+            val, _ = winreg.QueryValueEx(k, name)
+            text = str(val)
+            return expand_windows_env_vars(text) if expand else text
+    except OSError:
+        return ""
+
+
+def read_effective_env(name: str) -> str:
+    """Read fresh User-scope environment variable rather than only stale process os.environ.
+
+    - Real Windows (HF_PROCESS_ENV_ONLY != '1'): checks HKCU\\Environment, then Machine registry,
+      then process os.environ, expanding %VAR% placeholders.
+    - Isolated test mode (HF_PROCESS_ENV_ONLY == '1'): checks optional HF_USER_ENV_FILE JSON store
+      first, then process os.environ (never bleeds host HKCU\\Environment into tests), expanding %VAR%.
+    """
+    if os.environ.get("HF_PROCESS_ENV_ONLY") == "1":
+        data = _load_isolated_user_env()
+        if name in data:
+            return "" if data[name] is None else expand_windows_env_vars(str(data[name]))
+        return expand_windows_env_vars(os.environ.get(name, ""))
+    if os.name == "nt":
+        u_val = read_reg_env("User", name, expand=True)
+        if u_val:
+            return u_val
+        m_val = read_reg_env("Machine", name, expand=True)
+        if m_val:
+            return m_val
+    return expand_windows_env_vars(os.environ.get(name, ""))
+
+
+def read_fresh_registry_path() -> str:
+    """Build fresh expanded User + Machine PATH string (or isolated HF_USER_ENV_FILE Path in test mode)."""
+    parts: list[str] = []
+    if os.environ.get("HF_PROCESS_ENV_ONLY") == "1":
+        data = _load_isolated_user_env()
+        for key in ("Path", "PATH", "MachinePath"):
+            val = data.get(key)
+            if val:
+                parts.append(expand_windows_env_vars(str(val)))
+        return os.pathsep.join(p for p in parts if p)
+    if os.name == "nt":
+        u_path = read_reg_env("User", "Path", expand=True)
+        m_path = read_reg_env("Machine", "Path", expand=True)
+        for p in (u_path, m_path):
+            if p:
+                parts.append(p)
+    return os.pathsep.join(parts)
+
+
+def which_in_fresh_path(tool: str) -> tuple[str | None, bool]:
+    """Locate a tool in process PATH first, then fresh User+Machine registry PATH.
+
+    Returns `(resolved_path, found_only_in_registry_path)`.
+    """
+    proc_hit = shutil.which(tool)
+    if proc_hit:
+        return proc_hit, False
+    reg_path = read_fresh_registry_path()
+    if reg_path:
+        reg_hit = shutil.which(tool, path=reg_path)
+        if reg_hit:
+            return reg_hit, True
+    return None, False

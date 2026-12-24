@@ -325,6 +325,8 @@ def main() -> int:
         "llms.txt",
         "README.md",
         "README.en.md",
+        "docs/OPTIMIZATION_GUIDE.md",
+        "docs/OPTIMIZATION_GUIDE.en.md",
         "docs/TROUBLESHOOTING.md",
         "docs/AGENT_RULES_AND_CONSTRAINTS.md",
         "docs/AUTOMATION_AND_STANDARDS.md",
@@ -415,12 +417,13 @@ def main() -> int:
     # 4. Retained static SVGs: existence, XML validity, zh leak gate, and data/ numeric cross-check
     zh_svg_count, zh_leak_hits = check_retained_static_svgs(repo, step_doc, errors)
 
-    if (repo / "README.md").is_file():
-        zh_readme = re.sub(r"```.*?```", "", (repo / "README.md").read_text(encoding="utf-8"), flags=re.S)
-        m = ZH_BANNED_UI_RX.search(zh_readme)
-        if m:
-            zh_leak_hits += 1
-            errors.append(f"Untranslated English UI phrase '{m.group(0)}' in README.md")
+    for zh_doc in ("README.md", "docs/OPTIMIZATION_GUIDE.md"):
+        if (repo / zh_doc).is_file():
+            zh_txt = re.sub(r"```.*?```", "", (repo / zh_doc).read_text(encoding="utf-8"), flags=re.S)
+            m = ZH_BANNED_UI_RX.search(zh_txt)
+            if m:
+                zh_leak_hits += 1
+                errors.append(f"Untranslated English UI phrase '{m.group(0)}' in {zh_doc}")
 
     # 5. AGENTS.md line count & no duplicate GEMINI.md / CODEBUDDY.md
     agents_lines = len((repo / "AGENTS.md").read_text(encoding="utf-8").splitlines())

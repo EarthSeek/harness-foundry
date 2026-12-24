@@ -296,7 +296,7 @@ def probe_step2_search(repo_root: Path) -> dict[str, Any]:
     fd_path = shutil.which("fd")
     rg_per_user_winget = bool(rg_path and "AppData\\Local\\Microsoft\\WinGet" in rg_path)
     fd_per_user_winget = bool(fd_path and "AppData\\Local\\Microsoft\\WinGet" in fd_path)
-    rg_cfg_env = os.environ.get("RIPGREP_CONFIG_PATH", "")
+    rg_cfg_env = hf_common.read_effective_env("RIPGREP_CONFIG_PATH").strip()
     rg_cfg_file = Path(rg_cfg_env) if rg_cfg_env else (Path.home() / ".ripgreprc")
     has_max_col = False
     if rg_cfg_file.exists():
@@ -345,22 +345,28 @@ def probe_step2_search(repo_root: Path) -> dict[str, Any]:
 
 
 def probe_step3_encoding_git() -> dict[str, Any]:
-    py_utf8 = os.environ.get("PYTHONUTF8") == "1"
+    py_utf8 = hf_common.read_effective_env("PYTHONUTF8").strip() == "1"
     git = shutil.which("git")
     git_vals: dict[str, str] = {}
+    git_global_vals: dict[str, str] = {}
     if git:
-        for k in ("core.quotepath", "core.longpaths", "core.fscache"):
+        for k in ("core.quotepath", "core.longpaths", "core.fscache", "core.untrackedCache"):
             rc, out, _ = _run([git, "config", "--get", k])
             git_vals[k] = out.lower() if rc == 0 else ""
+            rc_g, out_g, _ = _run([git, "config", "--global", "--get", k])
+            git_global_vals[k] = out_g.lower() if rc_g == 0 else ""
     qp_ok = git_vals.get("core.quotepath") == "false"
     lp_ok = git_vals.get("core.longpaths") == "true"
     fc_ok = git_vals.get("core.fscache") == "true"
+    uc_ok = git_vals.get("core.untrackedCache") == "true"
     passed = int(py_utf8) + int(qp_ok) + int(lp_ok) + int(fc_ok)
     return {
         "pythonutf8": py_utf8,
         "git_quotepath_false": qp_ok,
         "git_longpaths_true": lp_ok,
         "git_fscache_true": fc_ok,
+        "git_untracked_cache_true": uc_ok,
+        "git_global_vals": git_global_vals,
         "checks_passed": passed,
         "checks_total": 4,
     }
@@ -373,7 +379,7 @@ def probe_step4_uv_rules(target_repo: Path | None = None) -> dict[str, Any]:
         rc, out, _ = _run([uv, "--version"])
         if rc == 0:
             uv_ver = out.splitlines()[0].strip()
-    uv_cache_env = os.environ.get("UV_CACHE_DIR", "").strip()
+    uv_cache_env = hf_common.read_effective_env("UV_CACHE_DIR").strip()
     uv_cache_set = bool(uv_cache_env)
 
     if target_repo is not None:
@@ -551,7 +557,7 @@ def probe_step6_harnesses() -> dict[str, Any]:
     ]
     pwsh = shutil.which("pwsh") or ""
     pwsh_msi_ok = "Program Files\\PowerShell" in pwsh
-    py_utf8 = os.environ.get("PYTHONUTF8") == "1"
+    py_utf8 = hf_common.read_effective_env("PYTHONUTF8").strip() == "1"
 
     ready_count = 0
     verifiable_count = 0
@@ -584,7 +590,7 @@ def probe_step6_harnesses() -> dict[str, Any]:
             no_dup_gemini = not (home / ".gemini" / "GEMINI.md").is_file()
             ok = pwsh_msi_ok and no_dup_gemini and (not acp.exists() or not acp.is_symlink())
         elif hid == "dsh":
-            dsh_perm = hf_common.sanitize_dsh_permission_mode(os.environ.get("DSH_PERMISSION_MODE", ""))
+            dsh_perm = hf_common.sanitize_dsh_permission_mode(hf_common.read_effective_env("DSH_PERMISSION_MODE"))
             ok = dsh_perm not in ("unset", "danger-full-access")
         elif hid == "workbuddy":
             wb_s = home / ".workbuddy" / "settings.json"
