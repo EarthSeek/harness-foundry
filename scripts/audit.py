@@ -348,10 +348,13 @@ def probe_step3_encoding_git() -> dict[str, Any]:
     py_utf8 = hf_common.read_effective_env("PYTHONUTF8").strip() == "1"
     git = shutil.which("git")
     git_vals: dict[str, str] = {}
+    git_global_vals: dict[str, str] = {}
     if git:
         for k in ("core.quotepath", "core.longpaths", "core.fscache", "core.untrackedCache"):
             rc, out, _ = _run([git, "config", "--get", k])
             git_vals[k] = out.lower() if rc == 0 else ""
+            rc_g, out_g, _ = _run([git, "config", "--global", "--get", k])
+            git_global_vals[k] = out_g.lower() if rc_g == 0 else ""
     qp_ok = git_vals.get("core.quotepath") == "false"
     lp_ok = git_vals.get("core.longpaths") == "true"
     fc_ok = git_vals.get("core.fscache") == "true"
@@ -363,6 +366,7 @@ def probe_step3_encoding_git() -> dict[str, Any]:
         "git_longpaths_true": lp_ok,
         "git_fscache_true": fc_ok,
         "git_untracked_cache_true": uc_ok,
+        "git_global_vals": git_global_vals,
         "checks_passed": passed,
         "checks_total": 4,
     }

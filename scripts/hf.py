@@ -13,7 +13,7 @@ Primary 3-verb product surface (with full backward-compatible aliases):
 Exit codes (`fix --apply` / `undo --apply`):
   0 — Completed cleanly (and post-apply re-check confirms item resolved)
   1 — Execution failed (PowerShell / external command like winget non-zero, or rollback guard stopped)
-  2 — Applied cleanly, but post-apply re-check still reports this item pending (e.g. reopen terminal for PATH)
+  4 — Applied cleanly, but post-apply re-check still reports this item pending (e.g. reopen terminal for PATH; `2` reserved for CLI arg errors)
   3 — Refused (missing <id> with --apply, admin/manual confirmation required, unknown <id>, or no state to undo)
 
 Safety invariants:
@@ -256,6 +256,54 @@ def _get_home_dir() -> Path:
     return Path.home()
 
 
+def _format_user_path(path: Path | str) -> str:
+    """Format paths inside the user's home directory as `%USERPROFILE%\\...` to avoid leaking usernames."""
+    p = Path(path)
+    home = _get_home_dir()
+    candidates = [home]
+    try:
+        home_res = home.resolve()
+        if home_res not in candidates:
+            candidates.append(home_res)
+    except OSError:
+        pass
+    p_variants = [p]
+    try:
+        p_res = p.resolve()
+        if p_res not in p_variants:
+            p_variants.append(p_res)
+    except OSError:
+        pass
+    for pv in p_variants:
+        for hv in candidates:
+            try:
+                rel = pv.relative_to(hv)
+                rel_str = str(rel).replace("/", "\\")
+                return "%USERPROFILE%" if rel_str in ("", ".") else f"%USERPROFILE%\\{rel_str}"
+            except ValueError:
+                continue
+    return str(p)
+
+
+def _resolve_target_repo_arg(args: argparse.Namespace) -> tuple[Path | None, str | None]:
+    """Expand `%VAR%` and validate `--target-repo` exists and is a directory before any action runs."""
+    raw = getattr(args, "target_repo", None)
+    if raw is None:
+        return None, None
+    expanded = hf_common.expand_windows_env_vars(str(raw))
+    resolved = Path(expanded).resolve()
+    if not resolved.is_dir():
+        zh = getattr(args, "lang", "zh") == "zh"
+        disp = _format_user_path(resolved)
+        err = (
+            f"错误：`--target-repo` 指定的目录不存在或不是文件夹：`{disp}`"
+            if zh
+            else f"Error: `--target-repo` path does not exist or is not a directory: `{disp}`"
+        )
+        return None, err
+    return resolved, None
+
+
 def build_rollback_script(step_id: str) -> str | None:
     """Single source of truth for state-backed PowerShell rollback scripts (shared by `plan` and `undo`).
 
@@ -369,7 +417,6 @@ def build_rollback_script(step_id: str) -> str | None:
             "          }",
             "        }",
             "        if ($rgModified) {",
-            "          $rgUserEdited = $true",
             "          Write-Warning (\"Rollback skipped: '\" + $rgCfgPath + \"' was modified after apply; refusing to overwrite or delete it. Backup kept at '\" + $rgCfgBak + \"'; state kept at '\" + $stFile + \"'.\")",
             "          $errors += (\"ROLLBACK_ABORTED_MODIFIED_FILE: \" + $rgCfgPath)",
             "        } else {",
@@ -379,7 +426,7 @@ def build_rollback_script(step_id: str) -> str | None:
             "          } elseif (-not $rgCfgExisted -and $rgCfgPath) {",
             "            Remove-Item -LiteralPath $rgCfgPath -Force -ErrorAction SilentlyContinue",
             "          }",
-            "          $rgCfgMod = $false; $rgCfgBak = ''; $rgPostSha = ''; $rgUserEdited = $false",
+            "          $rgCfgMod = $false; $rgCfgBak = ''; $rgPostSha = ''; $rgUserEdited = $false; $rgCfgPath = ''; $rgCfgExisted = $false",
             "        }",
             "      } catch { $errors += ('ripgreprc restore error: ' + $_.Exception.Message) }",
             "      & $saveSt",
@@ -747,14 +794,25 @@ def build_progressive_plan(
         s3_changes_zh: list[str] = []
         s3_changes_en: list[str] = []
         miss_git: list[str] = []
-        if not s3.get("git_fscache_true"):
-            miss_git.append("core.fscache=true")
-        if s3.get("git_untracked_cache_true") is False:
-            miss_git.append("core.untrackedCache=true")
-        if not s3.get("git_longpaths_true"):
-            miss_git.append("core.longpaths=true")
-        if not s3.get("git_quotepath_false"):
-            miss_git.append("core.quotepath=false")
+        g_vals = s3.get("git_global_vals")
+        if isinstance(g_vals, dict) and g_vals:
+            for gk, gv in (
+                ("core.fscache", "true"),
+                ("core.untrackedCache", "true"),
+                ("core.longpaths", "true"),
+                ("core.quotepath", "false"),
+            ):
+                if str(g_vals.get(gk, "")).strip().lower() != gv:
+                    miss_git.append(f"{gk}={gv}")
+        else:
+            if not s3.get("git_fscache_true"):
+                miss_git.append("core.fscache=true")
+            if s3.get("git_untracked_cache_true") is False:
+                miss_git.append("core.untrackedCache=true")
+            if not s3.get("git_longpaths_true"):
+                miss_git.append("core.longpaths=true")
+            if not s3.get("git_quotepath_false"):
+                miss_git.append("core.quotepath=false")
         if miss_git:
             s3_changes_zh.append(f"设置 Git 全局 {', '.join(miss_git)}")
             s3_changes_en.append(f"set Git global {', '.join(miss_git)}")
@@ -854,12 +912,13 @@ def build_progressive_plan(
         if not s2.get("ripgreprc_max_columns"):
             eff_rg_env = hf_common.read_effective_env("RIPGREP_CONFIG_PATH").strip()
             eff_rg_path = Path(eff_rg_env) if eff_rg_env else (_get_home_dir() / ".ripgreprc")
+            disp_rg_path = _format_user_path(eff_rg_path)
             if eff_rg_path.exists():
-                s2_changes_zh.append(f"向 {eff_rg_path} 追加缺失选项并设 RIPGREP_CONFIG_PATH")
-                s2_changes_en.append(f"append missing flags to {eff_rg_path} and set RIPGREP_CONFIG_PATH")
+                s2_changes_zh.append(f"向 {disp_rg_path} 追加缺失选项并设 RIPGREP_CONFIG_PATH")
+                s2_changes_en.append(f"append missing flags to {disp_rg_path} and set RIPGREP_CONFIG_PATH")
             else:
-                s2_changes_zh.append(f"新建 {eff_rg_path} 并设 RIPGREP_CONFIG_PATH")
-                s2_changes_en.append(f"create {eff_rg_path} and set RIPGREP_CONFIG_PATH")
+                s2_changes_zh.append(f"新建 {disp_rg_path} 并设 RIPGREP_CONFIG_PATH")
+                s2_changes_en.append(f"create {disp_rg_path} and set RIPGREP_CONFIG_PATH")
 
         step2_lines = [
             "$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }",
@@ -1045,8 +1104,10 @@ def build_progressive_plan(
             ])
         if s4.get("target_repo_checked") and target_repo is not None:
             raw_tr = str(target_repo)
+            disp_tr = _format_user_path(target_repo)
             safe_tr = raw_tr.replace("'", "''")
             agents_target_path = target_repo / "AGENTS.md"
+            disp_agents_path = _format_user_path(agents_target_path)
             dup_list = s4.get("duplicate_rule_files") or (
                 ["GEMINI.md", "CODEBUDDY.md"] if not s4.get("no_duplicate_rule_files") else []
             )
@@ -1056,19 +1117,19 @@ def build_progressive_plan(
             if has_dups and agents_lines == 0:
                 step4_manual_required = True
                 step4_manual_reason = (
-                    f"{raw_tr} 存在 {dup_label} 且无 AGENTS.md，需人工合并规则至 <100 行 AGENTS.md"
+                    f"{disp_tr} 存在 {dup_label} 且无 AGENTS.md，需人工合并规则至 <100 行 AGENTS.md"
                     if zh
-                    else f"{raw_tr} has {dup_label} without AGENTS.md; merge rules manually into <100-line AGENTS.md"
+                    else f"{disp_tr} has {dup_label} without AGENTS.md; merge rules manually into <100-line AGENTS.md"
                 )
-                s4_changes_zh.append(f"人工合并 {raw_tr} 中的 {dup_label}（不自动修改）")
-                s4_changes_en.append(f"manual merge of {dup_label} in {raw_tr} (no auto-edit)")
+                s4_changes_zh.append(f"人工合并 {disp_tr} 中的 {dup_label}（不自动修改）")
+                s4_changes_en.append(f"manual merge of {dup_label} in {disp_tr} (no auto-edit)")
                 msg = (
-                    f"Manual action required: [{raw_tr}] has {dup_label} without AGENTS.md. "
+                    f"Manual action required: [{disp_tr}] has {dup_label} without AGENTS.md. "
                     f"Will NOT auto-move {dup_label} or generate a generic AGENTS.md template. "
                     f"Please manually merge your existing rules into a <100-line AGENTS.md before removing {dup_label}."
                     if not zh
                     else (
-                        f"需人工确认：[{raw_tr}] 仅有 {dup_label} 而无 AGENTS.md。"
+                        f"需人工确认：[{disp_tr}] 仅有 {dup_label} 而无 AGENTS.md。"
                         f"不会自动移走 {dup_label}，也不会生成通用模板；请手动将其中的规则合并至 <100 行 AGENTS.md，确认无遗漏后再移除旧文件。"
                     )
                 )
@@ -1076,34 +1137,34 @@ def build_progressive_plan(
             elif has_dups and agents_lines > 0:
                 step4_manual_required = True
                 step4_manual_reason = (
-                    f"{raw_tr} 同时存在 AGENTS.md 与 {dup_label}，需人工比对合并"
+                    f"{disp_tr} 同时存在 AGENTS.md 与 {dup_label}，需人工比对合并"
                     if zh
-                    else f"{raw_tr} has both AGENTS.md and {dup_label}; diff and confirm manually"
+                    else f"{disp_tr} has both AGENTS.md and {dup_label}; diff and confirm manually"
                 )
-                s4_changes_zh.append(f"人工比对 {raw_tr} 中的 AGENTS.md 与 {dup_label}（不自动移走）")
-                s4_changes_en.append(f"manual diff of AGENTS.md vs {dup_label} in {raw_tr} (no auto-move)")
+                s4_changes_zh.append(f"人工比对 {disp_tr} 中的 AGENTS.md 与 {dup_label}（不自动移走）")
+                s4_changes_en.append(f"manual diff of AGENTS.md vs {dup_label} in {disp_tr} (no auto-move)")
                 if not s4.get("agents_md_concise"):
                     trim_msg = (
-                        f"Manual action required: existing AGENTS.md in [{raw_tr}] has >=100 lines; trim it manually using docs/AGENT_RULES_AND_CONSTRAINTS.md."
+                        f"Manual action required: existing AGENTS.md in [{disp_tr}] has >=100 lines; trim it manually using docs/AGENT_RULES_AND_CONSTRAINTS.md."
                         if not zh
-                        else f"需人工确认：[{raw_tr}] 的现有 AGENTS.md 超过 100 行，请参照 docs/AGENT_RULES_AND_CONSTRAINTS.md 手动精简。"
+                        else f"需人工确认：[{disp_tr}] 的现有 AGENTS.md 超过 100 行，请参照 docs/AGENT_RULES_AND_CONSTRAINTS.md 手动精简。"
                     )
                     step4_lines.append("  Write-Warning '" + trim_msg.replace("'", "''") + "'")
                 msg = (
-                    f"Manual confirmation required: [{raw_tr}] has both AGENTS.md and {dup_label}. "
+                    f"Manual confirmation required: [{disp_tr}] has both AGENTS.md and {dup_label}. "
                     f"Contents may differ, so will NOT auto-move {dup_label}. "
                     f"Diff them first and confirm all needed rules are in AGENTS.md before moving or removing {dup_label}."
                     if not zh
                     else (
-                        f"需人工确认：[{raw_tr}] 同时存在 AGENTS.md 与 {dup_label}，内容可能不同，不会自动移走。"
+                        f"需人工确认：[{disp_tr}] 同时存在 AGENTS.md 与 {dup_label}，内容可能不同，不会自动移走。"
                         f"请先比对差异并确认已合入 AGENTS.md，经确认后再手动移走或删除 {dup_label}。"
                     )
                 )
                 step4_lines.append("  Write-Warning '" + msg.replace("'", "''") + "'")
             elif not s4.get("agents_md_concise"):
                 if agents_lines == 0:
-                    s4_changes_zh.append(f"新建 {agents_target_path}")
-                    s4_changes_en.append(f"create {agents_target_path}")
+                    s4_changes_zh.append(f"新建 {disp_agents_path}")
+                    s4_changes_en.append(f"create {disp_agents_path}")
                     step4_lines.extend([
                         f"  $agentsFile = Join-Path '{safe_tr}' 'AGENTS.md'",
                         "  if (-not (Test-Path -LiteralPath $agentsFile)) {",
@@ -1117,16 +1178,16 @@ def build_progressive_plan(
                 else:
                     step4_manual_required = True
                     step4_manual_reason = (
-                        f"{agents_target_path} 已有 {agents_lines} 行（>=100），需人工精简"
+                        f"{disp_agents_path} 已有 {agents_lines} 行（>=100），需人工精简"
                         if zh
-                        else f"{agents_target_path} has {agents_lines} lines (>=100); trim manually"
+                        else f"{disp_agents_path} has {agents_lines} lines (>=100); trim manually"
                     )
-                    s4_changes_zh.append(f"人工精简 {agents_target_path}（{agents_lines} 行）")
-                    s4_changes_en.append(f"manually trim {agents_target_path} ({agents_lines} lines)")
+                    s4_changes_zh.append(f"人工精简 {disp_agents_path}（{agents_lines} 行）")
+                    s4_changes_en.append(f"manually trim {disp_agents_path} ({agents_lines} lines)")
                     trim_msg = (
-                        f"Manual action required: existing AGENTS.md in [{raw_tr}] has >=100 lines; trim it manually using docs/AGENT_RULES_AND_CONSTRAINTS.md."
+                        f"Manual action required: existing AGENTS.md in [{disp_tr}] has >=100 lines; trim it manually using docs/AGENT_RULES_AND_CONSTRAINTS.md."
                         if not zh
-                        else f"需人工确认：[{raw_tr}] 的现有 AGENTS.md 超过 100 行，请参照 docs/AGENT_RULES_AND_CONSTRAINTS.md 手动精简。"
+                        else f"需人工确认：[{disp_tr}] 的现有 AGENTS.md 超过 100 行，请参照 docs/AGENT_RULES_AND_CONSTRAINTS.md 手动精简。"
                     )
                     step4_lines.append("  Write-Warning '" + trim_msg.replace("'", "''") + "'")
             if step4_manual_required:
@@ -1179,16 +1240,18 @@ def build_progressive_plan(
         for d in user_drifts:
             if d.get("domain") == "workbuddy":
                 wb_p = home_now / ".workbuddy" / "settings.json"
-                rec_changes_zh.append(f"清理 {wb_p} 中的 skillOverrides")
-                rec_changes_en.append(f"clear skillOverrides in {wb_p}")
+                disp_wb = _format_user_path(wb_p)
+                rec_changes_zh.append(f"清理 {disp_wb} 中的 skillOverrides")
+                rec_changes_en.append(f"clear skillOverrides in {disp_wb}")
             elif d.get("domain") == "wslconfig":
                 wsl_p = home_now / ".wslconfig"
+                disp_wsl = _format_user_path(wsl_p)
                 if wsl_p.exists():
-                    rec_changes_zh.append(f"更新 {wsl_p} 分节键")
-                    rec_changes_en.append(f"update section keys in {wsl_p}")
+                    rec_changes_zh.append(f"更新 {disp_wsl} 分节键")
+                    rec_changes_en.append(f"update section keys in {disp_wsl}")
                 else:
-                    rec_changes_zh.append(f"新建 {wsl_p}")
-                    rec_changes_en.append(f"create {wsl_p}")
+                    rec_changes_zh.append(f"新建 {disp_wsl}")
+                    rec_changes_en.append(f"create {disp_wsl}")
         rec_apply = "\n".join([
             "$homeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }",
             "$stFile = Join-Path $homeDir '.hf-state-reconcile_user_drifts.json'",
@@ -1628,9 +1691,14 @@ def _summarize_undo_state(entry: dict[str, Any], lang: str) -> str:
     return "；".join(parts) if zh else "; ".join(parts)
 
 
-def _collect_state(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], Path | None]:
+def _collect_state(
+    args: argparse.Namespace,
+    *,
+    target_repo: Path | None = None,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], Path | None]:
     spec = json.loads(args.spec.read_text(encoding="utf-8"))
-    target_repo = args.target_repo.resolve() if getattr(args, "target_repo", None) is not None else None
+    if target_repo is None and getattr(args, "target_repo", None) is not None:
+        target_repo = Path(hf_common.expand_windows_env_vars(str(args.target_repo))).resolve()
     snap = audit.collect_snapshot(
         REPO_ROOT,
         wsl_distro=getattr(args, "wsl_distro", ""),
@@ -1644,8 +1712,15 @@ def _collect_state(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, 
 def cmd_diagnose(args: argparse.Namespace) -> int:
     lang = args.lang
     T = UI[lang]
+    target_repo, tr_err = _resolve_target_repo_arg(args)
+    if tr_err is not None:
+        if args.as_json:
+            print(json.dumps({"schema": "harness-foundry-diagnose/v2.6", "status": "failed", "reason": "invalid_target_repo", "message": tr_err}, indent=2, ensure_ascii=False))
+        else:
+            print(tr_err, file=sys.stderr)
+        return EXIT_FAILED
     ed_info = get_windows_edition_info()
-    _, snap, plan_rep, target_repo = _collect_state(args)
+    _, snap, plan_rep, target_repo = _collect_state(args, target_repo=target_repo)
     planned = build_progressive_plan(snap, plan_rep, tier="all", lang=lang, target_repo=target_repo)
 
     payload = {
@@ -1750,7 +1825,14 @@ def cmd_check(args: argparse.Namespace) -> int:
 def cmd_plan(args: argparse.Namespace) -> int:
     lang = args.lang
     T = UI[lang]
-    _, snap, plan_rep, target_repo = _collect_state(args)
+    target_repo, tr_err = _resolve_target_repo_arg(args)
+    if tr_err is not None:
+        if args.as_json:
+            print(json.dumps({"schema": "harness-foundry-plan/v2.4", "status": "failed", "reason": "invalid_target_repo", "message": tr_err}, indent=2, ensure_ascii=False))
+        else:
+            print(tr_err, file=sys.stderr)
+        return EXIT_FAILED
+    _, snap, plan_rep, target_repo = _collect_state(args, target_repo=target_repo)
     items = build_progressive_plan(snap, plan_rep, tier=args.tier, lang=lang, target_repo=target_repo)
 
     manual_cnt = sum(1 for it in items if it.get("manual_confirmation_required"))
@@ -1807,9 +1889,18 @@ def cmd_fix(args: argparse.Namespace) -> int:
             print(msg, file=sys.stderr)
         return EXIT_REFUSED
 
-    _, snap_raw, plan_rep, target_repo = _collect_state(args)
+    target_repo, tr_err = _resolve_target_repo_arg(args)
+    if tr_err is not None:
+        if args.as_json:
+            print(json.dumps({"schema": "harness-foundry-fix/v2.7", "status": "failed", "reason": "invalid_target_repo", "message": tr_err}, indent=2, ensure_ascii=False))
+        else:
+            print(tr_err, file=sys.stderr)
+        return EXIT_FAILED
+
+    _, snap_raw, plan_rep, target_repo = _collect_state(args, target_repo=target_repo)
     snap, reg_only_tools = _augment_snap_with_fresh_reg_path(snap_raw)
-    tr_flag = f' --target-repo "{target_repo}"' if target_repo is not None else ""
+    disp_target_repo = _format_user_path(target_repo) if target_repo is not None else ""
+    tr_flag = f' --target-repo "{disp_target_repo}"' if target_repo is not None else ""
     reg_notice = ""
     if reg_only_tools:
         t_str = ", ".join(reg_only_tools)
@@ -1869,7 +1960,7 @@ def cmd_fix(args: argparse.Namespace) -> int:
             priv = T["uac_yes"] if ci["requires_admin"] else T["uac_no"]
             if ci["manual_confirmation_required"]:
                 priv += " / 人工" if zh else " / Manual"
-            tbl_tr = f" --target-repo \"{target_repo}\"" if target_repo is not None else ""
+            tbl_tr = f' --target-repo "{disp_target_repo}"' if target_repo is not None else ""
             tbl_changes = ci["changes"] if len(ci["changes"]) <= 140 else (ci["changes"][:137] + "...")
             print(f"| `{ci['id']}` | {ci['purpose']} | {tbl_changes} | {priv} | `hf.py fix {ci['id']}{tbl_tr}` |")
         if zh:
@@ -2049,7 +2140,7 @@ def cmd_fix(args: argparse.Namespace) -> int:
         return EXIT_FAILED
 
     # Automatic fresh re-check (reads updated User-scope env vars + fresh User/Machine registry PATH)
-    _, snap_after_raw, plan_after, _ = _collect_state(args)
+    _, snap_after_raw, plan_after, _ = _collect_state(args, target_repo=target_repo)
     snap_after, reg_only_after = _augment_snap_with_fresh_reg_path(snap_after_raw)
     items_after = build_progressive_plan(snap_after, plan_after, tier="all", lang=lang, target_repo=target_repo)
     still_pending = any(it["id"] == step_id for it in items_after)
